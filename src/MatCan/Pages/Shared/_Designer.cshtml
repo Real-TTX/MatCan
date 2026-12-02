@@ -7,7 +7,7 @@
     var title = ViewData["Title"] as string ?? "MatCan";
 }
 <!DOCTYPE html>
-<html lang="de" data-app="matcan" data-sw="@(AppVersion.Current)-@(Sprite.Hash)" @Html.Raw(shell.RootAttributes) class="dt-designer-page"
+<html lang="de" data-app="matcan" data-look="airy" data-sw="@(AppVersion.Current)-@(Sprite.Hash)" @Html.Raw(shell.RootAttributes) class="dt-designer-page"
       data-dlg-ok="OK" data-dlg-cancel="Abbrechen" data-dlg-close="Schließen" data-dlg-confirm="Bitte bestätigen" data-dlg-notice="Hinweis" data-dlg-input="Eingabe"
       data-msg-required="Bitte fülle dieses Feld aus." data-msg-type="Bitte gib einen gültigen Wert ein." data-msg-pattern="Das Format stimmt nicht." data-copied="Kopiert">
 <partial name="_Head" model="(shell, title)" />
