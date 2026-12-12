@@ -243,7 +243,7 @@ async function contactSheet(browser, results, folder, fileName, title) {
   if (!email || !password) { console.error('--email and --password (or DT_EVAL_EMAIL / DT_EVAL_PASSWORD) are needed.'); process.exit(2); }
   fs.mkdirSync(out, { recursive: true });
   let browser;
-  try { browser = await chromium.launch({ channel: 'msedge' }); } catch (e) { browser = await chromium.launch(); }
+  try { browser = await chromium.launch({ ...__launchTarget('msedge') }); } catch (e) { browser = await chromium.launch(); }
   const login = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'de-DE' });
   const lp = await login.newPage();
   await lp.goto(base + '/Account/Login');
@@ -280,3 +280,20 @@ async function contactSheet(browser, results, folder, fileName, title) {
   log(`done: ${done.length} runs, ${done.filter(r => r.state === 'Done').length} Done, ${Math.round(total / 1000)}k tokens in all`);
   await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });
+
+// Never Edge or Chrome on Windows: Playwright gives every launch a fresh profile, and each such start
+// counts as a failed Windows sign-in (ten lock the account). There Playwright's own headless shell
+// (npx playwright-core install chromium-headless-shell); elsewhere (CI on Linux) the channel stays as it was.
+function __launchTarget(channel) {
+  if (process.platform !== 'win32') return channel ? { channel } : {};
+  const fs = process.getBuiltinModule('fs'), path = process.getBuiltinModule('path');
+  const custom = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const root = custom && custom !== '0' ? custom : path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  const shells = fs.existsSync(root) ? fs.readdirSync(root).filter(d => d.startsWith('chromium_headless_shell-')) : [];
+  shells.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const d of shells) {
+    const exe = path.join(root, d, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+    if (fs.existsSync(exe)) return { executablePath: exe };
+  }
+  throw new Error(`No Playwright headless shell under ${root}: run "npx playwright-core install chromium-headless-shell" (never Edge or Chrome on Windows).`);
+}

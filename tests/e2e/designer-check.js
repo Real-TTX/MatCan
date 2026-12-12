@@ -1,4 +1,4 @@
-// Checks the mechanics of the editor in a real browser (installed Edge, headless): drawing with the pointer and the keyboard, snapping, undo, layers, the Daten panel (fields,
+// Checks the mechanics of the editor in a real browser (Playwright's headless shell): drawing with the pointer and the keyboard, snapping, undo, layers, the Daten panel (fields,
 // preview with a data list), autosave, drafts and offline, the edit conflict, the viewer, the demo label of docs/PLAN.md section 1.2, a tablet with touch and a phone. The Canva-style
 // features (rail, context menu, paste and drop, media browser, pages, groups, download) are in canva-check.js. Screenshots at 1440x900, 1024x768 and 390x844 go to the temp folder
 // (designer-*.png; the screenshots of the README come from screens.js). Zero console errors and zero CSP violations are part of the result.

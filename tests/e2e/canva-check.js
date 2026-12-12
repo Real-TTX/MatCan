@@ -1,4 +1,4 @@
-// Checks the Canva-style editor in a real browser (installed Edge, headless): one-click creation, the rail and its panels, the contextual toolbar, the context menu, paste and drop
+// Checks the Canva-style editor in a real browser (Playwright's headless shell): one-click creation, the rail and its panels, the contextual toolbar, the context menu, paste and drop
 // of images and fonts, the media browser (also for the slots of an image strip), pages, groups, autosave, the edit conflict, Herunterladen (PNG, ZIP), the viewer and the phone
 // editor. Screenshots of the main states (1440x900, 1024x768, 390x844) go to the temp folder (canva-*.png). Zero console errors and zero CSP violations are part of the result.
 //

@@ -1,4 +1,4 @@
-// Checks the AI actions (phase G) in a real browser (installed Edge, headless) against a LOCAL FAKE OpenAI-compatible server that this script starts: it answers
+// Checks the AI actions (phase G) in a real browser (Playwright's headless shell) against a LOCAL FAKE OpenAI-compatible server that this script starts: it answers
 // /v1/models and /v1/chat/completions with canned JSON that depends on the prompt (data import, data fill, text suggestion, test). Nothing leaves the machine.
 //
 //   cd tests/e2e && npm install

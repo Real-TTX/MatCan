@@ -1,4 +1,4 @@
-// Checks the output (phase H) in a real browser (installed Edge, headless): creates the demo design of docs/PLAN.md 1.2 and a data list with its rows, creates output jobs
+// Checks the output (phase H) in a real browser (Playwright's headless shell): creates the demo design of docs/PLAN.md 1.2 and a data list with its rows, creates output jobs
 // through the forms (sheet A4 2x2 A6 with start position 2 and crop marks; one label per page; PNG-ZIP), runs them and looks at the result: the number of label SVGs and
 // sheets, the @page size rule, the crop marks, the PDF the browser prints (page count and MediaBox), the PNG files in the ZIP (size at 300 dpi), 200 labels in one run,
 // the single print of a design, export and import of a design (assets restored, keys rewritten on a collision), the viewer (may run, may not change), offline reuse

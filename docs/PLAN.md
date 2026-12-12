@@ -80,7 +80,7 @@ Deviations and additions
 - **Git:** do **not** commit in the phases; the planner commits after reviewing each phase, under the owner's name only (no co-author trailer, no
   "generated with" line, no other names in branches).
 - **Done means verified:** `dotnet build MatCan.slnx` with 0 errors and no new warnings, `dotnet test` green, the local stack rebuilt with
-  `./scripts/redeploy.ps1` and the changed pages opened in a real browser (Playwright with the installed Edge, see the `screenshots` skill; look at a
+  `./scripts/redeploy.ps1` and the changed pages opened in a real browser (Playwright's own headless shell, see the `screenshots` skill; look at a
   screenshot, at 1280 px and at 390 px). Report what was verified and what was not.
 
 ---
@@ -253,7 +253,7 @@ detects conflicts through `Design.Revision` (HTTP 409 → dialog: keep mine as c
   gradient turquoise `#18d4c0` → blue `#2f86f6`. Levels of detail: full logo (mark + word mark "MatCan"), mark alone, favicon (16/32 px:
   silhouette, no thin detail), maskable icon (mark on a full-bleed gradient or white background inside the safe zone 80 %), apple-touch-icon (no
   transparency), og-image 1200×630. Word mark as outlined paths or a system font stack that renders the same everywhere (prefer paths).
-- `tools/icons.js` renders the PNGs from the SVGs with Playwright (installed Edge, like `../MatTicket/tools/icons.js`).
+- `tools/icons.js` renders the PNGs from the SVGs with Playwright's headless shell (like `../MatTicket/tools/icons.js`).
 - Look at every result at its real size (screenshots) and at 16 px before keeping it. `docs/LOGO.md` explains the levels and colours.
 
 **C – Built-in content** (owns only `src/MatCan/wwwroot/builtin/**`, `src/MatCan/wwwroot/fonts/**`, `tools/builtin.js` if needed)

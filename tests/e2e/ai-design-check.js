@@ -1,4 +1,4 @@
-// Checks the design assistant in the editor (docs/PLAN-AI-DESIGN.md, phase A2) in a real browser (installed Edge, headless) against the LOCAL FAKE OpenAI-compatible server of fake-ai.js ("agent" mode)
+// Checks the design assistant in the editor (docs/PLAN-AI-DESIGN.md, phase A2) in a real browser (Playwright's headless shell) against the LOCAL FAKE OpenAI-compatible server of fake-ai.js ("agent" mode)
 // that this script starts. Nothing leaves the machine. What is checked, in the order of the sections:
 //  setup      a fake profile and high limits through the admin pages (restored at the end)
 //  create     the prompt "Mit KI entwerfen" on the start page: one click makes the design, the editor opens with the panel KI following the run; steps appear one by one, the words of the model

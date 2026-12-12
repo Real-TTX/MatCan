@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Measures the bundled fonts for the lint of the design assistant (Logic/AiTextMetrics.cs): the average advance of a lower case letter, a capital, a digit, a space and a punctuation mark in em,
    regular and bold, per family. The server has no font engine; with these numbers it estimates how wide a text really is, so "these two texts overlap" and "this text does not fit its box" are
-   judged on the ink and not on the boxes. Needs no running app (Playwright + the installed Edge, the fonts come straight from wwwroot/fonts).
+   judged on the ink and not on the boxes. Needs no running app (Playwright + its headless shell, the fonts come straight from wwwroot/fonts).
 
      node tools/ai-font-metrics.js            prints the C# table
      node tools/ai-font-metrics.js --write    rewrites src/MatCan/Logic/AiFontMetrics.cs
@@ -38,7 +38,7 @@ const server = http.createServer((req, res) => {
 (async () => {
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   let browser;
-  try { browser = await chromium.launch({ channel: 'msedge' }); } catch (e) { browser = await chromium.launch(); }
+  try { browser = await chromium.launch({ ...__launchTarget('msedge') }); } catch (e) { browser = await chromium.launch(); }
   const page = await (await browser.newContext()).newPage();
   await page.goto(`http://127.0.0.1:${server.address().port}/`);
   const result = await page.evaluate(async ({ fonts: list, samples }) => {
@@ -89,3 +89,20 @@ ${lines.join('\n')}
     console.log(cs);
   }
 })().catch(e => { console.error(e); process.exit(1); });
+
+// Never Edge or Chrome on Windows: Playwright gives every launch a fresh profile, and each such start
+// counts as a failed Windows sign-in (ten lock the account). There Playwright's own headless shell
+// (npx playwright-core install chromium-headless-shell); elsewhere (CI on Linux) the channel stays as it was.
+function __launchTarget(channel) {
+  if (process.platform !== 'win32') return channel ? { channel } : {};
+  const fs = process.getBuiltinModule('fs'), path = process.getBuiltinModule('path');
+  const custom = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const root = custom && custom !== '0' ? custom : path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  const shells = fs.existsSync(root) ? fs.readdirSync(root).filter(d => d.startsWith('chromium_headless_shell-')) : [];
+  shells.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const d of shells) {
+    const exe = path.join(root, d, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+    if (fs.existsSync(exe)) return { executablePath: exe };
+  }
+  throw new Error(`No Playwright headless shell under ${root}: run "npx playwright-core install chromium-headless-shell" (never Edge or Chrome on Windows).`);
+}

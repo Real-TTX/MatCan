@@ -1,4 +1,4 @@
-// Checks the catalogues (docs/PLAN-CATALOGS.md, plan 5 phase C1) in a real browser (installed Edge, headless) against the LOCAL FAKE PROVIDER of fake-catalogs.js that this script starts.
+// Checks the catalogues (docs/PLAN-CATALOGS.md, plan 5 phase C1) in a real browser (Playwright's headless shell) against the LOCAL FAKE PROVIDER of fake-catalogs.js that this script starts.
 // Nothing leaves the machine. The app must know where the provider is: start it with
 //     MATCAN__Catalogs__example-browse__BaseUrl=http://127.0.0.1:3073   MATCAN__Catalogs__example-search__BaseUrl=http://127.0.0.1:3073
 // (a Docker app: http://host.docker.internal:3073; the compose files and the notes in tests/e2e/README.md say how). Without these two addresses the example catalogues do not exist

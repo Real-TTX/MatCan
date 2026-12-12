@@ -1,6 +1,6 @@
 # Browser checks (tests/e2e)
 
-Real-browser checks with [Playwright](https://playwright.dev) and the installed **Microsoft Edge** (headless; falls back to Playwright's Chromium).
+Real-browser checks with [Playwright](https://playwright.dev) and Playwright's own **headless shell** (never Edge or Chrome on Windows; falls back to Playwright's Chromium).
 They are not part of `dotnet test`. A stack must be running (`./scripts/redeploy.ps1 -Clean` gives a clean one on <http://localhost:3043>; for a clean run without wiping the local stack see "A clean run" below).
 
 ```bash

@@ -51,7 +51,7 @@ Rasters in `src/MatCan/wwwroot/img/` (rendered by `tools/icons.js`, committed):
 ```
 cd tests/e2e && npm install && npm install --no-save opentype.js@1 @fontsource/poppins && cd ../..   # once
 NODE_PATH=tests/e2e/node_modules node tools/logo.js     # the SVGs
-NODE_PATH=tests/e2e/node_modules node tools/icons.js    # the PNGs (Playwright, installed Edge)
+NODE_PATH=tests/e2e/node_modules node tools/icons.js    # the PNGs (Playwright, its headless shell)
 ```
 
 Change the geometry in `tools/logo.js` (D outline, `DETAIL` = hole and lines of the normal mark, `SMALL` = the heavier favicon variant),

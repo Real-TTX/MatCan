@@ -1,4 +1,4 @@
-// Checks the content of the Canva-style editor (phase K4) in a real browser (installed Edge, headless): the Elemente panel (sections, search with German words, icons in batches, drag onto a
+// Checks the content of the Canva-style editor (phase K4) in a real browser (Playwright's headless shell): the Elemente panel (sections, search with German words, icons in batches, drag onto a
 // frame), the Text panel with the Schriftkombinationen, the contextual toolbar of every kind (text with the Effekte page, image with crop mode, Anpassen, masks and borders, shape with the
 // gradient picker, line ends, icon picker, QR code and barcode, image strip with slot chips, several nodes, the page), the colour picker (document, brand, palette, hex, gradient), the Marke
 // and Vorlagen panels, Größe ändern, the media browser in the data list grid, and the phone editor (390 x 844). Screenshots go to the temp folder (content-*.png). Zero console errors and zero

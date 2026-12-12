@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-/* Contact sheets of the Deko pack, to LOOK at the drawings (Playwright + the installed Edge, no app needed).
+/* Contact sheets of the Deko pack, to LOOK at the drawings (Playwright + its headless shell, no app needed).
    node tools/deko/sheet.js [--group Rahmen] [--key text] [--out <folder>] [--cols 6] [--cell 260] [--cellh 260] [--split] [--first] [--name file]
      --group  only this group (name as in builtin.json: Rahmen, Ornamente, "Blumen & Blätter" ...);  --key  only keys that contain the text
      --cell   size of one cell in pixels (use --cell 800 --cols 1 to check detail);  --split  one PNG per group (and a dark sheet for the white pieces)
@@ -46,7 +46,7 @@ body{margin:0;background:#d9d3c7;font:11px Segoe UI,sans-serif;color:#333}
 (async () => {
   fs.mkdirSync(out, { recursive: true });
   let browser;
-  try { browser = await chromium.launch({ channel: 'msedge' }); } catch (e) { browser = await chromium.launch(); }
+  try { browser = await chromium.launch({ ...__launchTarget('msedge') }); } catch (e) { browser = await chromium.launch(); }
   const tab = await browser.newPage({ viewport: { width: cols * (cell + 10) + 20, height: 800 } });
   const shoot = async (list, name) => {
     if (!list.length) return;
@@ -72,3 +72,20 @@ body{margin:0;background:#d9d3c7;font:11px Segoe UI,sans-serif;color:#333}
   }
   await browser.close();
 })().catch((e) => { console.error(e); process.exit(2); });
+
+// Never Edge or Chrome on Windows: Playwright gives every launch a fresh profile, and each such start
+// counts as a failed Windows sign-in (ten lock the account). There Playwright's own headless shell
+// (npx playwright-core install chromium-headless-shell); elsewhere (CI on Linux) the channel stays as it was.
+function __launchTarget(channel) {
+  if (process.platform !== 'win32') return channel ? { channel } : {};
+  const fs = process.getBuiltinModule('fs'), path = process.getBuiltinModule('path');
+  const custom = process.env.PLAYWRIGHT_BROWSERS_PATH;
+  const root = custom && custom !== '0' ? custom : path.join(process.env.LOCALAPPDATA || '', 'ms-playwright');
+  const shells = fs.existsSync(root) ? fs.readdirSync(root).filter(d => d.startsWith('chromium_headless_shell-')) : [];
+  shells.sort((a, b) => Number(b.split('-')[1]) - Number(a.split('-')[1]));
+  for (const d of shells) {
+    const exe = path.join(root, d, 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+    if (fs.existsSync(exe)) return { executablePath: exe };
+  }
+  throw new Error(`No Playwright headless shell under ${root}: run "npx playwright-core install chromium-headless-shell" (never Edge or Chrome on Windows).`);
+}

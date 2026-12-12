@@ -1,4 +1,4 @@
-// Checks the installable app in a real browser (installed Edge, headless, an emulated phone): the manifest and its icons, the service worker, the meta tags for iOS
+// Checks the installable app in a real browser (Playwright's headless shell, an emulated phone): the manifest and its icons, the service worker, the meta tags for iOS
 // (standalone, status bar, colours of the status bar for light and dark = the colour of the app, viewport-fit=cover, pinch zoom allowed), the safe areas in the styles of
 // the shell, 16 px inputs on touch screens (iOS does not zoom into a field), the behaviour without a connection (a kept page is marked as a copy, an unknown page shows
 // the offline page, the banner appears) and the clean return (the copy is replaced by the real page, nothing stale stays), and that signing out empties the kept pages.
