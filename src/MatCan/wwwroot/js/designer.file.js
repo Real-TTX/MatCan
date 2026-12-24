@@ -116,6 +116,7 @@
 
   /** Saves, then asks the server to change the format (and scale the content); the answer replaces the document (one undo step). */
   function applyResize(v, scaleContent) {
+    // force: the save also notices that somebody else has changed the design meanwhile (an unchanged document writes nothing on the server)
     return D.save.flush({ force: true }).then(function (ok) {
       if (ok === false) { D.toast('Speichere zuerst die Änderungen (Verbindung prüfen).', 'warning'); return Promise.reject(new Error('save')); }
       return D.request('POST', '/api/designs/' + app.id + '/resize', { width: v.width, height: v.height, unit: v.unit, scale: !!scaleContent });
@@ -181,14 +182,16 @@
 
   // ================================================================================================ Drucken and the print view
 
-  /** Saves the design and opens the print view (the run page of a single print) with the values of the preview. */
+  /** Saves what is not saved yet and opens the print view (the run page of a single print) with the values of the preview; "Zurück" there leads back to the editor (from=editor). */
   function print() {
+    if (!navigator.onLine) { D.toast('Zum Drucken brauchst du eine Verbindung.', 'warning'); return Promise.resolve(); }
+    // force: the print shows the stored design, so the server says whether somebody else has changed it meanwhile (an unchanged document writes nothing there)
     return D.save.flush({ force: true }).then(function (ok) {
       if (ok === false) { D.toast('Zum Drucken muss das Design gespeichert sein.', 'warning'); return; }
       var body = { designId: app.id, values: app.computeValues(), copies: 1, mode: 'single', sheetLayoutId: null, cropMarks: false, scale: 'fit', startPosition: 1, format: 'print', dpi: app.doc.dpi, fileNamePattern: '{Design}-{Nr}' };
       var token = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       try { sessionStorage.setItem('dt-adhoc-' + token, JSON.stringify(body)); } catch (e) { D.toast('Der Browser erlaubt es nicht, die Werte zu merken.', 'danger'); return; }
-      D.save.leaveTo('/Outputs/Run?design=' + app.id + '&adhoc=' + token);
+      D.save.leaveTo('/Outputs/Run?design=' + app.id + '&adhoc=' + token + '&from=editor');
     });
   }
 

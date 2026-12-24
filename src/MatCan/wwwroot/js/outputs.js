@@ -3,6 +3,7 @@
                            start position, the warning when the design is larger than a cell, the DPI taken from the design
    - data-dt-print-form    the single print (Designs/Print): a preview with the typed values, the picker for image fields, the sheet preview; "Drucken" and "PNG" keep the
                            request in the sessionStorage and open the run page (Outputs/Run?design=..&adhoc=token)
+   "Etikett" is the word for a series (a row of a data list = one label); without a data list the texts speak of pages and copies.
    Everything is built with DOM APIs (createElement, createElementNS, textContent); no inline styles or scripts, nothing from the data reaches HTML parsing. */
 (function () {
   'use strict';
@@ -55,22 +56,33 @@
     });
   }
 
-  /** The size of a design page in mm. */
+  /** The size of a design page in mm, and how many pages the design has. */
   function designMm(document_) {
     var unit = document_ && document_.unit === 'px' ? MM_PER_PX : 1;
-    return { w: (document_ ? document_.width : 0) * unit, h: (document_ ? document_.height : 0) * unit };
+    return { w: (document_ ? document_.width : 0) * unit, h: (document_ ? document_.height : 0) * unit, pages: Math.max(1, ((document_ && document_.pages) || []).length) };
+  }
+
+  /**
+   * What is printed, in words and in pieces (every page of a label or copy is one cell of a sheet). A series has labels ("4 Etiketten mit je 2 Seiten"); without a data list there are
+   * copies ("3 Kopien"), and one copy is simply its pages ("2 Seiten").
+   */
+  function runSize(count, pages, series) {
+    if (!series && count === 1) { return { series: false, units: pages, text: plural(pages, 'Seite', 'Seiten'), single: pages === 1 }; }
+    var text = series ? plural(count, 'Etikett', 'Etiketten') : plural(count, 'Kopie', 'Kopien');
+    return { series: series, units: count * pages, text: text + (pages > 1 ? (count === 1 ? ' mit ' : ' mit je ') + plural(pages, 'Seite', 'Seiten') : ''), single: count === 1 };
   }
 
   // ================================================================================================ the preview of a sheet
 
   /**
    * Draws the first sheet: the paper, the cells (those before the start position stay empty), the number of each label, the crop marks. `layout` is a sheet as
-   * the server sends it (paperWidth ...), `count` the number of labels, `start` the number of the first cell (1-based).
+   * the server sends it (paperWidth ...), `size` what is printed (runSize), `start` the number of the first cell (1-based).
    */
-  function drawSheet(host, info, layout, count, start, crop) {
+  function drawSheet(host, info, layout, size, start, crop) {
+    var count = size.units;
     host.textContent = '';
     if (!layout) {
-      host.appendChild(el('p', 'mat-muted', 'Wähle einen Druckbogen, dann siehst du hier, wie die Etiketten darauf sitzen.'));
+      host.appendChild(el('p', 'mat-muted', 'Wähle einen Druckbogen, dann siehst du hier, wie die ' + (size.series ? 'Etiketten' : 'Seiten') + ' darauf sitzen.'));
       if (info) { info.textContent = ''; }
       return;
     }
@@ -105,20 +117,20 @@
     }
     if (info) {
       var sheets = count > 0 ? Math.ceil((count + skip) / per) : 0;
-      info.textContent = plural(per, 'Etikett', 'Etiketten') + ' pro Bogen. ' + (count > 0 ? plural(count, 'Etikett', 'Etiketten') + ' brauchen ' + plural(sheets, 'Bogen', 'Bögen') + (skip > 0 ? ', der erste ab Etikett Nr. ' + (skip + 1) : '') + '.' : '');
+      info.textContent = plural(per, 'Platz', 'Plätze') + ' pro Bogen. '
+        + (count > 0 ? size.text + (size.single ? ' braucht ' : ' brauchen ') + plural(sheets, 'Bogen', 'Bögen') + (skip > 0 ? ', der erste ab ' + (size.series ? 'Etikett' : 'Platz') + ' Nr. ' + (skip + 1) : '') + '.' : '');
     }
   }
 
-  function scaleText(design, layout, scale) {
+  function scaleText(design, layout, scale, series) {
     if (!design || !layout || design.w <= 0) { return ''; }
     if (design.w <= layout.cellWidth + 0.01 && design.h <= layout.cellHeight + 0.01) { return ''; }
     var size = german(design.w, 1) + ' × ' + german(design.h, 1) + ' mm';
     var cell = german(layout.cellWidth, 1) + ' × ' + german(layout.cellHeight, 1) + ' mm';
-    if (scale === 'None') {
-      return 'Das Design (' + size + ') ist größer als ein Etikett des Druckbogens (' + cell + '). Es wird nicht verkleinert und ragt über den Rand hinaus.';
-    }
+    var larger = 'Das Design (' + size + ') ist größer als ein ' + (series ? 'Etikett des Druckbogens' : 'Platz auf dem Druckbogen') + ' (' + cell + '). ';
+    if (scale === 'None') { return larger + 'Es wird nicht verkleinert und ragt über den Rand hinaus.'; }
     var factor = Math.min(1, layout.cellWidth / design.w, layout.cellHeight / design.h);
-    return 'Das Design (' + size + ') ist größer als ein Etikett des Druckbogens (' + cell + '). Es wird auf ' + german(factor * 100, 0) + ' % verkleinert.';
+    return larger + 'Es wird auf ' + german(factor * 100, 0) + ' % verkleinert.';
   }
 
   // ================================================================================================ the form of an output
@@ -172,15 +184,17 @@
 
     function update() {
       var f = figures();
+      var size = runSize(f.labels, S.design ? S.design.pages : 1, !!S.list);
       if (countText) {
         var text = S.list
           ? 'Das ergibt ' + plural(f.labels, 'Etikett', 'Etiketten') + ' aus ' + plural(f.rows, 'Zeile', 'Zeilen') + '.'
-          : 'Das ergibt ' + plural(f.labels, 'Etikett', 'Etiketten') + ' mit den Beispielwerten des Designs.';
+          : 'Das ergibt ' + plural(f.labels, 'Kopie', 'Kopien') + ' mit den Beispielwerten des Designs.';
         var layout = sheetById(q.sheet ? q.sheet.value : '');
         if (inSheetMode() && layout && f.labels > 0) {
           var per = layout.columns * layout.rows;
           var skip = clamp(int(q.start ? q.start.value : 1, 1), 1, per) - 1;
-          text += ' Auf dem Druckbogen sind das ' + plural(Math.ceil((f.labels + skip) / per), 'Bogen', 'Bögen') + '.';
+          var sheetCount = Math.ceil((size.units + skip) / per);
+          text += ' Auf dem Druckbogen ' + (sheetCount === 1 ? 'ist' : 'sind') + ' das ' + plural(sheetCount, 'Bogen', 'Bögen') + '.';
         }
         if (f.labels === 0 && S.list) { text += ' Wähle auf dem Reiter „Auswahl“ mindestens eine Zeile.'; }
         if (f.labels > MAX_LABELS) { text += ' Das ist zu viel: eine Serienausgabe macht höchstens ' + german(MAX_LABELS, 0) + ' Etiketten.'; }
@@ -189,10 +203,10 @@
       }
       var layoutNow = sheetById(q.sheet ? q.sheet.value : '');
       if (previewHost) {
-        drawSheet(previewHost, previewInfo, layoutNow, f.labels, int(q.start ? q.start.value : 1, 1), !!(q.crop && q.crop.checked));
+        drawSheet(previewHost, previewInfo, layoutNow, size, int(q.start ? q.start.value : 1, 1), !!(q.crop && q.crop.checked));
       }
       if (scaleBox) {
-        var warning = inSheetMode() ? scaleText(S.design, layoutNow, radio('Scale')) : '';
+        var warning = inSheetMode() ? scaleText(S.design, layoutNow, radio('Scale'), !!S.list) : '';
         scaleBox.hidden = warning === '';
         if (scaleText_) { scaleText_.textContent = warning; }
       }
@@ -430,6 +444,7 @@
 
     var rendering = false;
     var again = false;
+    var icons = engine ? engine.iconSource({ remote: true }) : null;     // without it the engine draws no icon at all
     function drawPreview() {
       if (!S.doc || !engine || !previewHost) { return; }
       if (rendering) { again = true; return; }
@@ -438,6 +453,7 @@
         mode: 'output',
         assetUrl: mediaFor,
         fonts: S.fonts,
+        icon: icons,
         idPrefix: 'dtprint',
       }).catch(function () { /* the preview is a convenience */ }).then(function () {
         rendering = false;
@@ -489,9 +505,9 @@
       var layout = sheetById(named('sheet') ? named('sheet').value : '');
       var sheetMode = radio('mode') === 'sheet';
       var crop = $('input[type="checkbox"][name="crop"]', form);
-      if (sheetHost) { drawSheet(sheetHost, sheetInfo, layout, clamp(int(named('copies').value, 1), 1, 999), int(named('start').value, 1), !!(crop && crop.checked)); }
+      if (sheetHost) { drawSheet(sheetHost, sheetInfo, layout, runSize(clamp(int(named('copies').value, 1), 1, 999), S.design ? S.design.pages : 1, false), int(named('start').value, 1), !!(crop && crop.checked)); }
       if (scaleBox) {
-        var text = sheetMode ? scaleText(S.design, layout, radio('scale') === 'none' ? 'None' : 'Fit') : '';
+        var text = sheetMode ? scaleText(S.design, layout, radio('scale') === 'none' ? 'None' : 'Fit', false) : '';
         scaleBox.hidden = text === '';
         if (scaleText_) { scaleText_.textContent = text; }
       }

@@ -21,7 +21,7 @@
     if (entry.signature === sig) { return; }
     entry.signature = sig;
     var token = ++entry.token;
-    window.DtEngine.render(app.doc, window.DtEngine.sampleValues(app.doc), { page: index, assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body, mode: 'output', idPrefix: 'th' + p.id }).then(function (svg) {
+    window.DtEngine.render(app.doc, window.DtEngine.sampleValues(app.doc), { page: index, preview: 'page', assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body, mode: 'output', idPrefix: 'th' + p.id }).then(function (svg) {
       if (entry.token !== token) { return; }
       svg.removeAttribute('width');
       svg.removeAttribute('height');

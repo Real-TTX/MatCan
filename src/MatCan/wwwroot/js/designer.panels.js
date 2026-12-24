@@ -214,16 +214,6 @@
   }
   D.addByKind = addByKind;
 
-  /** Places a new element of a kind with its centre at a document point (drop from a tile). */
-  function addByKindAt(kind, p) {
-    var id = addByKind(kind);
-    var r = id ? app.locate(id, false) : null;
-    if (!r || !p) { return id; }
-    app.setProps([id], { x: D.round(p.x - r.el.w / 2, 2), y: D.round(p.y - r.el.h / 2, 2) }, { merge: false });
-    return id;
-  }
-  D.addByKindAt = addByKindAt;
-
   function tileGrid(cls) { return D.el('div', { class: 'dt-tiles ' + (cls || '') }); }
   function section(title, tiles) { return D.el('section', { class: 'dt-psec' }, [D.el('h3', { class: 'dt-psec__title', text: title }), tiles]); }
 

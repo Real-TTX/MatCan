@@ -172,7 +172,7 @@ Common element properties: `id` (string ≤ 24, unique), `type`, `name` (≤ 80,
 Placeholders: `{{Key}}` (whitespace inside the braces allowed, key matched case-insensitively to fields and to data list columns). Value formatting
 by field type: `price` → number with `decimals` (default 2) in `locale` ("2,99"); `number` → `decimals` if set; `text`/`multiline` as is; values
 of a data list are strings (a price may be typed "2,99" or "2.99"). An unknown key renders empty; the editor shows a warning list.
-Image resolution: the value is an asset key; matching is case-insensitive; an unknown key renders nothing (editor: dashed placeholder with the field label).
+Image resolution: the value is an asset key; matching is case-insensitive; an unknown key renders nothing (editor: dashed placeholder, with the field label where it fits).
 
 Limits: ≤ 500 elements, ≤ 100 fields, JSON ≤ 2 MB. The C# side owns these limits; the engine tolerates anything (defaults for missing values).
 

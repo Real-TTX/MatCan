@@ -182,10 +182,11 @@
           return getJson(apiBase + '/d/' + id).then(function (res) {
             if (!res.ok || seq !== viewSeq) { return null; }
             var d = engine.normalize(res.data.document);
-            box.style.setProperty('--dt-ar', d.width + ' / ' + d.height);
+            var area = engine.previewArea(d, 'front');
+            box.style.setProperty('--dt-ar', area.w + ' / ' + area.h);
             var holder = el('div', { class: 'dt-pv-tile__draw' });
             box.appendChild(holder);
-            return engine.renderInto(holder, d, null, Object.assign(engineOptions(res.data), { page: 0, idPrefix: 'g' + id + '-' })).then(function () { box.classList.add('is-drawn'); });
+            return engine.renderInto(holder, d, null, Object.assign(engineOptions(res.data), { page: 0, preview: 'front', idPrefix: 'g' + id + '-' })).then(function () { box.classList.add('is-drawn'); });
           });
         });
       });

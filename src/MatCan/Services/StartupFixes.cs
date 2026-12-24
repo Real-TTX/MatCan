@@ -8,12 +8,15 @@ namespace MatCan.Services;
 
 /// <summary>
 /// Data fixes that run at start-up, after the migrations and the seeders, and are safe to run again: the stored documents of designs and of their history are brought to
-/// document schema 2 (pages) once, and the media category of earlier uploads is renamed to "Uploads" once.
+/// document schema 2 (pages) once, the media category of earlier uploads is renamed to "Uploads" once, and the pictures of folded cards from before are cleared once.
 /// </summary>
 public static class StartupFixes
 {
     /// <summary>The setting that remembers that the category of earlier uploads was renamed (it is done once, so a category that somebody chooses later stays).</summary>
     public const string UploadsMarker = "Media.UploadsCategory";
+
+    /// <summary>The setting that remembers that the saved pictures of folded cards were cleared.</summary>
+    public const string FoldedThumbnailsMarker = "Designs.FoldedThumbnails";
 
     private const int Batch = 100;
 
@@ -23,6 +26,7 @@ public static class StartupFixes
         var db = scope.ServiceProvider.GetRequiredService<DtDbContext>();
         await UpgradeDocumentsAsync(db, logger, ct);
         await RenameUploadsCategoryAsync(db, logger, ct);
+        await ClearFoldedThumbnailsAsync(db, logger, ct);
     }
 
     /// <summary>
@@ -100,6 +104,32 @@ public static class StartupFixes
         }
 
         return result.Json;
+    }
+
+    /// <summary>
+    /// The saved picture of a folded card used to be the open sheet, half of it the empty back; the lists show the front now. The lists draw a design without a saved picture in the browser, and
+    /// it gets a new one with its next save, so the old ones are only cleared (dates and revisions stay). The cover of a folder shows saved pictures only: the card is missing there until that save.
+    /// The trash cannot draw, so what lies there keeps its picture. Once per database, also when two instances start together (the second waits for the lock and then finds the marker).
+    /// </summary>
+    public static async Task<int> ClearFoldedThumbnailsAsync(DtDbContext db, ILogger logger, CancellationToken ct = default)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"LOCK TABLE \"Setting\" IN SHARE ROW EXCLUSIVE MODE", ct);
+        if (await db.Setting.AnyAsync(s => s.Key == FoldedThumbnailsMarker, ct))
+        {
+            return 0;
+        }
+
+        var changed = await db.Database.ExecuteSqlAsync($"UPDATE \"Design\" SET \"ThumbnailPng\" = NULL, \"ThumbnailHash\" = NULL WHERE \"ThumbnailHash\" IS NOT NULL AND \"TrashedDate\" IS NULL AND \"DocumentJson\"->>'fold' IN ('vertical', 'horizontal')", ct);
+        db.Setting.Add(new Setting { Key = FoldedThumbnailsMarker, Value = DateTime.UtcNow.ToString("yyyy-MM-dd") });
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        if (changed > 0)
+        {
+            logger.LogInformation("The saved pictures of {Count} folded cards were cleared; they are drawn anew.", changed);
+        }
+
+        return changed;
     }
 
     /// <summary>Uploads of people used to go to "Sonstiges"; they are now "Uploads". Built-in images are left alone (Flaggen, Siegel). Once per database.</summary>

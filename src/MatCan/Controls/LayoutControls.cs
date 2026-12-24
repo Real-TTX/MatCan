@@ -10,6 +10,7 @@ namespace MatCan.Controls;
 /// <summary>
 /// The buttons under a form, always in one row from positive to negative: Save, Back (and what the page adds), a space, Delete.
 /// The order is enforced by the toolkit's CSS, not by the author.
+/// <para>Razor hands a text attribute whose expression is null over as an EMPTY text, never as null: "is there one?" is asked with IsNullOrEmpty in this file.</para>
 /// </summary>
 [HtmlTargetElement("dt-buttons")]
 public sealed class ButtonsTagHelper : TagHelper
@@ -40,17 +41,17 @@ public sealed class ButtonsTagHelper : TagHelper
             sb.Append("<button type=\"submit\" class=\"mat-btn mat-btn--primary\">").Append(Ui.Icon(SaveIcon).ToHtml()).Append("<span>").Append(WebUtility.HtmlEncode(SaveText)).Append("</span></button>");
         }
 
-        if (BackHref is not null)
+        if (!string.IsNullOrEmpty(BackHref))
         {
             sb.Append("<a class=\"mat-btn mat-btn--secondary\" href=\"").Append(WebUtility.HtmlEncode(BackHref)).Append("\">").Append(Ui.Icon("back").ToHtml()).Append("<span>").Append(WebUtility.HtmlEncode(BackText)).Append("</span></a>");
         }
 
         sb.Append(extra);
-        if (DeleteUrl is not null)
+        if (!string.IsNullOrEmpty(DeleteUrl))
         {
             sb.Append("<span class=\"mat-btn-row__spacer\"></span>");
             sb.Append("<button type=\"submit\" formnovalidate formaction=\"").Append(WebUtility.HtmlEncode(DeleteUrl)).Append("\" class=\"mat-btn mat-btn--danger\"")
-              .Append(" data-confirm=\"").Append(WebUtility.HtmlEncode(DeleteConfirm ?? "Wirklich löschen? Das kann nicht rückgängig gemacht werden.")).Append("\" data-confirm-ok=\"").Append(WebUtility.HtmlEncode(DeleteText)).Append("\">")
+              .Append(" data-confirm=\"").Append(WebUtility.HtmlEncode(string.IsNullOrEmpty(DeleteConfirm) ? "Wirklich löschen? Das kann nicht rückgängig gemacht werden." : DeleteConfirm)).Append("\" data-confirm-ok=\"").Append(WebUtility.HtmlEncode(DeleteText)).Append("\">")
               .Append(Ui.Icon("trash").ToHtml()).Append("<span>").Append(WebUtility.HtmlEncode(DeleteText)).Append("</span></button>");
         }
 
@@ -85,8 +86,9 @@ public sealed class CardTagHelper : TagHelper
         sb.Append("<div class=\"mat-card");
         if (output.Attributes.TryGetAttribute("class", out var cls)) { sb.Append(' ').Append(WebUtility.HtmlEncode(cls.Value?.ToString())); }
         sb.Append('"');
-        if (ShowIf is not null)
+        if (!string.IsNullOrEmpty(ShowIf))
         {
+            // an empty show-value is a value of its own ("show while that field is empty"), so only null leaves it out
             sb.Append(" data-show-if=\"").Append(WebUtility.HtmlEncode(ShowIf)).Append('"');
             if (ShowValue is not null) { sb.Append(" data-show-value=\"").Append(WebUtility.HtmlEncode(ShowValue)).Append('"'); }
         }
@@ -135,7 +137,7 @@ public sealed class TabsTagHelper : TagHelper
             var isSelected = t.Id == selected;
             sb.Append("<button type=\"button\" class=\"mat-tab\" role=\"tab\" id=\"").Append(Id).Append("-tab-").Append(t.Id).Append("\" aria-controls=\"").Append(Id).Append("-panel-").Append(t.Id)
               .Append("\" aria-selected=\"").Append(isSelected ? "true" : "false").Append('"').Append(isSelected ? "" : " tabindex=\"-1\"").Append('>');
-            if (t.Icon is not null) { sb.Append(Ui.Icon(t.Icon).ToHtml()); }
+            if (!string.IsNullOrEmpty(t.Icon)) { sb.Append(Ui.Icon(t.Icon).ToHtml()); }
             sb.Append("<span>").Append(WebUtility.HtmlEncode(t.Title)).Append("</span>");
             if (t.Count is { } count) { sb.Append(" <span class=\"mat-badge mat-badge--soft\">").Append(count).Append("</span>"); }
             sb.Append("</button>");

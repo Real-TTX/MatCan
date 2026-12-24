@@ -41,7 +41,7 @@
             </dt-tab>
 
             <dt-tab id="selection" title="Auswahl" icon="list-checks">
-                <p class="mat-muted" data-show-if="Input.DataListId" data-show-value="">Ohne Datenliste gibt es keine Zeilen zu wählen: die Serienausgabe druckt die Beispielwerte des Designs. Lege hier fest, wie viele Etiketten das sein sollen.</p>
+                <p class="mat-muted" data-show-if="Input.DataListId" data-show-value="">Ohne Datenliste gibt es keine Zeilen zu wählen: die Serienausgabe druckt die Beispielwerte des Designs. Lege hier fest, wie viele Kopien das sein sollen.</p>
                 <div class="dt-stack" data-show-if="Input.DataListId">
                     <dt-card title="Welche Zeilen?" icon="table">
                         <div class="mat-form__grid">
@@ -65,7 +65,7 @@
             </dt-tab>
 
             <dt-tab id="layout" title="Layout" icon="grid">
-                <div class="mat-alert mat-alert--info" data-show-if="Input.Format" data-show-value="Png">@Ui.Icon("info")<div class="mat-alert__body">Bei PNG-Bildern gibt es keinen Druckbogen: jedes Etikett wird eine eigene Datei in der Größe des Designs. Wähle auf dem Reiter „Format“ „Drucken oder als PDF speichern“, wenn du einen Druckbogen brauchst.</div></div>
+                <div class="mat-alert mat-alert--info" data-show-if="Input.Format" data-show-value="Png">@Ui.Icon("info")<div class="mat-alert__body">Bei PNG-Bildern gibt es keinen Druckbogen: jede Seite wird eine eigene Datei in der Größe des Designs. Wähle auf dem Reiter „Format“ „Drucken oder als PDF speichern“, wenn du einen Druckbogen brauchst.</div></div>
                 <div class="dt-stack" data-show-if="Input.Format" data-show-value="Print">
                     <dt-card title="Wie wird gedruckt?" icon="file">
                         <div class="mat-form__grid">
@@ -77,9 +77,9 @@
                             <dt-card title="Druckbogen" icon="dt:tags">
                                 <div class="mat-form__grid">
                                     <dt-select for="Input.SheetLayoutId" label="Druckbogen" items="Model.SheetItems" empty="Druckbogen wählen ..." full="true" hint="Die Druckbögen verwaltest du unter Serien (Zusatz) → Druckbögen." />
-                                    <dt-input for="Input.StartPosition" label="Startposition (Nummer des ersten Etiketts)" type="number" min="1" inputmode="numeric" hint="Ist der Bogen schon halb benutzt? Dann beginne beim ersten freien Etikett: die Plätze davor bleiben leer." />
-                                    <dt-switch for="Input.CropMarks" label="Schnittmarken drucken" full="true" hint="Kleine Linien außerhalb jedes Etiketts zeigen, wo geschnitten wird." />
-                                    <dt-radios for="Input.Scale" label="Ist das Design größer als das Etikett?" items="Model.ScaleItems" full="true" />
+                                    <dt-input for="Input.StartPosition" label="Startposition auf dem Bogen" type="number" min="1" inputmode="numeric" hint="Ein halb benutzter Bogen: beginne beim ersten freien Platz." />
+                                    <dt-switch for="Input.CropMarks" label="Schnittmarken drucken" full="true" hint="Kleine Linien zeigen, wo geschnitten wird." />
+                                    <dt-radios for="Input.Scale" label="Ist das Design größer als der Platz auf dem Bogen?" items="Model.ScaleItems" full="true" />
                                 </div>
                                 <div class="mat-alert mat-alert--warning dt-scalewarn" role="status" aria-live="polite" data-dt-scalewarn hidden>@Ui.Icon("alert")<div class="mat-alert__body" data-dt-scalewarn-text></div></div>
                             </dt-card>

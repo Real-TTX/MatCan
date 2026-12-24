@@ -313,7 +313,7 @@ public static class OutputLogic
             sheetId = sheet.Id;
             if (input.StartPosition < 1 || input.StartPosition > sheet.Columns * sheet.Rows)
             {
-                throw new BizException($"Die Startposition liegt zwischen 1 und {sheet.Columns * sheet.Rows} (so viele Etiketten hat der Druckbogen).", "Input.StartPosition");
+                throw new BizException($"Die Startposition liegt zwischen 1 und {sheet.Columns * sheet.Rows} (so viele Plätze hat der Druckbogen).", "Input.StartPosition");
             }
 
             startPosition = input.StartPosition;
@@ -343,7 +343,7 @@ public static class OutputLogic
         var pageCount = DocumentValidator.Parse(design.DocumentJson)?.Pages.Count ?? 1;
         if (OutputPlan.Units(count, pageCount) > OutputPlan.MaxUnits)
         {
-            throw new BizException($"Das Design hat {pageCount} Seiten: {Services.Fmt.Integer(count)} Etiketten wären {Services.Fmt.Integer(OutputPlan.Units(count, pageCount))} Seiten, eine Serienausgabe macht höchstens {Services.Fmt.Integer(OutputPlan.MaxUnits)}. Teile die Auswahl auf mehrere Serienausgaben auf.", "Input.Copies");
+            throw new BizException(TooManyPages(input.DataListId is null, count, pageCount) + (input.DataListId is null ? "" : " Teile die Auswahl auf mehrere Serienausgaben auf."), "Input.Copies");
         }
 
         OutputJob job;
@@ -380,6 +380,10 @@ public static class OutputLogic
 
         return job;
     }
+
+    /// <summary>The refusal of a run with too many pieces of paper. "Etikett" is a label of a series; without a data list there are only copies of the design.</summary>
+    private static string TooManyPages(bool copiesOnly, long count, int pages)
+        => $"Das Design hat {pages} Seiten: {Services.Fmt.Integer(count)} {(copiesOnly ? "Kopien" : "Etiketten")} wären {Services.Fmt.Integer(OutputPlan.Units(count, pages))} Seiten, möglich sind höchstens {Services.Fmt.Integer(OutputPlan.MaxUnits)}.";
 
     private static int DesignDpi(string documentJson) => DocumentValidator.Parse(documentJson)?.Dpi ?? 300;
 
@@ -507,7 +511,7 @@ public static class OutputLogic
 
     private static async Task<PayloadSheet> SheetOfAsync(Biz biz, long? id)
     {
-        var s = await SheetLogic.Query(biz).FirstOrDefaultAsync(x => x.Id == id) ?? throw new BizException("Der Druckbogen gibt es nicht mehr.");
+        var s = await SheetLogic.Query(biz).FirstOrDefaultAsync(x => x.Id == id) ?? throw new BizException("Den Druckbogen gibt es nicht mehr.");
         return new PayloadSheet(s.Name, s.PaperWidth, s.PaperHeight, s.MarginTop, s.MarginLeft, s.Columns, s.Rows, s.CellWidth, s.CellHeight, s.GapX, s.GapY);
     }
 
@@ -523,7 +527,7 @@ public static class OutputLogic
         var pages = document.Pages.Count;
         if (OutputPlan.Units(count, pages) > OutputPlan.MaxUnits)
         {
-            throw new BizException($"Das Design hat {pages} Seiten: {Services.Fmt.Integer(count)} Etiketten wären {Services.Fmt.Integer(OutputPlan.Units(count, pages))} Seiten, eine Serienausgabe macht höchstens {Services.Fmt.Integer(OutputPlan.MaxUnits)}.");
+            throw new BizException(TooManyPages(listId is null, count, pages));
         }
 
         var cells = sheet is null ? 1 : sheet.Columns * sheet.Rows;

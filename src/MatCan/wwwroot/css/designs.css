@@ -1,7 +1,8 @@
 /* MatCan: the pages of designs (gallery tiles, previews). Tokens only; flat. */
 
-/* A picture of a design: the saved thumbnail or an SVG drawn by designs.js. The box keeps the proportions of the page (--dt-ar). */
-.dt-designthumb { display: grid; place-items: center; width: 100%; aspect-ratio: var(--dt-ar, 4 / 3); max-height: 100%; background: var(--mat-surface); color: var(--mat-text-faint); overflow: hidden; }
+/* A picture of a design: the saved thumbnail or an SVG drawn by designs.js. The box keeps the proportions of the page (--dt-ar). The row and the column are fixed: in an auto row the
+   height: 100% of an <img> counts for nothing and a saved portrait hangs out of the box (the box cuts it off). */
+.dt-designthumb { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; width: 100%; aspect-ratio: var(--dt-ar, 4 / 3); max-height: 100%; background: var(--mat-surface); color: var(--mat-text-faint); overflow: hidden; }
 .dt-designthumb img, .dt-designthumb svg:not(.mat-icon) { display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; }
 .dt-designthumb.is-failed { aspect-ratio: 4 / 3; background: var(--mat-surface-3); }
 .dt-designthumb .mat-icon { width: 2rem; height: 2rem; }
@@ -11,9 +12,9 @@
 .dt-designtile .dt-designtile__media .dt-designthumb { width: 100%; height: 100%; aspect-ratio: auto; max-height: none; background: transparent; }
 .dt-designtile__pill { margin-top: var(--mat-space-1); }
 
-/* In a table row: a small picture before the name. */
+/* In a table row: a small picture before the name. One frame for every design (rows of one height, saved or drawn). */
 .dt-designcell { display: flex; align-items: center; gap: var(--mat-space-3); }
-.dt-designcell .dt-designthumb { width: 4.5rem; flex: none; border: 1px solid var(--mat-border); border-radius: var(--mat-radius-xs); }
+.dt-designcell .dt-designthumb { width: 4.5rem; aspect-ratio: 4 / 3; flex: none; border: 1px solid var(--mat-border); border-radius: var(--mat-radius-xs); }
 
 /* The preview on the properties page. */
 .dt-designpreview { display: grid; place-items: center; padding: var(--mat-space-3); background: var(--mat-surface-3); border-radius: var(--mat-radius); margin-bottom: var(--mat-space-3); }

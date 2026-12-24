@@ -68,7 +68,7 @@
       var typing = isTyping(ev.target);
       if (typing) { return; }
       var lower = key.length === 1 ? key.toLowerCase() : key;
-      var atCanvas = ev.target === document.body || ev.target === viewport || ev.target === document.documentElement || !ev.target || (ev.target.closest && !ev.target.closest('.dt-panel, .dt-ctx, .dt-bottom, .dt-top, .dt-tabbar'));
+      var atCanvas = ev.target === document.body || ev.target === viewport || ev.target === document.documentElement || !ev.target || (ev.target.closest && !ev.target.closest('.dt-panel, .dt-ctx, .dt-bottom, .dt-top, .dt-tabbar, .dt-popover'));
       var editable = app.editable();
 
       if (mod && lower === 'z') { ev.preventDefault(); if (ev.shiftKey) { app.redo(); } else { app.undo(); } return; }
@@ -98,6 +98,7 @@
       if (key === 'Escape') {
         if (D.canvas.hasGesture()) { D.canvas.cancelGesture(); return; }
         if (D.popover.isOpen()) { D.popover.close(true); return; }
+        if (D.canvas.isEditing()) { D.canvas.endTextEdit(true); return; }   // a text field that was left for the toolbar
         if (window.matchMedia('(max-width: 1023px)').matches && D.panels.isOpen()) { D.panels.close(); return; }
         if (app.sel.length) { app.select([]); }
         return;

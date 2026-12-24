@@ -758,6 +758,33 @@ public sealed class DocumentResizeTests
         Assert.Equal(10 * 96 / 25.4 * factor, Find(scaled, "t").X, 3);
     }
 
+    [Theory]
+    [InlineData("mm", 200, 200, true, 2)]                              // twice as large: twice as thick
+    [InlineData("mm", 50, 50, true, 0.5)]
+    [InlineData("mm", 200, 200, false, 1)]                             // the content keeps its size
+    [InlineData("px", 400, 200, false, 1)]                             // points are points in mm and in px
+    [InlineData("px", 800, 400, true, 800 / (100 * 96 / 25.4))]        // scaled to px: the factor of the picture, not the 3.78 px of a millimetre
+    public void Strokes_and_borders_are_points_and_follow_the_scale_but_not_the_unit(string unit, double width, double height, bool scale, double factor)
+    {
+        var resized = DocumentResize.Resize(Card(), width, height, unit, scale);
+        Assert.Equal(0.5 * factor, Assert.IsType<ShapeElement>(Find(resized, "s")).StrokeWidth, 3);
+        Assert.Equal(2 * factor, Assert.IsType<ImageElement>(Find(resized, "i")).Border!.Width, 3);
+        Assert.Equal(1 * factor, Assert.IsType<TextElement>(Find(resized, "t")).Outline!.Width, 3);
+    }
+
+    [Fact]
+    public void A_stroke_comes_back_as_thick_as_it_was_after_a_change_to_pixels_and_back()
+    {
+        // the way back: from px to mm a stroke that counted as a length came out 3.78 times too thin
+        var pixels = DocumentResize.Resize(Card(), 100 * 96 / 25.4, 50 * 96 / 25.4, "px", true);
+        Assert.Equal(0.5, Assert.IsType<ShapeElement>(Find(pixels, "s")).StrokeWidth, 3);
+        var back = DocumentResize.Resize(pixels, 100, 50, "mm", true);
+        Assert.Equal(0.5, Assert.IsType<ShapeElement>(Find(back, "s")).StrokeWidth, 3);
+        Assert.Equal(0.5, Assert.IsType<ShapeElement>(Find(DocumentResize.Resize(pixels, 100, 50, "mm", false), "s")).StrokeWidth, 3);
+        Assert.Equal(10, Assert.IsType<ShapeElement>(Find(back, "s")).W, 2);     // the size of the shape itself is a length and did change with the unit
+        Assert.Equal(10 * 96 / 25.4, Assert.IsType<ShapeElement>(Find(pixels, "s")).W, 2);
+    }
+
     [Fact]
     public void The_result_survives_the_validator_unchanged()
     {

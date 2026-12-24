@@ -54,16 +54,17 @@ public sealed class SecurityReviewTests(AppTests.AppFactory factory) : PlatformT
 
     // ------------------------------------------------------------------------------------------------ two saves at the same moment
 
-    /// <summary>Runs <paramref name="count"/> saves of one design that all start from the same revision, as fast as possible.</summary>
+    /// <summary>Runs <paramref name="count"/> saves of one design that all start from the same revision, as fast as possible (another document per revision: an unchanged one writes nothing).</summary>
     private async Task<List<Exception?>> ConcurrentSavesAsync(long owner, long design, int revision, int count, Func<int, bool> autosave)
     {
+        var document = DocumentWith("flag-de").Replace("#ffffff", "#ffff0" + revision);
         using var gate = new ManualResetEventSlim(false);
         var tasks = Enumerable.Range(0, count).Select(i => Task.Run(async () =>
         {
             try
             {
                 gate.Wait();
-                await AsUser(owner, biz => DesignLogic.SaveDocumentAsync(biz, design, revision, DocumentWith("flag-de"), autosave(i)));
+                await AsUser(owner, biz => DesignLogic.SaveDocumentAsync(biz, design, revision, document, autosave(i)));
                 return (Exception?)null;
             }
             catch (Exception ex)

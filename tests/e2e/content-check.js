@@ -440,6 +440,167 @@ sections.texttoolbar = async ({ page }) => {
   await page.keyboard.press('Escape');
 };
 
+// ================================================================================================ 3b. how the panels look: pictures in their frames, paper under previews, sliders, the font list
+/** The distances of the pictures in a scope from their frames: { n, ok, worst }; ok = the whole picture box is inside its frame and the margins of opposite sides are equal. */
+const framed = (page, scope) => page.$$eval(scope + ' .dt-asset__thumb img', imgs => {
+  const gaps = imgs.map(i => { const f = i.parentNode.getBoundingClientRect(), r = i.getBoundingClientRect(); return [r.left - f.left, r.top - f.top, f.right - r.right, f.bottom - r.bottom].map(v => Math.round(v * 10) / 10); });
+  const bad = gaps.filter(g => g.some(v => v < 0) || Math.abs(g[0] - g[2]) > 1 || Math.abs(g[1] - g[3]) > 1);
+  return { n: gaps.length, ok: gaps.length > 0 && !bad.length, worst: bad[0] || null };
+});
+/** The lowest colour channel (0 to 255) of the backgrounds of all elements that match: near 255 = light paper. */
+const lightest = (page, selector) => page.$$eval(selector, els => els.length ? Math.min(...els.map(e => { const c = getComputedStyle(e).backgroundColor.match(/[\d.]+/g).map(Number); return c.length > 3 && c[3] < 1 ? 0 : Math.min(c[0], c[1], c[2]); })) : -1);
+/** What a slider shows: its value, the ends of the filled part (0 to 1) and where the value stands. */
+const slider = (page, selector) => page.locator(selector).first().evaluate(r => ({
+  value: Number(r.value), at: (Number(r.value) - Number(r.min)) / (Number(r.max) - Number(r.min)), zero: Number(r.min) < 0 ? -Number(r.min) / (Number(r.max) - Number(r.min)) : 0,
+  from: Number(getComputedStyle(r).getPropertyValue('--dt-range-from')), to: Number(getComputedStyle(r).getPropertyValue('--dt-range-to')), height: r.getBoundingClientRect().height, look: getComputedStyle(r).appearance
+}));
+const filled = s => near(s.from, Math.min(s.zero, s.at), 0.002) && near(s.to, Math.max(s.zero, s.at), 0.002);
+/** The open font list: the marked fonts, whether the mark is on the screen, the headings, the scroll position of the list and of the page. */
+const fontList = page => page.evaluate(() => {
+  const l = document.querySelector('.dt-fontlist'), box = l.getBoundingClientRect(), marked = [...l.querySelectorAll('[aria-selected="true"]')], r = marked.length ? marked[0].getBoundingClientRect() : null;
+  return { marked: marked.map(b => b.dataset.family), visible: !!r && r.top >= box.top - 1 && r.bottom <= box.bottom + 1, check: !!marked.length && !!marked[0].querySelector('.dt-fontlist__check') && marked[0].querySelector('.dt-fontlist__check').getBoundingClientRect().width > 0,
+    heads: [...l.querySelectorAll('.dt-fontlist__head')].map(h => h.textContent), families: [...l.querySelectorAll('.dt-fontlist__item')].map(b => b.dataset.family), top: l.scrollTop,
+    page: document.scrollingElement.scrollTop + document.getElementById('dt-ds').scrollTop + document.body.scrollTop, focus: document.activeElement.dataset.family || document.activeElement.tagName };
+});
+
+sections.looks = async ({ page }) => {
+  current = 'looks: ';
+  await fresh(page);
+  // pictures sit in the middle of their frames (they were shifted by 8 px and cut off at the right and at the bottom)
+  await uploadPng(page, [60, 160, 90], 400, 400);
+  await openPanel(page, 'uploads');
+  await page.waitForSelector('#dt-panel-body .dt-asset__thumb img');
+  let f = await framed(page, '#dt-panel-body');
+  check('the own uploads are not cut off in their frames', f.ok, JSON.stringify(f));
+  await openPanel(page, 'elements');
+  await page.waitForSelector('.dt-psec[data-section="seals"] .dt-asset__thumb img');
+  for (const id of ['flags', 'seals']) { f = await framed(page, `.dt-psec[data-section="${id}"]`); check(`nor are the pictures of the section "${id}"`, f.ok, JSON.stringify(f)); }
+  await page.click('[data-show-all="flags"]');
+  await page.waitForSelector('.dt-backbtn');
+  await page.waitForSelector('#dt-panel-body .dt-asset__thumb img');
+  f = await framed(page, '#dt-panel-body');
+  check('nor the flags of "Alle anzeigen"', f.ok && f.n >= 20, JSON.stringify(f));
+  await page.click('.dt-backbtn');
+  await page.waitForSelector('.dt-psec[data-section="lines"]');
+
+  // previews of content lie on light paper in the dark look too (dark ink on a dark tile was not to be seen)
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.waitForTimeout(250);
+  check('dark: the panel itself is dark', (await lightest(page, '#dt-panel')) < 90, String(await lightest(page, '#dt-panel')));
+  for (const id of ['shapes', 'lines', 'frames', 'codes', 'strip']) { const v = await lightest(page, `.dt-psec[data-section="${id}"] .dt-tile__thumb`); check(`dark: the previews of the section "${id}" lie on light paper`, v > 235, String(v)); }
+  check('dark: the icons of the section Icons are light on the dark tile', await page.$eval('.dt-psec[data-section="icons"] .dt-icontile', t => Math.min(...getComputedStyle(t).color.match(/[\d.]+/g).slice(0, 3).map(Number)) > 170));
+  await page.evaluate(() => document.querySelector('.dt-psec[data-section="lines"]').scrollIntoView({ block: 'start' }));
+  await shot(page, 'content-1440-dark-elements.png');
+  await openPanel(page, 'text');
+  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 10, null, { timeout: 15000 });
+  let paper = await lightest(page, '.dt-combo');
+  check('dark: the Schriftkombinationen lie on light paper', paper > 235, String(paper));
+  await page.hover('.dt-combo >> nth=1');
+  await page.waitForTimeout(200);
+  paper = await lightest(page, '.dt-combo');
+  check('dark: also under the pointer', paper > 235, String(paper));
+  await shot(page, 'content-1440-dark-text.png');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // sliders: an own look, and the filled part follows the value however it changes
+  let s = await slider(page, '#dt-zoom');
+  check('the zoom slider has the look of the app and is filled up to its value', s.look === 'none' && s.to > 0 && filled(s), JSON.stringify(s));
+  await page.click('#dt-zoom-in');
+  await page.waitForTimeout(150);
+  const bigger = await slider(page, '#dt-zoom');
+  check('the fill follows the zoom buttons', bigger.value > s.value && filled(bigger), JSON.stringify(bigger));
+  await page.mouse.move(900, 420);
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, 240);
+  await page.keyboard.up('Control');
+  await page.waitForTimeout(250);
+  const wheeled = await slider(page, '#dt-zoom');
+  check('and Ctrl + wheel', wheeled.value < bigger.value && filled(wheeled), JSON.stringify(wheeled));
+  await page.click('#dt-zoom-fit');
+  await page.waitForTimeout(150);
+  s = await slider(page, '#dt-zoom');
+  check('and "Einpassen"', filled(s), JSON.stringify(s));
+  await page.focus('#dt-zoom');
+  await page.keyboard.press('ArrowRight');
+  await page.waitForTimeout(150);
+  const keyed = await slider(page, '#dt-zoom');
+  check('and the arrow keys', keyed.value > s.value && filled(keyed), JSON.stringify(keyed));
+  // the thumb is no element a script can ask: the ring is what changes in the picture when the focus goes, and there is none around the whole slider
+  const zoomClip = await page.locator('#dt-zoom').boundingBox();
+  const noFrame = await page.$eval('#dt-zoom', z => document.activeElement === z && getComputedStyle(z).boxShadow === 'none');
+  const withFocus = await page.screenshot({ clip: zoomClip });
+  await page.evaluate(() => document.activeElement.blur());
+  await page.waitForTimeout(150);
+  check('the focus shows on the thumb', noFrame && !withFocus.equals(await page.screenshot({ clip: zoomClip })));
+  const text = await addEl(page, 'heading');
+  await settle(page);
+  await tb(page, 'Effekte').click();
+  const curve = '.dt-fx input[type=range][aria-label="Krümmung"]';
+  await page.waitForSelector(curve);
+  s = await slider(page, curve);
+  check('a slider around zero is empty at 0', s.value === 0 && s.from === 0.5 && s.to === 0.5, JSON.stringify(s));
+  for (const v of ['-40', '60']) {
+    await page.locator(curve).evaluate((x, value) => { x.value = value; x.dispatchEvent(new Event('input', { bubbles: true })); }, v);
+    await settle(page);
+    s = await slider(page, curve);
+    check(`and filled from the middle at ${v}`, s.value === Number(v) && filled(s) && near(s.to - s.from, Math.abs(Number(v)) / 200, 0.002), JSON.stringify(s));
+  }
+  await undo(page);
+  s = await slider(page, curve);
+  check('undo moves the fill back', filled(s), JSON.stringify(s));
+
+  // the font list: opens at the current font, the fonts of the design come first
+  const families = await page.evaluate(() => window.DtDesigner.app.fontIndex.map(x => x.family));
+  const used = families.filter((x, i) => i % 3 === 2).slice(0, 10);
+  const ids = await page.evaluate(({ first, list }) => { const a = window.DtDesigner.app; a.setProps([first], { fontFamily: list[0] }, { merge: false }); return list.slice(1).map(x => { const id = a.addElement('body'); a.setProps([id], { fontFamily: x }, { merge: false }); return id; }); }, { first: text, list: used });
+  await select(page, [ids[ids.length - 1]]);
+  await settle(page);
+  await page.click('#dt-ctx .dt-tb--font');
+  await page.waitForSelector('.dt-fontlist__item');
+  await page.waitForTimeout(250);
+  let l = await fontList(page);
+  const currentFont = used[used.length - 1];
+  check('the font list opens at the current font, which is marked', l.visible && l.check && l.marked.join() === currentFont, JSON.stringify({ marked: l.marked, visible: l.visible, check: l.check, top: l.top }));
+  check('only the list scrolls for that, not the page', l.top > 0 && l.page === 0, l.top + ' / ' + l.page);
+  check('the fonts of the design come first, under "Im Design"', l.heads[0] === 'Im Design' && l.heads[l.heads.length - 1] === 'Andere Schriften' && JSON.stringify(l.families.slice(0, used.length)) === JSON.stringify(used), l.heads.join('|') + ' ' + l.families.slice(0, 11).join(','));
+  check('every font is in the list once', l.families.length === families.length && new Set(l.families).size === families.length, l.families.length + ' of ' + families.length);
+  await shot(page, 'content-1440-font-list.png');
+  await page.keyboard.press('Enter');
+  await settle(page);
+  check('Enter without a search word changes nothing', (await el(page, ids[ids.length - 1])).fontFamily === currentFont, (await el(page, ids[ids.length - 1])).fontFamily);
+  await page.keyboard.press('ArrowDown');
+  check('the arrow key starts at the current font', (await fontList(page)).focus === currentFont, (await fontList(page)).focus);
+  // the keys belong to the list, not to the element behind it (arrows moved it, Enter opened its text field)
+  const place = await el(page, ids[ids.length - 1]);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  const byKey = (await fontList(page)).focus;
+  await page.keyboard.press('Enter');
+  await settle(page);
+  const chosen = await el(page, ids[ids.length - 1]);
+  check('arrows and Enter choose a font and leave the element where it is', byKey !== currentFont && chosen.fontFamily === byKey && chosen.x === place.x && chosen.y === place.y && !(await page.$('.dt-textedit')), JSON.stringify({ byKey, font: chosen.fontFamily, y: [place.y, chosen.y] }));
+  // trying a font: the list stays where it is and keeps the focus
+  const other = families[families.length - 2];
+  await page.locator(`.dt-fontlist__item[data-family="${other}"]`).scrollIntoViewIfNeeded();
+  const topBefore = (await fontList(page)).top;
+  await page.click(`.dt-fontlist__item[data-family="${other}"]`);
+  await settle(page);
+  l = await fontList(page);
+  check('a click takes the font, moves the mark and leaves the list where it is', (await el(page, ids[ids.length - 1])).fontFamily === other && l.marked.join() === other && l.top === topBefore && l.focus === other, JSON.stringify({ marked: l.marked, top: [topBefore, l.top], focus: l.focus }));
+  await page.fill('.dt-fontpop input[type=search]', currentFont);
+  await page.waitForTimeout(100);
+  l = await fontList(page);
+  check('a search shows the hits without headings', l.families.includes(currentFont) && l.heads.length === 0, l.families.join(',') + ' ' + l.heads.join('|'));
+  await page.keyboard.press('Enter');
+  await settle(page);
+  check('Enter takes the first hit', (await el(page, ids[ids.length - 1])).fontFamily === l.families[0], (await el(page, ids[ids.length - 1])).fontFamily);
+  await page.fill('.dt-fontpop input[type=search]', '');
+  await page.waitForTimeout(100);
+  l = await fontList(page);
+  check('an emptied search shows the current font again', l.visible && l.marked.length === 1, JSON.stringify({ marked: l.marked, visible: l.visible }));
+  await page.keyboard.press('Escape');
+};
+
 // ================================================================================================ 4. image and frame toolbar, Anpassen, masks, borders
 sections.image = async ({ page }) => {
   current = 'image: ';
@@ -1264,7 +1425,9 @@ sections.brand = async ({ page }) => {
   await select(page, [t]);
   await page.click('#dt-ctx .dt-tb--font');
   await page.waitForSelector('.dt-fontpop');
-  check('the font picker lists the brand fonts first under "Marke"', (await page.textContent('.dt-fontlist__head')).trim() === 'Marke');
+  const heads = await page.$$eval('.dt-fontlist__head', h => h.map(x => x.textContent.trim()));
+  check('the font picker lists the fonts of the design first, then the other brand fonts under "Marke", then the rest', heads.join('|') === 'Im Design|Marke|Andere Schriften', heads.join('|'));
+  check('with their role, and a brand font of the design is marked as one', await page.$$eval('.dt-fontlist__item', b => b.find(x => x.dataset.family === 'Open Sans').textContent.includes('Fließtext') && b.find(x => x.dataset.family === 'Montserrat').textContent.includes('Marke')));
   await page.keyboard.press('Escape');
   // logo click inserts
   await openPanel(page, 'brand');
@@ -1285,6 +1448,8 @@ sections.templates = async ({ page }) => {
   current = 'templates: ';
   await fresh(page);
   await openPanel(page, 'templates');
+  await page.waitForSelector('.dt-tpl__item', { timeout: 15000 });
+  await page.selectOption('.dt-tplfilter[data-filter=format]', '');   // the panel starts with the templates that fit the page; this section is about all of them
   await page.waitForFunction(() => document.querySelectorAll('.dt-tpl__item').length >= 10, null, { timeout: 15000 });
   const n = (await page.$$('.dt-tpl__item')).length;
   check('the panel lists the templates (at least the ten built-in ones)', n >= 10, String(n));
@@ -1537,6 +1702,9 @@ sections.phone = async ({ browser, accounts }) => {
 
   await tab('elements');
   await sheetOk('Elemente');
+  await phone.waitForSelector('.dt-psec[data-section="seals"] .dt-asset__thumb img');
+  const cut = await framed(phone, '#dt-panel-body');
+  check('flags and seals are not cut off in their frames', cut.ok, JSON.stringify(cut));
   check('the sections are there in the sheet (shapes, lines, frames, icons)', (await phone.$$('.dt-psec[data-section]')).length >= 4);
   await shot(phone, 'content-390-elements.png');
   await phone.fill('.dt-psearch', 'käse');
@@ -1580,6 +1748,11 @@ sections.phone = async ({ browser, accounts }) => {
   await tab('text');
   await phone.waitForSelector('.dt-combo__thumb svg');
   await shot(phone, 'content-390-text.png');
+  await phone.emulateMedia({ colorScheme: 'dark' });
+  await phone.waitForTimeout(250);
+  check('dark: the Schriftkombinationen lie on light paper on a phone too', (await lightest(phone, '.dt-combo')) > 235, String(await lightest(phone, '.dt-combo')));
+  await shot(phone, 'content-390-dark-text.png');
+  await phone.emulateMedia({ colorScheme: 'light' });
   await phone.tap('.dt-combo[data-combo="sale"]');
   await settle(phone);
   s = await state(phone);
@@ -1595,6 +1768,28 @@ sections.phone = async ({ browser, accounts }) => {
   await phone.tap('.dt-fxpreset[data-fx="lift"]');
   await settle(phone);
   check('a preset of the Effekte page works on a phone', (await nodeOf(phone, t)).shadow !== null);
+  const touch = await phone.$$eval('.dt-fx .dt-range', r => r.map(x => x.getBoundingClientRect().height));
+  check('the sliders are high enough for a finger (at least 36 px)', touch.length > 0 && touch.every(h => h >= 36), touch.join(','));
+  // a finger that scrolls the panel and happens to start on a slider changes nothing; one that moves along the slider does, in one step
+  await phone.evaluate(() => { const app = window.DtDesigner.app; app.setProps([app.sel[0]], { opacity: 0.9 }, { merge: false }); app.undo(); });
+  const finger = await phoneContext.newCDPSession(phone);
+  const blur = phone.locator('.dt-fx .dt-range').first();
+  await blur.scrollIntoViewIfNeeded();
+  const track = async () => { const b = await blur.boundingBox(); return { x: b.x + b.width * 0.8, y: b.y + b.height / 2, w: b.width }; };
+  const history = () => phone.evaluate(() => { const app = window.DtDesigner.app; return [app.undoStack.length, app.redoStack.length, JSON.stringify(app.elements())]; });
+  const still = await history();
+  const was = await blur.inputValue();
+  let from = await track();
+  await E.touchDrag(finger, from, { x: from.x + 2, y: from.y - 140 }, 10);
+  await phone.waitForTimeout(300);
+  check('a scroll that starts on a slider changes neither the value nor the undo', (await blur.inputValue()) === was && (await history()).join() === still.join(), JSON.stringify([was, await blur.inputValue(), still.slice(0, 2), (await history()).slice(0, 2)]));
+  await blur.scrollIntoViewIfNeeded();
+  from = await track();
+  await E.touchDrag(finger, from, { x: from.x - from.w * 0.4, y: from.y }, 10);
+  await phone.waitForTimeout(300);
+  const moved = await history();
+  check('a finger along the slider changes the value in one step', (await blur.inputValue()) !== was && moved[0] === still[0] + 1 && moved[2] !== still[2], JSON.stringify([was, await blur.inputValue(), still[0], moved[0]]));
+  await phone.touchscreen.tap(from.x, 5);   // the first tap after a finger of the DevTools is lost
   await phone.tap('#dt-panel-back');
   // image: crop on a phone
   const asset = await uploadPng(phone, [40, 140, 200], 400, 240);
@@ -1619,6 +1814,7 @@ sections.phone = async ({ browser, accounts }) => {
   await phone.waitForTimeout(400);
   await settle(phone);
   check('"Fertig" on the phone writes the crop', (await nodeOf(phone, img)).crop.w < 0.6, JSON.stringify((await nodeOf(phone, img)).crop) + ' before: ' + before + ' active: ' + (await phone.evaluate(() => window.DtDesigner.crop.active())));
+  await phone.touchscreen.tap(195, 90);   // the tap that is lost after the finger drag (see above), on the empty area beside the page
   // media browser from a strip chip on a phone
   const strip = await addEl(phone, 'strip');
   await settle(phone);

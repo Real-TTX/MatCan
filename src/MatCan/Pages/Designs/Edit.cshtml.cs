@@ -120,7 +120,7 @@ public sealed class EditModel(Biz biz) : PageModelBase
         try
         {
             var saved = await DesignLogic.RestoreAsync(biz, Id, revision);
-            Flash($"Stand {revision} ist wiederhergestellt (als neuer Stand {saved.Revision}).");
+            Flash(saved.Changed ? $"Stand {revision} ist wiederhergestellt (als neuer Stand {saved.Revision})." : $"Das Design ist schon wie Stand {revision}.");
         }
         catch (BizException ex)
         {

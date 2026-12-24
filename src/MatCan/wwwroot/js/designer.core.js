@@ -550,6 +550,78 @@
     });
   };
 
+  // ================================================================================================ what a place on the page looks like (app.inkFor)
+
+  var DARK_INK = '#000000';
+  var LIGHT_INK = '#ffffff';
+  var PICTURE_SIDE = 24;
+  var pictures = new Map();     // address -> { ratio, data }: the small copies of pictures that were looked at
+
+  function rgbOf(hex) {
+    var h = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, '$&$&') : hex;
+    return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16); });
+  }
+
+  /** The relative luminance (WCAG) of [r, g, b]: 0 = black, 1 = white. */
+  function luminance(rgb) {
+    var c = rgb.map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+  }
+
+  /** The colour of a fill (hex or gradient) at a point of its box, as the engine draws it. */
+  function fillAt(fill, box, p) {
+    if (typeof fill === 'string') { return rgbOf(fill); }
+    var angle = fill.angle * Math.PI / 180;
+    var dx = Math.sin(angle);
+    var dy = -Math.cos(angle);
+    var length = Math.abs(box.w * dx) + Math.abs(box.h * dy) || 1;
+    var t = 0.5 + ((p.x - box.x - box.w / 2) * dx + (p.y - box.y - box.h / 2) * dy) / length;
+    var stops = fill.stops;
+    var i = stops.findIndex(function (s) { return s.offset >= t; });
+    if (i <= 0) { return rgbOf(stops[i < 0 ? stops.length - 1 : 0].color); }
+    var a = rgbOf(stops[i - 1].color);
+    var b = rgbOf(stops[i].color);
+    var part = (t - stops[i - 1].offset) / (stops[i].offset - stops[i - 1].offset || 1);
+    return a.map(function (v, k) { return v + (b[k] - v) * part; });
+  }
+
+  /** A small copy of a picture the page shows already: enough to tell light from dark. Null when the browser does not have the picture at hand (nothing waits for it). */
+  function pictureOf(url) {
+    if (pictures.has(url)) { return pictures.get(url); }
+    var img = new Image();
+    img.src = url;
+    if (!img.complete || !img.naturalWidth || !img.naturalHeight) { return null; }
+    var canvas = document.createElement('canvas');
+    canvas.width = PICTURE_SIDE;
+    canvas.height = PICTURE_SIDE;
+    var known = null;
+    try {
+      var context = canvas.getContext('2d');
+      context.drawImage(img, 0, 0, PICTURE_SIDE, PICTURE_SIDE);
+      known = { ratio: img.naturalWidth / img.naturalHeight, data: context.getImageData(0, 0, PICTURE_SIDE, PICTURE_SIDE).data };
+    } catch (e) { /* a picture that may not be read */ }
+    pictures.set(url, known);
+    return known;
+  }
+
+  /** What an image shows at a point relative to its centre: [r, g, b, alpha] (alpha 0 beside the picture), or null when nobody knows. */
+  function pictureAt(e, url, l) {
+    var pic = url ? pictureOf(url) : null;
+    if (!pic) { return null; }
+    var crop = e.crop || { x: 0, y: 0, w: 1, h: 1 };
+    var ratio = pic.ratio * crop.w / crop.h;
+    var w = e.w;
+    var h = e.h;
+    if (e.fit !== 'fill') { if ((w / h > ratio) === (e.fit === 'contain')) { w = h * ratio; } else { h = w / ratio; } }
+    var u = 0.5 + l.x / w;
+    var v = 0.5 + l.y / h;
+    if (u < 0 || u > 1 || v < 0 || v > 1) { return [0, 0, 0, 0]; }
+    var cell = function (at) { return Math.min(PICTURE_SIDE - 1, Math.floor(at * PICTURE_SIDE)); };
+    var i = 4 * (cell(crop.y + v * crop.h) * PICTURE_SIDE + cell(crop.x + u * crop.w));
+    var light = e.filters ? 1 + e.filters.brightness / 100 : 1;   // a photo that was darkened for the text on it
+    return [0, 1, 2].map(function (k) { return Math.min(255, pic.data[i + k] * light); }).concat([pic.data[i + 3] / 255]);
+  }
+
   // ================================================================================================ the app (state + commands)
 
   D.createApp = function (config) {
@@ -582,6 +654,7 @@
       undoStack: [],
       redoStack: [],
       lastMerge: null,
+      added: null,                // the element that was added last: { id, step: its undo step }
       clip: null,
       styleClip: null,
       pasteCount: 0,
@@ -695,6 +768,15 @@
     }
 
     app.undo = function () {
+      var edit = app.editing;
+      if (edit && edit.commit) {
+        // the field closes first. When that makes no step of its own (a new text left empty goes, an emptied text with a field gets its words back), it is what this undo takes back
+        var steps = app.undoStack.length;
+        var last = app.undoStack[steps - 1];
+        var changed = edit.el.value !== edit.original;
+        edit.commit();
+        if (changed && (app.undoStack.length < steps || app.undoStack[app.undoStack.length - 1] === last)) { return; }
+      }
       if (!app.editable() || !app.undoStack.length) { return; }
       app.redoStack.push(snapshot());
       restore(app.undoStack.pop());
@@ -704,6 +786,14 @@
       app.undoStack.push(snapshot());
       restore(app.redoStack.pop());
     };
+    /** The last thing that happened is that this element was added: takes it back as if it had never been there (no undo and no redo step stays). False when something else happened since. */
+    app.takeBackAdd = function (id) {
+      if (!app.editable() || !isFreshAdd(id)) { return false; }
+      app.added = null;
+      restore(app.undoStack.pop());
+      return true;
+    };
+    function isFreshAdd(id) { return !!app.added && app.added.id === id && app.added.step === app.undoStack[app.undoStack.length - 1]; }
     app.canUndo = function () { return app.editable() && app.undoStack.length > 0; };
     app.canRedo = function () { return app.editable() && app.redoStack.length > 0; };
 
@@ -938,8 +1028,73 @@
       return app.defaultFamily;
     };
 
-    /** A new element with every property the engine knows, centred on the page. kind: text | heading | subheading | body | placeholder | <shape kind> | line | frame[-circle|...] | image | strip | qr | ean13 | ean8 | code128 | icon. */
-    app.newElement = function (kind, extra) {
+    /** The colour a person sees at a point of the current page, from the topmost element down to the paper: [r, g, b], or null when a picture lies there that nobody can read. */
+    function groundAt(p) {
+      var sum = [0, 0, 0];
+      var left = 1;             // the share of light that still comes from below
+      var known = true;
+      var lay = function (rgb, alpha) {
+        sum = sum.map(function (v, k) { return v + rgb[k] * alpha * left; });
+        left *= 1 - alpha;
+      };
+      var covers = function (e, l, round) {
+        var x = Math.abs(l.x) / (e.w / 2 || 1);
+        var y = Math.abs(l.y) / (e.h / 2 || 1);
+        return round ? x * x + y * y <= 1 : x <= 1 && y <= 1;
+      };
+      var picture = function (e, key, l, opacity) {
+        var c = pictureAt(e, key ? app.assetUrl(key) : null, l);
+        if (c) { lay(c, c[3] * opacity); } else { known = false; }
+      };
+      var pass = function (list, q, opacity) {
+        for (var i = list.length - 1; i >= 0 && known && left > 0.02; i--) {
+          var e = list[i];
+          var o = opacity * e.opacity;
+          if (e.hidden || (e.showIf && !/\S/.test(global.DtEngine.resolveText('{{' + e.showIf + '}}', app.doc.fields, app.values || {}, app.doc.locale, 'empty')))) { continue; }
+          if (e.type === 'group') { pass(e.children, groupBackward(e, q), o); continue; }
+          var l = D.toLocal(e, q);
+          if (e.type === 'shape') {
+            // a star or a heart counts as the ellipse in its box: near enough for "light or dark"
+            if (e.fill && e.shape !== 'line' && covers(e, l, e.shape !== 'rect')) { lay(fillAt(e.fill, e, { x: e.x + e.w / 2 + l.x, y: e.y + e.h / 2 + l.y }), o); }
+          } else if (e.type === 'image') {
+            if (covers(e, l, e.mask !== 'none' && e.mask !== 'rounded')) { picture(e, e.source && e.source.asset, { x: e.flipX ? -l.x : l.x, y: e.flipY ? -l.y : l.y }, o); }
+          } else if (e.type === 'imageStrip') {
+            if (covers(e, l)) { known = false; }
+          } else if (e.background && covers(e, l)) { lay(rgbOf(e.background.color || e.background), o); }   // the plate of a text or of a code
+        }
+      };
+      pass(app.elements(), p, 1);
+      var bg = app.page().background;
+      var sheet = { x: 0, y: 0, w: app.doc.width, h: app.doc.height, fit: bg.fit };
+      if (known && bg.asset && left > 0.02) { picture(sheet, bg.asset, { x: p.x - sheet.w / 2, y: p.y - sheet.h / 2 }, 1); }
+      if (bg.gradient) { lay(fillAt(bg.gradient, sheet, p), 1); }
+      lay(bg.color ? rgbOf(bg.color) : [255, 255, 255], 1);
+      return known ? sum : null;
+    }
+
+    /**
+     * The colour of a text, icon or line that lands in this box (page units): black, or white where the ground under most of it is so dark that white contrasts better.
+     * Every single element that is added goes through it (app.addElement); a colour that the caller names wins. Text combinations and what is pasted bring their colours along (app.addNodes).
+     */
+    app.inkFor = function (box) {
+      var dark = 0;
+      var points = 0;
+      for (var i = 0; i < 5; i++) {
+        for (var k = 0; k < 3; k++) {
+          var ground = groundAt({ x: box.x + box.w * (0.1 + i * 0.2), y: box.y + box.h * (0.2 + k * 0.3) });
+          if (!ground) { return DARK_INK; }
+          points++;
+          if (1.05 / (luminance(ground) + 0.05) > (luminance(ground) + 0.05) / 0.05) { dark++; }
+        }
+      }
+      return dark * 2 > points ? LIGHT_INK : DARK_INK;
+    };
+
+    /**
+     * A new element with every property the engine knows, centred on `at` (page units; default: the page). kind: text | heading | subheading | body | placeholder | <shape kind> | line |
+     * frame[-circle|...] | image | strip | qr | ean13 | ean8 | code128 | icon. extra = properties that win over the defaults. The box of a text is as high as its words need.
+     */
+    app.newElement = function (kind, extra, at) {
       var doc = app.doc;
       var w = doc.width;
       var h = doc.height;
@@ -952,10 +1107,11 @@
         var size = kind === 'heading' ? Math.round(pt * 2.4) : (kind === 'subheading' ? Math.round(pt * 1.5) : (kind === 'text' || kind === 'placeholder' ? Math.round(pt * 1.2) : pt));
         var tw = w * (kind === 'heading' ? 0.8 : (kind === 'subheading' ? 0.7 : 0.55));
         var th = D.ptToUnit(size, doc.unit) * 1.2 * 1.25;
-        var label = { text: 'Text', heading: 'Überschrift hinzufügen', subheading: 'Zwischenüberschrift hinzufügen', body: 'Fließtext hinzufügen', placeholder: 'Text' }[kind];
+        // short: they fit on one line of their box, and they say what the person replaces
+        var label = { text: 'Text', heading: 'Überschrift', subheading: 'Zwischenüberschrift', body: 'Dein Text', placeholder: 'Text' }[kind];
         e = Object.assign(common, {
           type: 'text', x: (w - tw) / 2, y: (h - th) / 2, w: tw, h: th, text: label,
-          fontFamily: app.familyFor(role), fontSize: size, fontWeight: kind === 'heading' ? 700 : (kind === 'subheading' ? 600 : 400), color: '#000000',
+          fontFamily: app.familyFor(role), fontSize: size, fontWeight: kind === 'heading' ? 700 : (kind === 'subheading' ? 600 : 400), color: DARK_INK,
           align: kind === 'body' ? 'left' : 'center',
         });
         if (kind === 'text') { e.align = 'left'; e.text = 'Text'; }
@@ -969,7 +1125,7 @@
         if (kind === 'heart') { e.fill = '#e5484d'; }
       } else if (kind === 'line') {
         var lw = w * 0.4;
-        e = Object.assign(common, { type: 'shape', shape: 'line', x: (w - lw) / 2, y: h / 2, w: lw, h: 0, fill: null, stroke: '#000000', strokeWidth: Math.max(1, D.round(pt / 8, 1)) });
+        e = Object.assign(common, { type: 'shape', shape: 'line', x: (w - lw) / 2, y: h / 2, w: lw, h: 0, fill: null, stroke: DARK_INK, strokeWidth: Math.max(1, D.round(pt / 8, 1)) });
       } else if (kind.indexOf('frame') === 0) {
         var mask = { frame: 'none', 'frame-rounded': 'rounded', 'frame-circle': 'circle', 'frame-heart': 'heart', 'frame-star': 'star', 'frame-hexagon': 'hexagon', 'frame-triangle': 'triangle' }[kind] || 'none';
         var side = Math.min(w, h) * 0.4;
@@ -992,22 +1148,47 @@
         e = Object.assign(common, { type: 'barcode', x: (w - bw) / 2, y: (h - bh) / 2, w: bw, h: bh, format: kind, value: kind === 'ean13' ? '4006381333931' : (kind === 'ean8' ? '96385074' : 'MatCan') });
       } else if (kind === 'icon') {
         var ic = Math.min(w, h) * 0.2;
-        e = Object.assign(common, { type: 'icon', x: (w - ic) / 2, y: (h - ic) / 2, w: ic, h: ic, icon: 'star', color: '#000000', strokeWidth: 2 });
+        e = Object.assign(common, { type: 'icon', x: (w - ic) / 2, y: (h - ic) / 2, w: ic, h: ic, icon: 'star', color: DARK_INK, strokeWidth: 2 });
       } else {
         return null;
       }
-      Object.keys(extra || {}).forEach(function (k) { e[k] = extra[k]; });
+      var given = extra || {};
+      Object.keys(given).forEach(function (k) { e[k] = given[k]; });
+      e = D.withDefaults(e, doc.unit);
+      if (e.type === 'text') {
+        // on a small label the start text would be torn in two: it starts as large as it fits on one line
+        while (!given.text && !given.fontSize && e.fontSize > 6 && D.canvas.neededTextHeight(e) > D.ptToUnit(e.fontSize, doc.unit) * e.lineHeight * 1.5) {
+          e.fontSize--;
+          e.h = D.ptToUnit(e.fontSize, doc.unit) * 1.2 * 1.25;
+        }
+        e.h = D.canvas.textPatch(e, {}).h || e.h;
+      }
+      if (given.x === undefined) { e.x = (at ? at.x : w / 2) - e.w / 2; }
+      if (given.y === undefined) { e.y = (at ? at.y : h / 2) - e.h / 2; }
       ['x', 'y', 'w', 'h'].forEach(function (k) { e[k] = D.round(e[k], 2); });
-      return D.withDefaults(e, doc.unit);
+      var ink = e.type === 'text' || e.type === 'icon' ? 'color' : (e.shape === 'line' ? 'stroke' : null);
+      if (ink && !given[ink]) { e[ink] = app.inkFor(e); }
+      return e;
     };
 
-    /** Adds an element on top of the current page, selects it. Returns its id (null when the page is full). */
+    /** The font of a new text may only arrive with its first drawing: then its box is measured once more. That belongs to the add and is no step of its own. */
+    function settleText(id) {
+      var r = app.editable() && isFreshAdd(id) ? app.locate(id, false) : null;
+      var needed = r ? D.canvas.textPatch(r.el, {}).h : 0;
+      if (!needed) { return; }
+      r.el.y = D.round(r.el.y - (needed - r.el.h) / 2, 2);
+      r.el.h = needed;
+      app.markDirty();
+      app.emit('doc', { reason: 'props', render: 'now', structure: false });
+    }
+
+    /** Adds an element on top of the current page, selects it. opts.at = where its centre goes (a drop). Returns its id (null when the page is full). */
     app.addElement = function (kind, extra, opts) {
       if (!app.editable()) { return null; }
       if (D.countNodes(app.elements()) >= MAX_PAGE_ELEMENTS) { D.toast('Eine Seite kann höchstens ' + MAX_PAGE_ELEMENTS + ' Elemente haben.', 'warning'); return null; }
-      var e = app.newElement(kind, extra);
-      if (!e) { return null; }
       var o = opts || {};
+      var e = app.newElement(kind, extra, o.at);
+      if (!e) { return null; }
       app.edit(function (doc) {
         if (kind === 'placeholder' && !o.noField) {
           var key = app.freeKey('Feld');
@@ -1016,6 +1197,8 @@
         }
         doc.pages[app.pageIndex].elements.push(e);
       }, { structure: true, reason: 'add' });
+      app.added = { id: e.id, step: app.undoStack[app.undoStack.length - 1] };
+      if (e.type === 'text') { D.canvas.whenIdle().then(function () { settleText(e.id); }); }
       app.select([e.id]);
       return e.id;
     };

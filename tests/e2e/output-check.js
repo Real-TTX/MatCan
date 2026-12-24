@@ -1,7 +1,8 @@
 // Checks the output (phase H) in a real browser (Playwright's headless shell): creates the demo design of docs/PLAN.md 1.2 and a data list with its rows, creates output jobs
 // through the forms (sheet A4 2x2 A6 with start position 2 and crop marks; one label per page; PNG-ZIP), runs them and looks at the result: the number of label SVGs and
 // sheets, the @page size rule, the crop marks, the PDF the browser prints (page count and MediaBox), the PNG files in the ZIP (size at 300 dpi), 200 labels in one run,
-// the single print of a design, export and import of a design (assets restored, keys rewritten on a collision), the viewer (may run, may not change), offline reuse
+// the single print of a design, printing WITHOUT a data list (icons in the preview, the words Seite/Kopie, "Zurück", no new revision for an unchanged design, Ctrl+S in the
+// history), the stroke of a shape after "Größe ändern", export and import of a design (assets restored, keys rewritten on a collision), the viewer (may run, may not change), offline reuse
 // of a payload, and screenshots. Zero console errors and zero CSP violations are part of the result.
 //
 //   cd tests/e2e && npm install
@@ -13,6 +14,7 @@ const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
 const lib = require('./lib.js');
+const editor = require('./editor-lib.js');
 const { demoDocument, demoRows } = require('./demo-label.js');
 
 const args = process.argv.slice(2);
@@ -177,6 +179,10 @@ const runFacts = page => page.evaluate(() => {
     perPage: Array.from(document.querySelectorAll('.dt-opage')).map(p => p.querySelectorAll('.dt-olabel').length),
     firstBox: (() => { const l = document.querySelector('.dt-olabel'); return l ? { x: l.style.getPropertyValue('--dt-x'), y: l.style.getPropertyValue('--dt-y'), w: l.style.getPropertyValue('--dt-w'), h: l.style.getPropertyValue('--dt-h') } : null; })(),
     status: document.getElementById('dt-run-status').textContent,
+    meta: document.getElementById('dt-run-meta').textContent,
+    title: document.getElementById('dt-run-title').textContent,
+    bar: document.querySelector('.dt-run__bar').textContent.replace(/\s+/g, ' ').trim(),
+    back: document.getElementById('dt-run-back').getAttribute('href'),
     printVisible: !document.getElementById('dt-run-print').hidden && !document.getElementById('dt-run-print').disabled,
     downloadVisible: !document.getElementById('dt-run-download').hidden,
   };
@@ -340,6 +346,7 @@ const runFacts = page => page.evaluate(() => {
   f = await runFacts(page);
   check('four label SVGs on four pages', state === 'ready' && f.labels === 4 && f.sheets === 4, JSON.stringify({ labels: f.labels, sheets: f.sheets }));
   check('the @page rule is the size of the design (150 x 100 mm)', f.pageRule.some(r => /size:\s*150mm 100mm/.test(r)), JSON.stringify(f.pageRule));
+  check('a series speaks of labels: "4 Etiketten auf 4 Seiten", "4 Etiketten bereit"', f.meta === designName + ' · 4 Etiketten auf 4 Seiten · 150 × 100 mm' && f.status === '4 Etiketten bereit: 4 Seiten.', f.meta + ' | ' + f.status);
   check('no crop marks, no scale warning', f.crops === 0 && f.warnings.length === 0, JSON.stringify(f.warnings));
   const pdf2 = pdfInfo(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
   check('the PDF has four pages of 150 x 100 mm', pdf2.pages === 4 && pdf2.boxes.length >= 4 && pdf2.boxes.every(b => near(b.w, 150 * MM, 1.5) && near(b.h, 100 * MM, 1.5)), JSON.stringify(pdf2));
@@ -449,6 +456,109 @@ const runFacts = page => page.evaluate(() => {
   await page.waitForFunction(() => document.getElementById('dt-run').getAttribute('data-state') === 'ready', null, { timeout: 60000 });
   f = await runFacts(page);
   check('three copies from cell 7: two sheets (2 + 1 labels)', f.labels === 3 && f.sheets === 2 && JSON.stringify(f.perPage) === '[2,1]', JSON.stringify({ labels: f.labels, perPage: f.perPage }));
+
+  // ---------------------------------------------------------------------------------------- 9b. printing without a data list
+  current = 'ohne Liste: ';
+  const ready = () => page.waitForFunction(() => { const r = document.getElementById('dt-run'); return r && ['ready', 'error'].includes(r.getAttribute('data-state')); }, null, { timeout: 60000 });
+  const revisionOf = id => page.evaluate(async designOf => (await (await fetch('/api/designs/' + designOf)).json()).revision, id);
+  const historyOf = async id => { await page.goto(`${base}/Designs/Edit/${id}?tab=history`); return page.$$eval('#design-history tbody tr', trs => trs.length); };
+  const plainName = 'Check ohne Liste ' + stamp;
+  const plainId = await createDesign(page, plainName, {
+    schema: 2, unit: 'mm', width: 210, height: 148, fields: [], pages: [1, 2].map(n => ({ id: 'p' + n, elements: [
+      { id: 't' + n, type: 'text', x: 20, y: 30, w: 170, h: 40, text: 'Seite ' + n, fontSize: 48, fontFamily: 'Inter' },
+      { id: 'i' + n, type: 'icon', icon: 'star', x: 90, y: 90, w: 30, h: 30, color: '#cc3300', strokeWidth: 2 },
+      { id: 'r' + n, type: 'shape', shape: 'ellipse', x: 140, y: 80, w: 50, h: 50, fill: null, stroke: '#cc0000', strokeWidth: 2 }] })),
+  });
+  await page.goto(`${base}/Designs/${plainId}/Print`);
+  await page.waitForFunction(() => document.querySelector('[data-dt-print-preview] svg'));
+  const drawn = await page.waitForFunction(() => document.querySelectorAll('[data-dt-print-preview] [data-el-id="i1"] path').length || false, null, { timeout: 10000 }).then(h => h.jsonValue()).catch(() => 0);
+  check('the preview draws the icon of the design', drawn > 0, drawn + ' paths');
+  const cards = await page.$$eval('main .mat-card__title', titles => titles.map(t => t.textContent.trim()));
+  check('a design without fields has no card "Werte"', cards.includes('Ausgabe') && cards.includes('Vorschau') && !cards.includes('Werte'), JSON.stringify(cards));
+  await radio(page, 'mode', 'sheet');
+  await page.selectOption('select[name="sheet"]', { label: 'A4 · 8 Etiketten · 2 × 4 · 99,1 × 67,7 mm' });
+  await page.waitForFunction(() => /Bogen/.test(document.querySelector('[data-dt-sheet-info]').textContent));
+  const sheetInfo = await page.textContent('[data-dt-sheet-info]');
+  check('the sheet preview counts the pages of the design: "2 Seiten brauchen 1 Bogen"', sheetInfo.trim() === '8 Plätze pro Bogen. 2 Seiten brauchen 1 Bogen.' && (await page.$$eval('[data-dt-sheet-preview] .dt-sheetsvg__cell:not(.is-skipped):not(.is-free)', c => c.length)) === 2, sheetInfo);
+  const words = await page.$eval('[data-dt-print-form]', form => { const copy = form.cloneNode(true); copy.querySelectorAll('select, option, script').forEach(e => e.remove()); return copy.textContent.replace(/\s+/g, ' '); });
+  check('the form speaks of pages and copies, not of labels', !/Etikett/.test(words) && /Kopien/.test(words), (words.match(/.{0,40}Etikett.{0,40}/) || [''])[0]);
+  await shot(page, 'print-plain-1280.png', { fullPage: true });
+  await radio(page, 'mode', 'single');
+  await Promise.all([page.waitForNavigation(), page.click('[data-dt-run="print"]')]);
+  await ready();
+  f = await runFacts(page);
+  check('the run page says "2 Seiten · 210 × 148 mm" and "Bereit", no word of a label', f.state === 'ready' && f.title === plainName && f.meta === '2 Seiten · 210 × 148 mm' && f.status === 'Bereit' && !/Etikett|Serienausgabe/.test(f.bar), f.bar);
+  await shot(page, 'run-plain-1280.png');
+  await page.click('#dt-run-back');
+  await page.waitForSelector('[data-dt-print-form]');
+  check('"Zurück" after a print from the form leads to the form', new URL(page.url()).pathname === `/Designs/${plainId}/Print`, page.url());
+  await page.fill('input[name="copies"]', '3');
+  await Promise.all([page.waitForNavigation(), page.click('[data-dt-run="print"]')]);
+  await ready();
+  f = await runFacts(page);
+  check('three copies: "3 Kopien mit je 2 Seiten"', f.meta === '3 Kopien mit je 2 Seiten · 210 × 148 mm' && f.sheets === 6, f.meta);
+  for (const from of ['https://evil.example/', '//evil.example', '/Admin/Users']) {
+    await page.goto(`${base}/Outputs/Run?design=${plainId}&adhoc=gibt-es-nicht&from=${encodeURIComponent(from)}`);
+    await ready();
+    f = await runFacts(page);
+    check('"Zurück" never takes an address from the query: ' + from, f.back === `/Designs/${plainId}/Print`, f.back);
+  }
+  check('a print whose input is gone says what to do', f.state === 'error' && f.error === 'Die Eingaben sind nicht mehr da. Geh zurück und drucke noch einmal.' && f.status === 'Die Druckansicht konnte nicht erstellt werden.', f.status + ' ' + f.error);
+
+  current = 'aus dem Editor: ';
+  const revisionBefore = await revisionOf(plainId);
+  const historyBefore = await historyOf(plainId);
+  for (let i = 0; i < 2; i++) {
+    await editor.openDesigner(page, base, plainId);
+    await Promise.all([page.waitForNavigation(), page.evaluate(() => { window.DtDesigner.file.print(); })]);
+    await ready();
+  }
+  f = await runFacts(page);
+  check('the print view of the editor is ready', f.state === 'ready' && f.meta === '2 Seiten · 210 × 148 mm', f.meta + ' ' + f.error);
+  check('two prints of an unchanged design write no revision and no history', (await revisionOf(plainId)) === revisionBefore && (await historyOf(plainId)) === historyBefore, `${revisionBefore} -> ${await revisionOf(plainId)}`);
+  await editor.openDesigner(page, base, plainId);
+  const edit = text => page.evaluate(t => { const app = window.DtDesigner.app; app.edit(() => { app.locate('t1').el.text = t; }); }, text);
+  await edit('Seite eins');
+  await Promise.all([page.waitForNavigation(), page.evaluate(() => { window.DtDesigner.file.print(); })]);
+  await ready();
+  f = await runFacts(page);
+  check('a change is saved before it is printed', f.texts[0].includes('Seite eins') && (await revisionOf(plainId)) === revisionBefore + 1, f.texts[0]);
+  await page.click('#dt-run-back');
+  await page.waitForSelector('#dt-ds:not(.is-loading)', { timeout: 20000 });
+  check('"Zurück" after a print from the editor leads to the editor', new URL(page.url()).pathname === `/Designs/${plainId}/Designer`, page.url());
+
+  // Ctrl+S on a state an autosave has written already writes nothing, but keeps that state in the history: the next autosave starts an entry of its own
+  const auto = async text => { await edit(text); return page.evaluate(() => window.DtDesigner.save.flush({ auto: true })); };
+  await auto('Fassung A');
+  const saved = await revisionOf(plainId);
+  await page.keyboard.press('Control+s');
+  await page.waitForFunction(() => !window.DtDesigner.app.dirty);
+  await page.waitForTimeout(400);
+  check('Ctrl+S without a change writes no revision', (await revisionOf(plainId)) === saved, `${saved} -> ${await revisionOf(plainId)}`);
+  await auto('Fassung B');
+  await auto('Fassung C');
+  const kept = await page.evaluate(async id => { const r = await (await fetch(`/Designs/Edit/${id}?tab=history`)).text(); return Array.from(new DOMParser().parseFromString(r, 'text/html').querySelectorAll('#design-history tbody tr td:first-child')).map(td => Number((td.textContent.match(/Stand (\d+)/) || [])[1])); }, plainId);
+  check('the state saved with Ctrl+S stays in the history, the autosaves after it share one entry', kept[0] === saved + 2 && kept[1] === saved, JSON.stringify(kept.slice(0, 4)) + ' saved ' + saved);
+
+  // the stroke of a shape is in points: after a change to pixels and back it is as thick, compared with the shape, as before
+  const share = async () => page.evaluate(async id => {
+    const doc = (await (await fetch('/api/designs/' + id)).json()).document;
+    const ellipse = (await window.DtEngine.render(doc, {}, { page: 0 })).querySelector('[data-el-id="r1"] ellipse');
+    const width = Number(ellipse.getAttribute('stroke-width') || ellipse.parentNode.getAttribute('stroke-width'));
+    return width / (2 * Number(ellipse.getAttribute('rx')));
+  }, plainId);
+  const shares = [await share()];
+  for (const size of [{ width: 1050, height: 740, unit: 'px', scale: true }, { width: 210, height: 148, unit: 'mm', scale: true }]) { await postJson(page, `/api/designs/${plainId}/resize`, size); shares.push(await share()); }
+  check('the stroke of a shape keeps its thickness from mm to px and back', shares[0] > 0 && shares.every(s => near(s / shares[0], 1, 0.03)), shares.map(s => s.toFixed(4)).join(' -> '));
+
+  // what does not exist yet cannot be deleted
+  current = 'neu: ';
+  for (const url of ['/DataLists/Edit', '/Sheets/Edit']) {
+    await page.goto(base + url);
+    check('no "Löschen" on the page for something new: ' + url, (await page.$$('main .mat-btn-row button')).length > 0 && (await page.$$('main .mat-btn--danger')).length === 0);
+  }
+  await page.goto(`${base}/DataLists/Edit/${list.id}`);
+  check('a list that exists has it', (await page.$$('main .mat-btn--danger[formaction*="handler=Delete"]')).length === 1);
 
   // ---------------------------------------------------------------------------------------- 10. export and import
   current = 'import: ';
@@ -605,6 +715,8 @@ const runFacts = page => page.evaluate(() => {
   await phone.waitForFunction(() => document.querySelector('[data-dt-print-preview] svg'));
   check('the single print fits a phone (no sideways scroll)', (await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 2);
   await shot(phone, 'print-form-390.png', { fullPage: true });
+  await phone.goto(base + '/');
+  check('the search button of the start page has a name although its text is hidden on a phone', (await phone.locator('.dt-start__search').getByRole('button', { name: 'Suchen', exact: true }).count()) === 1);
   await phoneContext.close();
 
   await page.goto(base + '/Outputs?q=' + encodeURIComponent(stamp));

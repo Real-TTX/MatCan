@@ -28,7 +28,8 @@
 /* ---- add: chips, search, results ---- */
 .dt-sh-searchwrap { position: relative; }
 .dt-sh-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-1); min-height: var(--mat-control-h); padding: 3px var(--mat-space-2); background: var(--mat-surface); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); cursor: text; }
-.dt-sh-field:focus-within { border-color: var(--mat-accent); box-shadow: var(--mat-focus-ring); }
+/* one ring for the input, on the frame around chips and input; the x of a chip has its own */
+.dt-sh-field:has(> .dt-sh-search:focus) { border-color: var(--mat-accent); box-shadow: var(--mat-focus-ring); }
 .dt-sh-chips { display: contents; }
 .dt-sh-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 2px 4px 2px 3px; border-radius: 999px; background: var(--mat-surface-3); color: var(--mat-text); font-size: var(--mat-fs-sm); }
 .dt-sh-chip__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 14rem; }
@@ -37,6 +38,7 @@
 .dt-sh-chip__x:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .dt-sh-chip__x .mat-icon { width: 12px; height: 12px; }
 .dt-sh-search { flex: 1 1 10rem; min-width: 8rem; height: 28px; padding: 0 var(--mat-space-1); border: 0; outline: none; background: transparent; color: var(--mat-text); font: inherit; }
+.dt-sh-search:focus-visible { box-shadow: none; }
 .dt-sh-search::placeholder { color: var(--mat-text-faint); }
 
 .dt-sh-results { position: absolute; z-index: 5; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: var(--mat-space-1); list-style: none; max-height: 19rem; overflow-y: auto; background: var(--mat-surface); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); box-shadow: var(--mat-shadow-2); }

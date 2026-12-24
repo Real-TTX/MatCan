@@ -158,12 +158,22 @@
   // ================================================================================================ text
 
   function fontPopover(ctx0, btn) {
-    D.popover.open(btn, function (el, api) {
+    var list;
+    var showCurrent = function () {
+      var item = D.$('.dt-fontlist__item[aria-selected="true"]', list);
+      // only the list scrolls, never the page behind it; in a list that is not in the page yet nothing has a size, so this runs after the popover was opened
+      if (item) { list.scrollTop = item.offsetTop - list.offsetTop - (list.clientHeight - item.offsetHeight) / 2; }
+    };
+    var opened = D.popover.open(btn, function (el, api) {
       el.classList.add('dt-fontpop');
       var search = D.el('input', { type: 'search', class: 'mat-input mat-input--sm', placeholder: 'Schrift suchen', 'aria-label': 'Schrift suchen', autocomplete: 'off', spellcheck: 'false' });
-      var list = D.el('ul', { class: 'dt-fontlist', role: 'listbox', 'aria-label': 'Schriften' });
+      list = D.el('ul', { class: 'dt-fontlist', role: 'listbox', 'aria-label': 'Schriften' });
       var weightsRow = D.el('div', { class: 'dt-fontpop__weights', role: 'group', 'aria-label': 'Schriftstärke' });
       var current = function () { var e = ctx0.first(); return e ? e.fontFamily : ''; };
+      var inLibrary = function (family) { return app.fontIndex.some(function (f) { return f.family === family; }); };
+      // the families of the design in the order they come up. Read once: a list that sorts itself anew with every font that is tried would jump away under the pointer
+      var used = [];
+      D.walkDoc(app.doc, function (e) { if ((e.type === 'text' || (e.type === 'barcode' && e.showText)) && used.indexOf(e.fontFamily) < 0 && inLibrary(e.fontFamily)) { used.push(e.fontFamily); } });
       var lazyFonts = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) {
         entries.forEach(function (en) { if (en.isIntersecting) { lazyFonts.unobserve(en.target); en.target.classList.add(en.target.getAttribute('data-ff')); } });
       }, { rootMargin: '100px' }) : null;
@@ -174,14 +184,18 @@
           if (info && info.weights.indexOf(e.fontWeight) < 0) { p.fontWeight = nearest(info.weights, e.fontWeight); }
           return p;
         }), { merge: false });
-        draw();
+        D.$$('.dt-fontlist__item', list).forEach(function (b) { b.setAttribute('aria-selected', String(b.getAttribute('data-family') === family)); });
+        drawWeights();
       };
       var draw = function () {
         var q = D.lower(search.value).trim();
         D.empty(list);
         var brandRoles = [['heading', 'Überschrift'], ['subheading', 'Zwischenüberschrift'], ['body', 'Fließtext']];
-        var brandFonts = app.brand && app.brand.fonts ? brandRoles.filter(function (r) { return app.brand.fonts[r[0]] && app.fontIndex.some(function (f) { return f.family === app.brand.fonts[r[0]]; }); }) : [];
+        var brandFonts = app.brand && app.brand.fonts ? brandRoles.filter(function (r) { return app.brand.fonts[r[0]] && inLibrary(app.brand.fonts[r[0]]); }) : [];
+        var brandNote = function (family) { return brandFonts.filter(function (r) { return app.brand.fonts[r[0]] === family; }).map(function (r) { return r[1]; }).join(', '); };
+        var added = {};
         var add = function (family, note) {
+          added[family] = true;
           var li = D.el('li', { role: 'presentation' });
           var b = D.el('button', { type: 'button', class: 'dt-fontlist__item', role: 'option', 'aria-selected': String(family === current()), 'data-family': family });
           // the line is set in its own font only when it comes into view: a list of 50 families does not load 50 font files at once
@@ -189,25 +203,38 @@
           if (lazyFonts) { lazyFonts.observe(nameEl); } else { nameEl.classList.add(nameEl.getAttribute('data-ff')); }
           b.appendChild(nameEl);
           if (note) { b.appendChild(D.el('span', { class: 'dt-fontlist__note', text: note })); }
+          b.appendChild(D.icon('check', 'dt-fontlist__check'));
           b.addEventListener('click', function () { applyFamily(family); });
           li.appendChild(b);
           list.appendChild(li);
         };
-        if (!q && brandFonts.length) {
-          list.appendChild(D.el('li', { class: 'dt-fontlist__head', role: 'presentation', text: 'Marke' }));
-          brandFonts.forEach(function (r) { add(app.brand.fonts[r[0]], r[1]); });
-          list.appendChild(D.el('li', { class: 'dt-fontlist__head', role: 'presentation', text: 'Alle Schriften' }));
+        // every family stands in the list once, in the first group it belongs to
+        var group = function (title, families, note) {
+          var rest = families.filter(function (family, i) { return !added[family] && families.indexOf(family) === i; });
+          if (!rest.length) { return; }
+          if (title) { list.appendChild(D.el('li', { class: 'dt-fontlist__head', role: 'presentation', text: title })); }
+          rest.forEach(function (family) { add(family, note ? note(family) : ''); });
+        };
+        var all = app.fontIndex.map(function (f) { return f.family; });
+        if (q) {
+          group('', all.filter(function (family) { return D.lower(family).indexOf(q) >= 0; }));
+          if (!list.firstChild) { list.appendChild(D.el('li', { class: 'dt-fontlist__head', text: 'Keine Schrift gefunden.' })); }
+        } else {
+          group('Im Design', used, function (family) { return brandNote(family) ? 'Marke' : ''; });
+          group('Marke', brandFonts.map(function (r) { return app.brand.fonts[r[0]]; }), brandNote);
+          group(list.firstChild ? 'Andere Schriften' : '', all);
+          showCurrent();
         }
-        var shown = app.fontIndex.filter(function (f) { return !q || D.lower(f.family).indexOf(q) >= 0; });
-        shown.forEach(function (f) { add(f.family); });
-        if (!shown.length) { list.appendChild(D.el('li', { class: 'dt-fontlist__head', text: 'Keine Schrift gefunden.' })); }
+        drawWeights();
+      };
+      var drawWeights = function () {
         D.empty(weightsRow);
         var info = app.fontIndex.find(function (x) { return x.family === current(); });
         if (info && info.weights.length > 1) {
           var e0 = ctx0.first();
           info.weights.forEach(function (w) {
             var wb = D.el('button', { type: 'button', class: 'dt-chipbtn', text: D.WEIGHT_NAMES[w] || String(w), 'aria-pressed': String(e0 && e0.fontWeight === w) });
-            wb.addEventListener('click', function () { app.setProps(ctx0.ids, textPatch(function () { return { fontWeight: w }; }), { merge: false }); draw(); });
+            wb.addEventListener('click', function () { app.setProps(ctx0.ids, textPatch(function () { return { fontWeight: w }; }), { merge: false }); drawWeights(); });
             weightsRow.appendChild(wb);
           });
         }
@@ -215,8 +242,11 @@
       search.addEventListener('input', draw);
       search.addEventListener('keydown', function (ev) {
         ev.stopPropagation();
-        if (ev.key === 'ArrowDown') { ev.preventDefault(); var f = D.$('.dt-fontlist__item', list); if (f) { f.focus(); } }
-        if (ev.key === 'Enter') { var first = D.$('.dt-fontlist__item', list); if (first) { first.click(); } }
+        var first = D.$('.dt-fontlist__item', list);
+        // without a search word the arrow starts at the current font, and Enter changes nothing (it would take the first font of the list)
+        var searching = search.value.trim() !== '';
+        if (ev.key === 'ArrowDown') { ev.preventDefault(); var start = (!searching && D.$('.dt-fontlist__item[aria-selected="true"]', list)) || first; if (start) { start.focus(); } }
+        if (ev.key === 'Enter' && searching && first) { first.click(); }
       });
       list.addEventListener('keydown', function (ev) {
         if (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') { return; }
@@ -241,9 +271,8 @@
         });
       }
       draw();
-      var active = D.$('.dt-fontlist__item[aria-selected="true"]', list);
-      if (active && active.scrollIntoView) { active.scrollIntoView({ block: 'center' }); }
     }, { title: 'Schrift', width: 300, keepEdit: false });
+    if (opened) { showCurrent(); }
   }
 
   function textSpacingPopover(ctx0) {

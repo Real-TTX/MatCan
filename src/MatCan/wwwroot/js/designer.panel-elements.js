@@ -427,7 +427,7 @@
               D.el('span', { class: 'dt-tile__thumb dt-tile__thumb--strip' }, [0, 1, 2, 3].map(function () { return D.el('i', { class: 'dt-tile__slot' }, D.icon('image')); })),
               D.el('span', { class: 'dt-tile__label', text: 'Bildleiste: mehrere Bilder in einer Reihe' }),
             ]);
-            D.dnd.attach(tile, { ghost: function () { return D.$('.dt-tile__thumb', tile).cloneNode(true); }, onClick: function () { D.addByKind('strip'); }, onDrop: function (x, y) { var d = D.canvas.dropTarget(x, y); if (d.kind === 'page' && !d.inside) { return; } D.addByKindAt('strip', d.point); } });
+            D.dnd.attach(tile, { ghost: function () { return D.$('.dt-tile__thumb', tile).cloneNode(true); }, onClick: function () { D.addByKind('strip'); }, onDrop: function (x, y) { dropElement(app, 'strip', null, x, y); } });
             return tile;
           },
         },
@@ -437,23 +437,16 @@
         return D.iconGrid({
           host: host2, names: names, columns: 5, label: 'Icon', disabled: !app.editable(),
           onPick: function (name) { app.addElement('icon', { icon: name }); },
-          onDrop: function (name, x, y) { var t = D.canvas.dropTarget(x, y); if (t.kind === 'page' && !t.inside) { return; } var id = app.addElement('icon', { icon: name }); var r = id ? app.locate(id, false) : null; if (r && t.point) { app.setProps([id], { x: D.round(t.point.x - r.el.w / 2, 2), y: D.round(t.point.y - r.el.h / 2, 2) }, { merge: false }); } },
+          onDrop: function (name, x, y) { dropElement(app, 'icon', { icon: name }, x, y); },
         });
       };
 
       // the icons of a set of the catalogue: searched and paged by the server, imported when they are used
       var iconSetTiles = function (set, limit, host2) {
-        var place = function (name, x, y) {
-          var t = D.canvas.dropTarget(x, y);
-          if (t.kind === 'page' && !t.inside) { return; }
-          var id = app.addElement('icon', { icon: name });
-          var r = id ? app.locate(id, false) : null;
-          if (r && t.point) { app.setProps([id], { x: D.round(t.point.x - r.el.w / 2, 2), y: D.round(t.point.y - r.el.h / 2, 2) }, { merge: false }); }
-        };
         return D.iconSetGrid({
           host: host2, set: set, query: state.q, columns: 5, limit: limit, label: 'Icon', disabled: !app.editable(),
           onPick: function (name) { app.addElement('icon', { icon: name }); },
-          onDrop: place,
+          onDrop: function (name, x, y) { dropElement(app, 'icon', { icon: name }, x, y); },
         });
       };
 
@@ -529,6 +522,21 @@
     },
   });
 
+  /** Adds what was dragged out of a tile where it was dropped (nothing beside the page): one undo step, and the colour of an icon or a line fits the ground under that place. */
+  function dropElement(app, kind, extra, x, y) {
+    var t = D.canvas.dropTarget(x, y);
+    if (t.kind === 'page' && !t.inside) { return; }
+    app.addElement(kind, extra, { at: t.point });
+  }
+
+  /** The tiles of the lines are one kind with a dash or ends. */
+  function lineProps(kind) {
+    var line = D.tileElement(kind);
+    var out = {};
+    ['dash', 'startCap', 'endCap'].forEach(function (k) { if (line[k]) { out[k] = line[k]; } });
+    return out;
+  }
+
   /** One tile of a shape, line, frame or code: a preview drawn by the engine; a click adds the element, a drag drops it. */
   function elementTile(app, kind, label, withLabel) {
     var tile = D.el('button', { type: 'button', class: 'dt-tile', title: label, 'aria-label': label + ' hinzufügen', 'data-add': kind, disabled: !app.editable() });
@@ -546,9 +554,7 @@
     }
     D.tilePreview(kind, spec).then(function (svg) { thumb.appendChild(svg); }, function () { thumb.appendChild(D.icon('square')); });
     D.dnd.attach(tile, { ghost: function () { return thumb.cloneNode(true); }, onClick: function () { D.addByKind(kind); }, onDrop: function (x, y) {
-      var t = D.canvas.dropTarget(x, y);
-      if (t.kind === 'page' && !t.inside) { return; }
-      D.addByKindAt(kind, t.point);
+      if (/^line/.test(kind)) { dropElement(app, 'line', lineProps(kind), x, y); } else { dropElement(app, kind, null, x, y); }
     } });
     return tile;
   }

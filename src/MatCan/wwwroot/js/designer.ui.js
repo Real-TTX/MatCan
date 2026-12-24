@@ -107,9 +107,45 @@
     return { el: lab, set: function (v) { input.checked = !!v; } };
   };
 
+  var inputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+
+  /**
+   * Draws the filled part of a range input (.dt-range), now and whenever its value changes. CSS cannot read the value of an input, so it gets the two ends of the filled part (0 to 1):
+   * from the minimum to the value, or from zero to the value when the range goes below zero (brightness, curve). A value set by a script fires no event (the zoom slider follows the
+   * wheel, the buttons and "Einpassen" that way), therefore the property itself is watched on this one element.
+   */
+  ui.range = function (range) {
+    var min = Number(range.min);
+    var max = Number(range.max);
+    var at = function (v) { return max > min ? D.clamp((v - min) / (max - min), 0, 1) : 0; };
+    var zero = at(min < 0 && max > 0 ? 0 : min);
+    var paint = function () {
+      var value = at(Number(inputValue.get.call(range)));
+      range.style.setProperty('--dt-range-from', String(D.round(Math.min(zero, value), 4)));
+      range.style.setProperty('--dt-range-to', String(D.round(Math.max(zero, value), 4)));
+    };
+    Object.defineProperty(range, 'value', { configurable: true, enumerable: true, get: function () { return inputValue.get.call(range); }, set: function (v) { inputValue.set.call(range, v); paint(); } });
+    // A finger that wants to scroll the panel and comes down on a slider moves the thumb at once; only then the browser takes the touch for the scroll (pointercancel). So nobody hears of the
+    // new value (it would be a step of the undo) before the finger moves along the slider or leaves the screen. This listener is the first one of the element and can stop the others.
+    var held = null;            // { value, x }: the value before a touch that may still become a scroll
+    var release = function () {
+      var before = held;
+      held = null;
+      if (before && range.value !== before.value) { range.dispatchEvent(new Event('input', { bubbles: true })); }
+    };
+    range.addEventListener('input', function (ev) { paint(); if (held) { ev.stopImmediatePropagation(); } });
+    range.addEventListener('pointerdown', function (ev) { held = ev.pointerType === 'touch' ? { value: range.value, x: ev.clientX } : null; });
+    range.addEventListener('pointermove', function (ev) { if (held && Math.abs(ev.clientX - held.x) > 6) { release(); } });
+    range.addEventListener('pointerup', release);
+    range.addEventListener('pointercancel', function () { if (held) { range.value = held.value; held = null; } });
+    paint();
+    return range;
+  };
+  D.$$('.dt-range').forEach(ui.range);   // the zoom slider is in the page already
+
   /** A range slider with a number: options min, max, step, value, suffix, onInput(v), label. */
   ui.slider = function (o) {
-    var range = D.el('input', { type: 'range', class: 'dt-range', min: o.min, max: o.max, step: o.step || 1, 'aria-label': o.label || null, disabled: o.disabled });
+    var range = ui.range(D.el('input', { type: 'range', class: 'dt-range', min: o.min, max: o.max, step: o.step || 1, 'aria-label': o.label || null, disabled: o.disabled }));
     range.value = String(o.value);
     var number = ui.number({ value: o.value, min: o.min, max: o.max, step: o.step || 1, digits: o.digits === undefined ? 0 : o.digits, suffix: o.suffix, label: o.label, disabled: o.disabled,
       onInput: function (v) { range.value = String(v); o.onInput(v); }, onCommit: function (v) { range.value = String(v); o.onInput(v); } });

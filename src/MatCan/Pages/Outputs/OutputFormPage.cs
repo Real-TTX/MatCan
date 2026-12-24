@@ -80,9 +80,9 @@ public abstract class OutputFormPage(Biz biz) : PageModelBase
 
     public List<SelectListItem> SelectionItems { get; } = [new("Nur aktive Zeilen", nameof(OutputRowSelection.Active)), new("Alle Zeilen", nameof(OutputRowSelection.All)), new("Ausgewählte Zeilen", nameof(OutputRowSelection.Selected))];
 
-    public List<SelectListItem> ModeItems { get; } = [new("Ein Etikett pro Seite", nameof(OutputMode.Single)), new("Mehrere Etiketten auf einem Druckbogen", nameof(OutputMode.Sheet))];
+    public List<SelectListItem> ModeItems { get; } = [new("Jede Seite auf ein eigenes Blatt", nameof(OutputMode.Single)), new("Mehrere auf einen Druckbogen", nameof(OutputMode.Sheet))];
 
-    public List<SelectListItem> ScaleItems { get; } = [new("Verkleinern, bis es passt", nameof(OutputScale.Fit)), new("Nicht verkleinern (das Design ragt über den Rand des Etiketts)", nameof(OutputScale.None))];
+    public List<SelectListItem> ScaleItems { get; } = [new("Verkleinern, bis es passt", nameof(OutputScale.Fit)), new("Nicht verkleinern (das Design ragt über den Rand hinaus)", nameof(OutputScale.None))];
 
     public List<SelectListItem> FormatItems { get; } = [new("Drucken oder als PDF speichern", nameof(OutputFormat.Print)), new("PNG-Bilder in einer ZIP-Datei", nameof(OutputFormat.Png))];
 

@@ -12,6 +12,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const lib = require('./lib.js');
+const { openDesigner } = require('./editor-lib.js');
 
 const args = process.argv.slice(2);
 const { base, problems, watch, launch, newContext, login, ensureAccounts, postJson, shareWith } = lib(args, { ignoreUrl: /\/(api\/(items|folders|designs|spaces)|(Projekte|Freigegeben)\/Ordner\/)/ });
@@ -427,6 +428,54 @@ const stamp = String(Date.now()).slice(-6);
     await shot(page, 'folder-previews');
   });
 
+  // ------------------------------------------------------------------------------------------------ the saved picture of a design: whole in every frame, of a folded card only the front
+  await section('saved pictures', async () => {
+    const templates = (await get(page, '/api/templates')).body;
+    const shapes = [['poster-a3-portrait', 297 / 420, null], ['price-tag', 150 / 100, null], ['instagram-post', 1, null], ['card-a6-portrait', 105 / 148, 'left'], ['table-card', 90 / 50, 'top']].map(([format, ratio, fold]) => ({ format, ratio, fold, name: `Bild ${format} ${stamp}` }));
+    await openPage(page, '/Projekte');
+    for (const s of shapes) {
+      s.id = (await postJson(page, `/api/designs/${templates.find(t => t.format === s.format).id}/use-template`, {})).body.id;
+      created.designs.push(s.id);
+      await postJson(page, `/api/designs/${s.id}/rename`, { name: s.name });
+    }
+    await openPage(page, '/Projekte');
+    await settle(page);
+    // drawn by the engine: the proportions of what the tile shows, and the fold edge
+    for (const s of shapes) {
+      s.drawn = await tile(page, s.name).locator('.dt-designthumb').evaluate(b => { const v = b.querySelector('svg').getAttribute('viewBox').split(' ').map(Number); const e = b.querySelector('[data-dt-foldedge]'); return { ratio: v[2] / v[3], fold: e && e.getAttribute('data-dt-foldedge') }; });
+    }
+    check('a tile without a saved picture draws the page, of a folded card only the front (right or lower half) with a fold edge', shapes.every(s => Math.abs(s.drawn.ratio - s.ratio) < 0.01 && s.drawn.fold === s.fold), JSON.stringify(shapes));
+    for (const s of shapes) {
+      await openDesigner(page, base, s.id);
+      await page.evaluate(() => window.DtDesigner.save.thumbnail());
+      const png = await (await ctx.request.get(`${base}/designs/${s.id}/thumbnail.png`)).body();
+      s.saved = png.readUInt32BE(16) / png.readUInt32BE(20);
+    }
+    check('the picture the editor posts has the same proportions as the drawn tile (portrait, landscape, square, both folds)', shapes.every(s => Math.abs(s.saved - s.ratio) < 0.01), JSON.stringify(shapes));
+
+    // every frame shows the whole saved picture: an <img> that is higher or wider than its frame is cut off
+    const frames = async selector => { await page.waitForFunction(q => Array.from(document.querySelectorAll(q)).every(i => i.complete && i.naturalWidth > 0), selector).catch(() => { }); return page.$$eval(selector, l => l.map(i => { const r = i.getBoundingClientRect(); const f = i.parentElement.getBoundingClientRect(); return { pic: [r.width, r.height].map(Math.round), frame: [f.width, f.height].map(Math.round), whole: r.width > 20 && r.height > 20 && r.top >= f.top - 0.5 && r.bottom <= f.bottom + 0.5 && r.left >= f.left - 0.5 && r.right <= f.right + 0.5 }; })); };
+    const whole = (list, n) => list.length === n && list.every(x => x.whole);
+    await page.goto(base + '/Designs?q=' + stamp, { waitUntil: 'networkidle' });
+    const tiles = await frames('.dt-designtile .dt-designthumb img');
+    check('/Designs, tiles: the saved pictures are whole in their frames', whole(tiles, shapes.length), JSON.stringify(tiles));
+    await shot(page, 'saved-pictures-tiles');
+    await page.click('[data-view-switch][aria-label="Tabelle"]');
+    const cells = await frames('.dt-designcell .dt-designthumb img');
+    check('/Designs, table: the saved pictures are whole, all rows have one height', whole(cells, shapes.length) && new Set(cells.map(c => c.frame.join('x'))).size === 1, JSON.stringify(cells));
+    await shot(page, 'saved-pictures-table');
+    await page.click('[data-view-switch]:not([aria-label="Tabelle"])');
+    for (const s of shapes.slice(0, 1).concat(shapes.slice(3, 4))) {
+      await page.goto(`${base}/Designs/Edit/${s.id}`, { waitUntil: 'networkidle' });
+      const [preview] = await frames('.dt-designpreview .dt-designthumb img');
+      check(`the properties page shows the whole saved picture, 16rem high (${s.format})`, preview && preview.whole && preview.frame[1] >= 250, JSON.stringify(preview));
+    }
+    await openPage(page, '/Projekte');
+    const tilesHere = await frames(`.dt-bitem[data-name$="${stamp}"] .dt-bpic > img`);
+    check('/Projekte: the saved pictures are whole in their tiles', tilesHere.length >= shapes.length && tilesHere.every(x => x.whole), JSON.stringify(tilesHere));
+    await shot(page, 'saved-pictures-projekte');
+  });
+
   // ------------------------------------------------------------------------------------------------ the filter "Bereich" on the lists, the start page
   const teamName = `Team Alpha ${stamp}`;
   let team = null;
@@ -436,7 +485,7 @@ const stamp = String(Date.now()).slice(-6);
     team = made.body;
     const spaces = (await get(page, '/api/spaces')).body;
     const teamSpace = spaces.find(s => s.id === team.id);
-    const viewerSearch = await get(page, '/api/share/search?q=' + encodeURIComponent('viewer@'));
+    const viewerSearch = await get(page, '/api/share/search?q=' + encodeURIComponent(accounts.viewer.email));
     const viewerUser = (viewerSearch.body || []).find(r => r.type === 'user');
     await postJson(page, `/api/spaces/${team.id}/members`, { userId: viewerUser.id, role: 'Viewer' });
     await openPage(page, '/Projekte');

@@ -538,7 +538,7 @@ async function fresh(page, body) {
   await page.waitForSelector('dialog.dt-media[open]');
   await page.click('.dt-media__tab[data-tab="all"]');
   await page.fill('.dt-media__search', 'flag-fr');
-  await page.waitForFunction(() => document.querySelectorAll('.dt-media__tile').length >= 1);
+  await page.waitForFunction(() => { const first = document.querySelector('.dt-media__tile'); return first && first.getAttribute('data-key') === 'flag-fr'; });   // the hits, not the tiles from before the search
   const picked = await page.getAttribute('.dt-media__tile >> nth=0', 'data-key');
   await page.click('.dt-media__tile >> nth=0');
   await page.waitForSelector('dialog.dt-media', { state: 'detached' });
@@ -947,6 +947,20 @@ async function fresh(page, body) {
   await idle(page);
   const conflictCopy = Number(page.url().match(/Designs\/(\d+)\//)[1]);
   check('"Als Kopie speichern" opens a new design with my version', conflictCopy !== autoDesign && near((await state(page)).elements[0].x, mineX, 0.001));
+  // the same dialog in front of "Drucken": the print view of the other version must not open, and nothing goes on with the old design
+  await openDesigner(page, base, autoDesign);
+  await other.evaluate(() => { const a = window.DtDesigner.app; a.select([a.elements()[0].id]); a.nudge(5, 0); });
+  await waitState(other, 'saved', 12000);
+  await page.click('#dt-print');
+  await page.waitForSelector('dialog[open] button:has-text("Als Kopie speichern")', { timeout: 12000 });
+  const went = [];
+  const note = frame => { if (frame === page.mainFrame()) { went.push(new URL(frame.url()).pathname); } };
+  page.on('framenavigated', note);
+  await Promise.all([page.waitForNavigation({ timeout: 15000 }), page.click('dialog[open] button:has-text("Als Kopie speichern")')]);
+  await page.waitForSelector('#dt-ds:not(.is-loading)');
+  await page.waitForTimeout(500);
+  page.off('framenavigated', note);
+  check('"Als Kopie speichern" while printing opens the copy, not the print of the other version', went.length === 1 && /^\/Designs\/\d+\/Designer$/.test(went[0]) && !went[0].includes('/' + autoDesign + '/'), went.join(' '));
   await other.close();
 
   // ---------------------------------------------------------------------------------------- 13. Herunterladen
@@ -1185,7 +1199,8 @@ async function fresh(page, body) {
   const pe = s.elements[0];
   const cdp = await phoneContext.newCDPSession(phone);
   const pg = await geometry(phone, pe.id);
-  await E.touchDrag(cdp, { x: pg.cx, y: pg.cy }, { x: pg.cx - 40, y: pg.cy + 60 });
+  // many small steps = the speed of a hand: after a jerk of a few ms the browser takes the next tap as the end of a fling and gives it no click
+  await E.touchDrag(cdp, { x: pg.cx, y: pg.cy }, { x: pg.cx - 40, y: pg.cy + 60 }, 80);
   await idle(phone);
   const moved = await nodeOf(phone, pe.id);
   check('a finger drags the text', moved.y > pe.y + 3 && moved.x < pe.x - 3, `${pe.x},${pe.y} -> ${moved.x},${moved.y}`);
@@ -1208,7 +1223,43 @@ async function fresh(page, body) {
   await phone.waitForSelector('.dt-menu', { timeout: 3000 });
   check('a long press (500 ms, no move) opens the context menu', (await state(phone)).sel[0] === pe.id && await phone.isVisible('.dt-menu'));
   await shot(phone, 'canva-390-context-menu.png');
+  await phone.waitForTimeout(400);
+  check('and the finger that is lifted presses nothing in it', await phone.isVisible('.dt-menu') && (await state(phone)).elements.length === 1);
   await phone.keyboard.press('Escape');
+  // the finger of a long press must not stay on the canvas: with it the next finger would be the second one of a pinch and zoom to 800 % instead of moving
+  const zoomOf = () => phone.evaluate(() => window.DtDesigner.app.zoom);
+  /** One finger drags the text to and fro; resolves true when the text followed both times and the zoom stayed. */
+  const oneFingerMoves = async () => {
+    const z = await zoomOf();
+    for (const dy of [40, -40]) {
+      const at = await geometry(phone, pe.id);
+      await E.touchDrag(cdp, { x: at.cx, y: at.cy }, { x: at.cx, y: at.cy + dy });
+      await idle(phone);
+      if (Math.abs((await geometry(phone, pe.id)).cy - at.cy) < 15) { return false; }
+    }
+    return (await zoomOf()) === z;
+  };
+  check('after a long press and Escape one finger moves the element, it does not zoom', await oneFingerMoves(), String(await zoomOf()));
+  const touchAt = points => cdp.send('Input.dispatchTouchEvent', { type: points.type, touchPoints: points.at });
+  const pressText = async () => { const at = await geometry(phone, pe.id); await touchAt({ type: 'touchStart', at: [{ x: at.cx, y: at.cy, id: 1 }] }); await phone.waitForSelector('.dt-menu', { timeout: 3000 }); return at; };
+  const press = await pressText();
+  await touchAt({ type: 'touchMove', at: [{ x: press.cx + 30, y: press.cy + 60, id: 1 }] });
+  await touchAt({ type: 'touchEnd', at: [] });
+  await menuItem(phone, 'Kopieren').tap();
+  await phone.waitForSelector('.dt-menu', { state: 'detached' });
+  check('nor after a finger that went on over the menu and an entry that was chosen', await oneFingerMoves(), String(await zoomOf()));
+  await pressText();
+  await touchAt({ type: 'touchCancel', at: [] });
+  await phone.keyboard.press('Escape');
+  check('nor after a touch that the browser cancelled', await oneFingerMoves(), String(await zoomOf()));
+  await phone.evaluate(() => { const r = document.getElementById('dt-viewport').getBoundingClientRect(); document.getElementById('dt-viewport').dispatchEvent(new PointerEvent('pointerdown', { pointerId: 777, pointerType: 'touch', isPrimary: true, bubbles: true, clientX: r.left + 8, clientY: r.top + 8 })); });
+  check('nor after a finger whose end never came', await oneFingerMoves(), String(await zoomOf()));
+  const middle = await phone.evaluate(() => { const r = document.getElementById('dt-viewport').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const zoomBefore = await zoomOf();
+  for (const step of [0, 1, 2, 3, 4]) { await touchAt({ type: step ? 'touchMove' : 'touchStart', at: [{ x: middle.x - 40 - step * 10, y: middle.y, id: 1 }, { x: middle.x + 40 + step * 10, y: middle.y, id: 2 }] }); }
+  await touchAt({ type: 'touchEnd', at: [] });
+  check('two fingers still zoom (twice as far apart = twice as big)', near(await zoomOf() / zoomBefore, 2, 0.1), String(await zoomOf() / zoomBefore));
+  await phone.evaluate(() => window.DtDesigner.canvas.fit());
   await phone.tap('.dt-tabbar__btn[data-panel="layers"]');
   await phone.waitForSelector('#dt-panel', { state: 'visible' });
   check('Ebenen works in the sheet', (await panelTitle(phone)).trim() === 'Ebenen' && (await phone.$$('.dt-layer')).length === 1);
@@ -1218,6 +1269,97 @@ async function fresh(page, body) {
   await phone.keyboard.press('Escape');
   await phoneContext.close();
   void phoneDesign;
+
+  // ---------------------------------------------------------------------------------------- 18. what is added fits: the box holds the words, the colour stands out from the ground
+  current = 'new elements: ';
+  const addContext = await newContext(browser, { viewport: { width: 1440, height: 900 } });
+  const adder = await addContext.newPage();
+  watch(adder, 'adder');
+  await login(adder, accounts.designer);
+  const clearPage = background => adder.evaluate(async bg => {
+    const app = window.DtDesigner.app;
+    app.deleteIds(app.elements().map(e => e.id));
+    app.setBackground(Object.assign({ color: '#ffffff', gradient: null }, bg), { merge: false });
+    await window.DtDesigner.canvas.whenIdle();
+  }, background || {});
+  const undoSteps = () => adder.evaluate(() => window.DtDesigner.app.undoStack.length);
+  const misfits = [];
+  const startTexts = [];
+  for (const [name, width, height, unit] of [['A6', 105, 148, 'mm'], ['A3', 297, 420, 'mm'], ['Instagram', 1080, 1080, 'px'], ['Visitenkarte', 85, 55, 'mm'], ['DIN lang', 99, 210, 'mm'], ['Etikett', 38, 21, 'mm']]) {
+    await fresh(adder, { preset: 'custom', width, height, unit });
+    await openPanel(adder, 'text');
+    for (const role of ['heading', 'subheading', 'body']) {
+      const n = await undoSteps();
+      await adder.click(`.dt-textadd__btn[data-add="${role}"]`);
+      await adder.waitForSelector('.dt-textedit');
+      await adder.keyboard.press('Escape');
+      await idle(adder);
+      await adder.waitForTimeout(60);
+      const made = await adder.evaluate(() => { const D = window.DtDesigner; const e = D.app.single(); const line = D.ptToUnit(e.fontSize, D.app.unit()) * e.lineHeight; return { text: e.text, h: e.h, need: D.canvas.neededTextHeight(e), oneLine: D.canvas.neededTextHeight(e) < line * 1.5, midX: (e.x + e.w / 2) / D.app.doc.width, midY: (e.y + e.h / 2) / D.app.doc.height }; });
+      if (made.h < made.need - 0.02 || !made.oneLine || !near(made.midX, 0.5, 0.01) || !near(made.midY, 0.5, 0.01) || (await undoSteps()) !== n + 1) { misfits.push(name + ' ' + role + ' ' + JSON.stringify(made)); }
+      if (startTexts.indexOf(made.text) < 0) { startTexts.push(made.text); }
+      await adder.evaluate(() => window.DtDesigner.app.deleteSelection());
+    }
+  }
+  check('a heading, a subheading and a text fit into their box on one line, in the middle, as one step (six formats)', misfits.length === 0, misfits.slice(0, 3).join(' | '));
+  check('they start with a short text', startTexts.join('|') === 'Überschrift|Zwischenüberschrift|Dein Text', startTexts.join('|'));
+
+  await fresh(adder);
+  /** Adds the four kinds that have a colour of their own the way a person does and resolves their colours. */
+  const inks = async () => {
+    const out = [];
+    await openPanel(adder, 'text');
+    await adder.click('.dt-textadd__btn[data-add="heading"]');
+    await adder.waitForSelector('.dt-textedit');
+    await adder.keyboard.press('Escape');
+    out.push(await adder.evaluate(() => { const e = window.DtDesigner.app.single(); window.DtDesigner.app.deleteSelection(); return e.color; }));
+    await openPanel(adder, 'elements');
+    await adder.click('.dt-tile[data-add="line"]');
+    out.push(await adder.evaluate(() => { const e = window.DtDesigner.app.single(); window.DtDesigner.app.deleteSelection(); return e.stroke; }));
+    await adder.click('.dt-icontile >> nth=0');
+    out.push(await adder.evaluate(() => { const e = window.DtDesigner.app.single(); window.DtDesigner.app.deleteSelection(); return e.color; }));
+    await adder.focus('#dt-viewport');
+    await adder.keyboard.press('t');
+    await adder.waitForSelector('.dt-textedit');
+    await adder.keyboard.press('Escape');
+    out.push(await adder.evaluate(() => { const e = window.DtDesigner.app.single(); window.DtDesigner.app.deleteSelection(); return e.color; }));
+    return out.join();
+  };
+  const all = c => [c, c, c, c].join();
+  await clearPage();
+  check('on a light page a new text, line and icon are black', await inks() === all('#000000'));
+  await clearPage({ color: '#14213d' });
+  check('on a dark page they are white', await inks() === all('#ffffff'));
+  await adder.evaluate(async () => { window.DtDesigner.app.addElement('rect', { x: 10, y: 10, w: 130, h: 80, fill: '#fff7e6' }); await window.DtDesigner.canvas.whenIdle(); });
+  check('on a light card on the dark page they are black again', await inks() === all('#000000'));
+  await adder.evaluate(async () => { const app = window.DtDesigner.app; app.setProps([app.elements()[0].id], { fill: '#000000', opacity: 0.8 }, { merge: false }); await window.DtDesigner.canvas.whenIdle(); });
+  check('and white on a card that lets a little of the ground through', await inks() === all('#ffffff'));
+  await clearPage({ color: null, gradient: { type: 'linear', angle: 180, stops: [{ offset: 0, color: '#0b1020' }, { offset: 1, color: '#ffffff' }] } });
+  const along = await adder.evaluate(() => { const app = window.DtDesigner.app; return [10, 90].map(y => app.element(app.addElement('icon', { icon: 'star' }, { at: { x: 75, y } })).color); });
+  check('on a gradient the place decides: white at the dark end, black at the light one', along.join() === '#ffffff,#000000', along.join());
+  await clearPage({ color: '#14213d' });
+  check('a colour that is given wins', await adder.evaluate(() => { const app = window.DtDesigner.app; return app.element(app.addElement('text', { text: 'x', color: '#e5484d' })).color === '#e5484d' && app.element(app.addElement('line', { stroke: '#1fb3d6' })).stroke === '#1fb3d6'; }));
+  await shot(adder, 'canva-1440-dark-page.png');
+  await clearPage();
+  await adder.evaluate(async () => { window.DtDesigner.app.addElement('rect', { x: 0, y: 0, w: 60, h: 100, fill: '#14213d' }); await window.DtDesigner.canvas.whenIdle(); window.DtDesigner.app.select([]); });
+  await openPanel(adder, 'elements');
+  const dropAt = await adder.evaluate(() => window.DtDesigner.canvas.toClient({ x: 30, y: 30 }));
+  const lineTile = await adder.$eval('.dt-tile[data-add="line-dashed"]', t => { const r = t.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; });
+  const stepsBeforeDrop = await undoSteps();
+  await drag(adder, lineTile, dropAt);
+  const droppedLine = await adder.evaluate(() => window.DtDesigner.app.single());
+  check('a line that is dropped on a dark area is white, dashed, where it was dropped, and one undo step', droppedLine && droppedLine.stroke === '#ffffff' && droppedLine.dash === 'dashed' && near(droppedLine.x + droppedLine.w / 2, 30, 1) && near(droppedLine.y, 30, 1) && (await undoSteps()) === stepsBeforeDrop + 1, JSON.stringify(droppedLine && [droppedLine.stroke, droppedLine.dash, droppedLine.x, droppedLine.y]));
+
+  current = 'empty frame: ';
+  await clearPage();
+  const frameLabels = await adder.evaluate(async () => {
+    const D = window.DtDesigner;
+    const ids = [D.app.addElement('frame', { x: 10, y: 10, w: 14, h: 14 }), D.app.addElement('frame', { x: 40, y: 10, w: 60, h: 40 })];
+    await D.canvas.whenIdle();
+    return ids.map(id => { const g = D.canvas.nodeElement(id).querySelector('[data-dt-placeholder]'); const t = g && g.querySelector('text'); return g ? (t ? t.textContent : '') : 'no frame'; });
+  });
+  check('a small one shows only its outline (no words that are cut off), a big one its label', frameLabels.join('|') === '|Bild hierher ziehen', frameLabels.join('|'));
+  await addContext.close();
 
   // ---------------------------------------------------------------------------------------- done
   current = 'console: ';

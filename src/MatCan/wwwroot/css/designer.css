@@ -1,5 +1,5 @@
 /* ==========================================================================
-   MatCan: the editor (Designs/Designer, designer*.js). A special UI that still wears MatUi: tokens only (no literal colours), flat (borders instead of shadows; only menus,
+   MatCan: the editor (Designs/Designer, designer*.js). A special UI that still wears MatUi: tokens only (the paper under previews, --dt-paper, is the exception), flat (borders instead of shadows; only menus,
    popovers and dialogs have the MatUi shadow), icons from the sprite, controls of the toolkit (mat-btn, mat-input, mat-select, mat-seg, mat-switch, mat-menu, mat-dialog).
    Classes start with dt-. Values that are data (sizes of the page, positions, swatch colours) are set by the scripts through the CSSOM; there is no inline style.
    Layout: top bar | rail + panel | toolbar, canvas, page strip. >= 1024 px everything; 768-1023 px the panel is an overlay drawer next to the rail; < 768 px a phone editor:
@@ -8,6 +8,9 @@
 
 html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hidden; overscroll-behavior: none; }
 .dt-designer-body { --dt-tabbar-h: 58px; background: var(--mat-bg); }
+/* Light paper in both looks: a preview of content (a shape, a line, a text combination) is drawn in the colours it gets on the page, mostly dark ink, and must not lie on the dark surface of the editor.
+   Literal colours on purpose; on :root, because the picture under the finger (.dt-dragghost) hangs at the end of the body. ink and line: what is drawn there with the colours of the interface (icons, slots). */
+:root { --dt-paper: #f6f7f9; --dt-paper-hover: #fff; --dt-paper-ink: #5b6472; --dt-paper-line: #b4bcc8; }
 
 .dt-ds { --dt-top-h: 52px; --dt-rail-w: 72px; --dt-panel-w: 340px; --dt-ctx-h: 48px; --dt-tabbar-h: 58px; display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; color: var(--mat-text); font-size: var(--mat-fs-md); }
 .dt-ds [hidden] { display: none !important; }
@@ -85,12 +88,12 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-tile:hover:not(:disabled) { border-color: var(--mat-border-strong); background: var(--mat-surface-2); }
 .dt-tile:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .dt-tile:disabled { opacity: .5; cursor: not-allowed; }
-.dt-tile__thumb { display: grid; place-items: center; aspect-ratio: 1; padding: 6px; border-radius: var(--mat-radius-sm); background: var(--mat-surface-2); overflow: hidden; }
+.dt-tile__thumb { display: grid; place-items: center; aspect-ratio: 1; padding: 6px; border-radius: var(--mat-radius-sm); background: var(--dt-paper); color: var(--dt-paper-ink); overflow: hidden; }
 .dt-tile__thumb svg { width: 100%; height: 100%; max-width: none; max-height: none; pointer-events: none; }
 .dt-tile__label { font-size: var(--mat-fs-xs); color: var(--mat-text-muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-tile--wide { grid-column: 1 / -1; }
 .dt-tile__thumb--strip { display: flex; gap: 4px; aspect-ratio: auto; height: 3.25rem; padding: 6px; }
-.dt-tile__slot { flex: 1 1 0; display: grid; place-items: center; border: 1px dashed var(--mat-border-strong); border-radius: var(--mat-radius-sm); color: var(--mat-text-faint); }
+.dt-tile__slot { flex: 1 1 0; display: grid; place-items: center; border: 1px dashed var(--dt-paper-line); border-radius: var(--mat-radius-sm); }
 .dt-tile__slot .mat-icon { width: 1rem; height: 1rem; }
 
 /* ---- Text adds, templates, brand ---- */
@@ -101,9 +104,10 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-textadd__btn:disabled { opacity: .5; cursor: not-allowed; }
 .dt-textadd__font { font-family: var(--mat-font); font-size: var(--mat-fs-xs); color: var(--mat-text-muted); white-space: nowrap; }
 .dt-tpl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-3); }
+.dt-tpl__all { grid-column: 1 / -1; justify-self: center; }
 .dt-tpl__item { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--mat-text); text-align: left; cursor: pointer; }
-.dt-tpl__thumb { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: var(--mat-space-2); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface-2); overflow: hidden; }
-.dt-tpl__thumb img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.dt-tpl__thumb { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); place-items: center; aspect-ratio: 4 / 3; padding: var(--mat-space-2); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface-2); overflow: hidden; }
+.dt-tpl__thumb img { width: 100%; height: 100%; object-fit: contain; }
 .dt-tpl__item:hover:not(:disabled) .dt-tpl__thumb { border-color: var(--mat-accent); }
 .dt-tpl__item:focus-visible { outline: none; }
 .dt-tpl__item:focus-visible .dt-tpl__thumb { box-shadow: var(--mat-focus-ring); border-color: var(--mat-accent); }
@@ -122,12 +126,16 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-asset:hover:not(:disabled) { border-color: var(--mat-border-strong); }
 .dt-asset:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .dt-asset:disabled { cursor: not-allowed; opacity: .6; }
-.dt-asset__thumb { position: relative; aspect-ratio: 4 / 3; border-radius: var(--mat-radius-sm); overflow: hidden; background-color: var(--mat-surface-2); background-image: conic-gradient(var(--mat-surface-3) 25%, transparent 0 50%, var(--mat-surface-3) 0 75%, transparent 0); background-size: 12px 12px; }
-.dt-asset__thumb img { position: absolute; inset: var(--mat-space-2); width: calc(100% - 2 * var(--mat-space-2)); height: calc(100% - 2 * var(--mat-space-2)); max-width: none; object-fit: contain; pointer-events: none; }
-.dt-asset__name { font-size: var(--mat-fs-xs); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The picture fills the frame and keeps its distance with padding (absolute, so its height does not depend on the aspect ratio of the frame): the only rule for it, also for the small tiles of the sections
+   (a second one further down once gave it the full width on top of the inset, and every flag and upload was cut off at the right and at the bottom). */
+.dt-asset__thumb { position: relative; display: block; aspect-ratio: 1; border-radius: var(--mat-radius-sm); overflow: hidden; background-color: var(--mat-surface-2); background-image: conic-gradient(var(--mat-surface-3) 25%, transparent 0 50%, var(--mat-surface-3) 0 75%, transparent 0); background-size: 10px 10px; }
+.dt-asset__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; padding: var(--mat-space-2); box-sizing: border-box; object-fit: contain; pointer-events: none; }
+.dt-asset__name { font-size: var(--mat-fs-xs); color: var(--mat-text-muted); text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-asset--sm { padding: 4px; gap: 2px; }
+.dt-asset--sm .dt-asset__thumb img { padding: 4px; }
 .dt-dragghost { position: fixed; z-index: 1000; width: 84px; height: 84px; padding: 6px; box-sizing: border-box; transform: translate(-50%, -50%); pointer-events: none; opacity: .92; background: var(--mat-surface); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); display: grid; place-items: center; }
 .dt-dragghost img, .dt-dragghost svg { display: block; width: 100%; height: 100%; object-fit: contain; max-width: none; }
-.dt-dragghost > .dt-tile__thumb { background: transparent; padding: 0; width: 100%; height: 100%; }
+.dt-dragghost > .dt-tile__thumb { width: 100%; height: 100%; }
 .is-dragging-tile, .is-dragging-tile * { cursor: grabbing !important; user-select: none; }
 .dt-ds__canvas.is-drop-target { outline: 2px dashed var(--mat-accent); outline-offset: -4px; }
 
@@ -209,7 +217,22 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-chipbtn:hover:not(:disabled) { color: var(--mat-text); background: var(--mat-surface-3); }
 .dt-chipbtn[aria-pressed="true"] { background: var(--mat-accent-soft); border-color: var(--mat-accent); color: var(--mat-accent-text); }
 .dt-chipbtn:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
-.dt-range { width: 100%; accent-color: var(--mat-accent); margin: 0; }
+/* A slider: the look of the MatUi slider (its compact size) on the native control. With accent-color alone the browser picks the colour of the track itself, and next to a light accent it is nearly black.
+   designer.ui.js (ui.range) writes the ends of the filled part, 0 to 1. (Near the ends the thumb is up to half its width beside that point: the fill ends below it, nobody sees it.) */
+.dt-range { --dt-range-from: 0; --dt-range-to: 0; --dt-range-knob: 16px; --dt-range-track: var(--mat-border-strong); --dt-range-fill: var(--mat-accent);
+  --dt-range-a: calc(var(--dt-range-from) * 100%); --dt-range-b: calc(var(--dt-range-to) * 100%);
+  --dt-range-bar: linear-gradient(to right, var(--dt-range-track) var(--dt-range-a), var(--dt-range-fill) var(--dt-range-a) var(--dt-range-b), var(--dt-range-track) var(--dt-range-b));
+  -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 1.5rem; margin: 0; padding: 0; background: transparent; cursor: pointer; }
+.dt-range::-webkit-slider-runnable-track { height: 4px; border-radius: var(--mat-radius-pill); background: var(--dt-range-bar); }
+.dt-range::-moz-range-track { height: 4px; border-radius: var(--mat-radius-pill); background: var(--dt-range-bar); }
+.dt-range::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: var(--dt-range-knob); height: var(--dt-range-knob); margin-top: calc((4px - var(--dt-range-knob)) / 2); border: 2px solid var(--dt-range-fill); border-radius: 50%; background: var(--mat-thumb); box-shadow: var(--mat-shadow-1); }
+.dt-range::-moz-range-thumb { box-sizing: border-box; width: var(--dt-range-knob); height: var(--dt-range-knob); border: 2px solid var(--dt-range-fill); border-radius: 50%; background: var(--mat-thumb); box-shadow: var(--mat-shadow-1); }
+.dt-range:focus-visible { outline: none; box-shadow: none; }
+.dt-range:focus-visible::-webkit-slider-thumb { box-shadow: var(--mat-focus-ring); }
+.dt-range:focus-visible::-moz-range-thumb { box-shadow: var(--mat-focus-ring); }
+.dt-range:disabled { opacity: .5; cursor: not-allowed; }
+@media (pointer: coarse) { .dt-range { --dt-range-knob: 20px; height: 2.75rem; } }
+@media (forced-colors: active) { .dt-range { forced-color-adjust: none; --dt-range-track: CanvasText; --dt-range-fill: Highlight; } }
 .dt-slider { display: grid; grid-template-columns: minmax(0, 1fr) 5.5rem; align-items: center; gap: var(--mat-space-3); }
 
 /* ---- Colours ---- */
@@ -285,7 +308,10 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-fontlist__item { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-2); width: 100%; min-height: 2.5rem; padding: 0 var(--mat-space-3); border: 0; border-radius: var(--mat-radius-sm); background: transparent; color: var(--mat-text); text-align: left; cursor: pointer; }
 .dt-fontlist__item:hover, .dt-fontlist__item:focus-visible { background: var(--mat-surface-3); outline: none; }
 .dt-fontlist__item[aria-selected="true"] { background: var(--mat-accent-soft); color: var(--mat-accent-text); }
-.dt-fontlist__name { font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dt-fontlist__item[aria-selected="true"]:focus-visible { background: var(--mat-accent-soft-strong); }
+.dt-fontlist__check { flex: none; display: none; width: 1rem; height: 1rem; }
+.dt-fontlist__item[aria-selected="true"] .dt-fontlist__check { display: block; }
+.dt-fontlist__name { flex: 1 1 auto; min-width: 0; font-size: 1.15rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-fontlist__note { flex: none; font-family: var(--mat-font); font-size: var(--mat-fs-xs); color: var(--mat-text-muted); }
 .dt-fontpop__weights { display: flex; flex-wrap: wrap; gap: 6px; padding: var(--mat-space-2) var(--mat-space-3); border-top: 1px solid var(--mat-border); }
 .dt-fontpop__weights:empty { display: none; }
@@ -544,10 +570,6 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-backbtn__count { font-size: var(--mat-fs-xs); font-weight: 500; color: var(--mat-text-muted); }
 .dt-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dt-tiles--1 { grid-template-columns: minmax(0, 1fr); }
-.dt-asset--sm { padding: 4px; gap: 2px; }
-.dt-asset__thumb { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--mat-radius-sm); overflow: hidden; background-color: var(--mat-surface-2); background-image: conic-gradient(var(--mat-surface-3) 25%, transparent 0 50%, var(--mat-surface-3) 0 75%, transparent 0); background-size: 10px 10px; }
-.dt-asset__thumb img { width: 100%; height: 100%; object-fit: contain; padding: 3px; box-sizing: border-box; pointer-events: none; }
-.dt-asset__name { font-size: var(--mat-fs-xs); color: var(--mat-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
 
 /* ---- Icons ---- */
 .dt-icongrid { --dt-icon-cols: 5; display: grid; grid-template-columns: repeat(var(--dt-icon-cols), minmax(0, 1fr)); gap: 4px; }
@@ -569,14 +591,14 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 
 /* ---- Schriftkombinationen ---- */
 .dt-combos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-2); }
-.dt-combo { display: grid; place-items: center; min-width: 0; padding: var(--mat-space-2); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--mat-surface-2); color: var(--mat-text); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
-.dt-combo:hover:not(:disabled) { border-color: var(--mat-accent); background: var(--mat-surface); }
+.dt-combo { display: grid; place-items: center; min-width: 0; padding: var(--mat-space-2); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: var(--dt-paper); color: var(--dt-paper-ink); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.dt-combo:hover:not(:disabled) { border-color: var(--mat-accent); background: var(--dt-paper-hover); }
 .dt-combo:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); border-color: var(--mat-accent); }
 .dt-combo:disabled { opacity: .5; cursor: not-allowed; }
 .dt-combo__thumb { display: block; width: 100%; min-height: 3.5rem; }
 .dt-combo__thumb svg { display: block; width: 100%; height: auto; max-width: none; pointer-events: none; }
 .dt-combo__fallback { font-size: var(--mat-fs-sm); }
-.dt-combo__ghost { width: 9rem; padding: var(--mat-space-2); border-radius: var(--mat-radius); background: color-mix(in srgb, var(--mat-surface) 92%, transparent); box-shadow: var(--mat-shadow-2); }
+.dt-combo__ghost { width: 9rem; padding: var(--mat-space-2); border-radius: var(--mat-radius); background: color-mix(in srgb, var(--dt-paper) 92%, transparent); box-shadow: var(--mat-shadow-2); }
 
 /* ---- Masks and shapes in a popover ---- */
 .dt-masks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--mat-space-2); }

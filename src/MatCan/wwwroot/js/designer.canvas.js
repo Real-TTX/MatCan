@@ -37,6 +37,7 @@
   var lastTap = null;
   var longPress = null;
   var lastMenuAt = 0;
+  var releaseIgnored = false; // a long press opened the menu and the finger has not left the screen yet
   var coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)') : { matches: false };
   var textEdit = null;
   var lastFitSize = '';
@@ -222,46 +223,91 @@
     return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
   }
 
-  function hitElement(e, p, tol) {
+  function halfStroke(e) { return window.DtEngine.ptToUnit(e.strokeWidth, app.unit()) / 2; }
+
+  /** How far a point is from an element, in page units: 0 = on it. A line and an unfilled rectangle or ellipse are only their outline. */
+  function hitDistance(e, p) {
     var l = D.toLocal(e, p);
     var hw = e.w / 2;
     var hh = e.h / 2;
-    if (e.type === 'shape') {
-      if (e.shape === 'line') {
-        var half = window.DtEngine.ptToUnit(e.strokeWidth, app.unit()) / 2;
-        return segmentDistance(l, { x: -hw, y: -hh }, { x: hw, y: hh }) <= tol + half;
-      }
-      if (e.shape === 'ellipse') {
-        var inside = function (g) { var a = hw + g; var b = hh + g; return a > 0 && b > 0 && (l.x * l.x) / (a * a) + (l.y * l.y) / (b * b) <= 1; };
-        if (e.fill) { return inside(tol); }
-        return inside(tol + window.DtEngine.ptToUnit(e.strokeWidth, app.unit()) / 2) && !inside(-tol);
-      }
-      if (e.shape === 'rect' && !e.fill) {
-        var outer = Math.abs(l.x) <= hw + tol && Math.abs(l.y) <= hh + tol;
-        var innerBox = Math.abs(l.x) < hw - tol && Math.abs(l.y) < hh - tol;
-        return outer && !innerBox;
-      }
+    var dx = Math.abs(l.x) - hw;
+    var dy = Math.abs(l.y) - hh;
+    var outside = Math.hypot(Math.max(0, dx), Math.max(0, dy));
+    if (e.type !== 'shape') { return outside; }
+    if (e.shape === 'line') { return Math.max(0, segmentDistance(l, { x: -hw, y: -hh }, { x: hw, y: hh }) - halfStroke(e)); }
+    if (e.shape === 'ellipse' && hw > 0 && hh > 0) {
+      // to the outline, negative inside (first order: exact for a circle and on the axes, close enough elsewhere)
+      var rho = Math.hypot(l.x / hw, l.y / hh);
+      var rim = rho > 0.001 ? (rho - 1) * rho / Math.hypot(l.x / (hw * hw), l.y / (hh * hh)) : -Math.min(hw, hh);
+      return Math.max(0, e.fill ? rim : Math.abs(rim) - halfStroke(e));
     }
-    return Math.abs(l.x) <= hw + tol && Math.abs(l.y) <= hh + tol;
+    if (e.shape === 'rect' && !e.fill) { return Math.max(0, (outside || -Math.max(dx, dy)) - halfStroke(e)); }
+    return outside;
   }
 
-  function hitTree(list, p, tol, o, chain) {
+  /** What the finger may mean, topmost first: { node, chain, d } with d = the distance. The search ends at the first node that is hit exactly (d = 0): what lies below is covered. */
+  function collectHits(list, p, tol, o, chain, out) {
     for (var i = list.length - 1; i >= 0; i--) {
       var e = list[i];
       if (e.hidden || (e.locked && !o.locked) || !gMap.has(e.id)) { continue; }
       if (e.type === 'group') {
-        var inner = hitTree(e.children, D.groupBackward(e, p), tol, o, chain.concat([e]));
-        if (inner) { return inner; }
+        if (collectHits(e.children, D.groupBackward(e, p), tol, o, chain.concat([e]), out)) { return true; }
         continue;
       }
-      if (hitElement(e, p, tol)) { return { node: e, chain: chain }; }
+      var d = hitDistance(e, p);
+      if (d <= tol) { out.push({ node: e, chain: chain, d: d }); }
+      if (d === 0) { return true; }
     }
-    return null;
+    return false;
   }
 
-  /** The deepest node under a point (page units): { node, chain } or null. Hidden, not drawn and (by default) locked nodes are skipped. */
+  /** Nothing but a stroke: nobody hits it exactly, so the place right next to it counts for it. */
+  function isThin(e) {
+    if (e.type !== 'shape') { return false; }
+    return e.shape === 'line' || (!e.fill && (e.shape === 'rect' || e.shape === 'ellipse')) || Math.min(e.w, e.h) * app.scale() <= 4;
+  }
+
+  /** The point is on the words of a text, not on the empty rest of its box. */
+  function onWords(hit, p) {
+    var g = gMap.get(hit.node.id);
+    var b = null;
+    try { b = g.getBBox(); } catch (err) { /* not drawn */ }
+    if (!b) { return true; }
+    var l = D.toLocal(hit.node, D.toFrame(hit.chain, p));
+    var x = hit.node.x + hit.node.w / 2 + l.x;
+    var y = hit.node.y + hit.node.h / 2 + l.y;
+    return x >= b.x && x <= b.x + b.width && y >= b.y && y <= b.y + b.height;
+  }
+
+  /**
+   * The point is exactly on `under`, but `near`, in front of it, is only a few pixels away: is `near` meant all the same? Yes for a small thing that lies on it (the text of a card, a star on
+   * a coloured area) and for a thin line, as long as the point is closer to the line than to the middle of `under`. No for its neighbour (the next line of a list): there the exact hit counts.
+   */
+  function meantBeside(near, under, p) {
+    var e = under.node;
+    if (isThin(e)) { return false; }
+    var centre = D.toWorld(near.chain, { x: near.node.x + near.node.w / 2, y: near.node.y + near.node.h / 2 });
+    var c = D.toLocal(e, D.toFrame(under.chain, centre));
+    var liesOnIt = Math.abs(c.x) <= e.w / 2 && Math.abs(c.y) <= e.h / 2 && near.node.w * near.node.h <= e.w * e.h / 2;
+    if (liesOnIt && !(e.type === 'text' && onWords(under, p))) { return true; }
+    if (!isThin(near.node)) { return false; }
+    var l = D.toLocal(e, D.toFrame(under.chain, p));
+    var along = Math.max(0, (e.w - e.h) / 2);
+    var across = Math.max(0, (e.h - e.w) / 2);
+    return near.d < segmentDistance(l, { x: -along, y: -across }, { x: along, y: across });
+  }
+
+  /**
+   * The deepest node under a point (page units): { node, chain } or null. What lies exactly under the point counts first; the tolerance only helps where nothing is hit (then the NEAREST
+   * node counts, not the topmost) or for something small in front of what is hit (meantBeside). Hidden, not drawn and (by default) locked nodes are skipped.
+   */
   function hitDeep(p, options) {
-    return hitTree(app.elements(), p, pointTolerance(), options || {}, []);
+    var hits = [];
+    var exact = collectHits(app.elements(), p, pointTolerance(), options || {}, [], hits) ? hits.pop() : null;
+    var best = null;
+    hits.forEach(function (h) { if ((!best || h.d < best.d) && (!exact || meantBeside(h, exact, p))) { best = h; } });
+    best = best || exact;
+    return best ? { node: best.node, chain: best.chain } : null;
   }
 
   /** The group the selection lives in (a click on its other children selects the child, not the whole group), or null. */
@@ -332,6 +378,7 @@
       var t = D.svg('text', { class: 'dt-ov-hinttext', x: centre.x, y: centre.y, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
       t.textContent = 'Bildleiste – Bilder hierher ziehen';
       layerHints.appendChild(t);
+      if (t.getComputedTextLength() > e.w * app.scale() - 8) { layerHints.removeChild(t); }   // wider than the strip: its outline says enough
     });
 
     // hover (mouse) and marquee candidates
@@ -645,6 +692,23 @@
 
   function cancelLongPress() { if (longPress) { clearTimeout(longPress.timer); longPress = null; } }
 
+  /** A finger that comes down as the primary one is the only finger on the screen: whatever is still noted lost its end somewhere (a menu, a dialog, the browser took it) and must not make a pinch out of it. */
+  function forgetTouches() {
+    if (gesture && touches.has(gesture.pointerId)) { endGesture({ pointerId: gesture.pointerId }, true); }
+    touches.clear();
+    pinch = null;
+    cancelLongPress();
+  }
+
+  /** The finger that opened the menu still lies on it: its release would press the entry that came up under it. Clicks count again from the next press on (the keyboard, detail 0, always). */
+  function ignoreRelease() { releaseIgnored = true; }
+  function onAnyDown(ev) { if (ev.isPrimary) { releaseIgnored = false; } }
+  function onAnyClick(ev) {
+    if (!releaseIgnored || !ev.detail) { return; }
+    ev.preventDefault();
+    ev.stopPropagation();
+  }
+
   function startLongPress(ev) {
     cancelLongPress();
     longPress = { x: ev.clientX, y: ev.clientY, id: ev.pointerId };
@@ -659,6 +723,8 @@
       viewport.classList.remove('is-panning');
       try { viewport.releasePointerCapture(lp.id); } catch (e) { /* released */ }
       if (g && g.type === 'move' && g.ids) { /* nothing was changed yet */ }
+      touches.delete(lp.id);   // from here on the finger belongs to the menu: its end may never reach the canvas
+      ignoreRelease();
       openContextMenuAt(lp.x, lp.y, false, true);
     }, LONG_PRESS_MS);
   }
@@ -683,6 +749,7 @@
     viewport.focus({ preventScroll: true });
 
     if (ev.pointerType === 'touch') {
+      if (ev.isPrimary) { forgetTouches(); }
       touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
       if (touches.size === 2) { cancelLongPress(); startPinch(); return; }
       if (touches.size > 2) { return; }
@@ -952,7 +1019,7 @@
       if (g.tap && !g.moved && !cancelled && app.sel.length) { app.select([]); }
     } else if (g.type === 'move' || g.type === 'resize' || g.type === 'rotate') {
       if (g.started && g.tx.started()) {
-        if (g.type === 'resize' && g.isText) { growTextBox(g.items[0].id, true); }
+        if (g.type === 'resize' && g.isText) { growTextBox(g.items[0].id, g.tx); }
         render();
       }
       else if (g.type === 'move' && g.deferSingle && !cancelled && g.hit) { app.select([g.hit.id]); }
@@ -1123,19 +1190,14 @@
     return patch;
   }
 
-  /** A text box grows to the height its text needs (never shrinks: a box the person made taller stays). */
-  function growTextBox(id, quiet) {
+  /** A text box grows to the height its text needs (never shrinks: a box the person made taller stays). tx = the gesture it belongs to: one undo takes both back; without it, it is a step of its own. */
+  function growTextBox(id, tx) {
     var r = app.locate(id, false);
     if (!r || r.el.type !== 'text' || !app.editable()) { return; }
-    var e = r.el;
-    if (e.fit === 'shrink' || e.curve) { return; }
-    var resolved = window.DtEngine.resolveText(e.text, app.doc.fields, app.values || app.computeValues(), app.doc.locale, 'empty');
-    var layout = window.DtEngine.layoutText(textSpec(e, resolved, 'none', e.fontSize));
-    if (layout.height > e.h + 0.01) {
-      var h = D.round(layout.height, 2);
-      if (quiet) { app.tx().apply(function () { r.el.h = h; }, { render: 'now', reason: 'props' }); }
-      else { app.setProps([id], { h: h }, { merge: false }); }
-    }
+    var h = textPatch(r.el, {}).h;
+    if (!h) { return; }
+    if (tx) { tx.apply(function () { r.el.h = h; }, { render: 'now', reason: 'props' }); }
+    else { app.setProps([id], { h: h }, { merge: false }); }
   }
 
   function startTextEdit(id, options) {
@@ -1186,6 +1248,12 @@
     app.emit('editing', true);
   }
 
+  /** A text without a word would stay as an element nobody sees: it goes. One that held a field stays with it (the field fills it in every label), only the button deletes that. */
+  function leaveEmpty(e, original) {
+    if (D.tokensOf(original).length) { D.toast('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.'); return; }
+    if (!app.takeBackAdd(e.id)) { app.deleteIds([e.id]); }
+  }
+
   function endTextEdit(commit) {
     if (!textEdit) { return; }
     var edit = textEdit;
@@ -1195,13 +1263,23 @@
     if (edit.el.parentNode) { edit.el.parentNode.removeChild(edit.el); }
     var g = gMap.get(edit.id);
     if (g) { g.removeAttribute('display'); }
-    if (commit && value !== edit.original && app.has(edit.id)) {
-      app.setProps([edit.id], { text: value.slice(0, 5000) }, { merge: false });
-      growTextBox(edit.id, false);
-    }
+    var r = commit ? app.locate(edit.id, false) : null;
+    if (r && !/\S/.test(value)) { leaveEmpty(r.el, edit.original); }
+    else if (r && value !== edit.original) { app.setProps([edit.id], textPatch(r.el, { text: value.slice(0, 5000) }), { merge: false }); }   // the text and the taller box are one step
     drawOverlay();
     app.emit('editing', false);
   }
+
+  /** Takes the words of the open text field into the document and leaves the field open (Ctrl+S, a tab that is hidden). A field without a word waits: what becomes of it is decided when it closes. */
+  function keepTextEdit() {
+    var r = textEdit ? app.locate(textEdit.id, false) : null;
+    var value = r ? textEdit.el.value : '';
+    if (!r || value === textEdit.original || !/\S/.test(value)) { return; }
+    textEdit.original = value;
+    app.setProps([textEdit.id], textPatch(r.el, { text: value.slice(0, 5000) }), { merge: false });
+  }
+
+  function isTyping() { return !!textEdit && document.activeElement === textEdit.el; }
 
   // ================================================================================================ images on the canvas
 
@@ -1269,6 +1347,12 @@
     viewport.addEventListener('pointermove', onMove);
     viewport.addEventListener('pointerup', onUp);
     viewport.addEventListener('pointercancel', onCancel);
+    // a finger that came down on the canvas can end outside of it (a menu or a dialog opened over it and took the capture away)
+    var outside = function (handler) { return function (ev) { if (!viewport.contains(ev.target)) { handler(ev); } }; };
+    document.addEventListener('pointerup', outside(onUp), true);
+    document.addEventListener('pointercancel', outside(onCancel), true);
+    document.addEventListener('pointerdown', onAnyDown, true);
+    document.addEventListener('click', onAnyClick, true);
     viewport.addEventListener('wheel', onWheel, { passive: false });
     // the middle button pans: no autoscroll circle of the browser
     viewport.addEventListener('mousedown', function (ev) { if (ev.button === 1) { ev.preventDefault(); } });
@@ -1359,7 +1443,13 @@
     clientRectOf: clientRectOf,
     setSpace: function (down) { spaceDown = down; viewport.classList.toggle('is-space', down); },
     cancelGesture: function () { if (gesture) { var g = gesture; gesture = null; if (g.tx && g.tx.started()) { render(); } marquee = null; guides = []; badge = null; drawOverlay(); } },
-    hasGesture: function () { return !!gesture; },
+    /**
+     * Something is going on that nothing may cut off: a drag, or a text that is being typed (a save ends the text field, so the autosave waits; else the next letters would be shortcuts).
+     * A field that was left for the toolbar stays open but does not count: else nothing would be saved as long as the person works there.
+     */
+    hasGesture: function () { return !!gesture || isTyping(); },
+    isTyping: isTyping,
+    keepTextEdit: keepTextEdit,
     /** A mode that owns the pointer (crop mode): m = { onDown(ev), hideOverlay } or null. While it is set the canvas draws no selection and starts no gesture. */
     setModal: function (m) { modal = m || null; if (modal) { hover = null; } drawOverlay(); },
     /** Opens the context menu event for a point (the keyboard: Shift+F10 / the menu key). */

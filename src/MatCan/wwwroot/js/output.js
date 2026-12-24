@@ -12,6 +12,7 @@
        sheet: { name, paperWidth, paperHeight, marginTop, marginLeft, columns, rows, cellWidth, cellHeight, gapX, gapY } | null,
        labels: [{ rowId, copies, values }], labelCount, pages, unitCount, fonts: [{ family, weight, style, url }], assets: { key: url }, warnings: [] }
    A single print has no id: its request waits in the sessionStorage under the token of the address (?adhoc=token) and is posted to /api/outputs/adhoc.
+   "Etikett" is the word for a series (a row of a data list = one label). Without a data list the texts speak of pages and copies ("2 Seiten · 210 × 148 mm", "Bereit").
    After the printing was offered (window.print() returned, or the browser says afterprint) or the ZIP was downloaded, POST /api/outputs/{id}/ran notes the run.
    Everything is built with DOM APIs; no inline styles or scripts: sizes and places are custom properties set through the CSSOM. The page carries
    data-state (loading, rendering, ready, error) and data-labels / data-pages (pages of paper) / data-doc-pages (pages of the design) / data-units for the browser checks. */
@@ -34,6 +35,8 @@
   };
   var warnings = [];
   var recorded = false;
+  var series = false;           // the labels come from the rows of a data list (known when the payload is there)
+  var thing = root.getAttribute('data-adhoc') === 'true' ? 'Druckansicht' : 'Serienausgabe';
   var paperMm = { w: 210, h: 297 };
   var pageRule = null;
 
@@ -75,7 +78,8 @@
     setState('error');
     ui.error.hidden = false;
     ui.errorText.textContent = message;
-    setStatus('Die Serienausgabe konnte nicht erstellt werden.');
+    ui.meta.textContent = '';
+    setStatus('Die ' + thing + ' konnte nicht erstellt werden.');
     ui.meter.style.setProperty('--mat-meter', '0%');
   }
 
@@ -122,22 +126,23 @@
 
   function readAnswer(response) {
     return response.json().catch(function () { return {}; }).then(function (body) {
-      if (!response.ok) { throw new Error(body && body.error ? body.error : 'Die Serienausgabe konnte nicht geladen werden (Fehler ' + response.status + ').'); }
+      if (!response.ok) { throw new Error(body && body.error ? body.error : 'Die ' + thing + ' konnte nicht geladen werden (Fehler ' + response.status + ').'); }
       return body;
     });
   }
 
   function loadPayload() {
     var url = root.getAttribute('data-payload-url');
+    var adhoc = root.getAttribute('data-adhoc') === 'true';
     var failed = function (e) {
-      if (e instanceof TypeError) { throw new Error('Die Serienausgabe konnte nicht geladen werden: keine Verbindung. Eine Serienausgabe, die schon einmal geladen war, lässt sich ohne Verbindung noch einmal öffnen.'); }
+      if (e instanceof TypeError) { throw new Error('Die ' + thing + ' konnte nicht geladen werden: keine Verbindung.' + (adhoc ? '' : ' Eine Serienausgabe, die schon einmal geladen war, lässt sich ohne Verbindung noch einmal öffnen.')); }
       throw e;
     };
-    if (root.getAttribute('data-adhoc') === 'true') {
+    if (adhoc) {
       var token = new URLSearchParams(location.search).get('adhoc') || '';
       var body = null;
       try { body = sessionStorage.getItem('dt-adhoc-' + token); } catch (e) { body = null; }
-      if (!body) { return Promise.reject(new Error('Die Eingaben für den Einzeldruck sind nicht mehr da. Öffne den Einzeldruck noch einmal und gib die Werte neu ein.')); }
+      if (!body) { return Promise.reject(new Error('Die Eingaben sind nicht mehr da. Geh zurück und drucke noch einmal.')); }
       return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', RequestVerificationToken: csrf() }, body: body }).then(readAnswer, failed);
     }
     return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(readAnswer, failed);
@@ -151,6 +156,18 @@
   }
 
   // ================================================================================================ geometry
+
+  /** A payload without a data list has one entry that belongs to no row: copies of the design with its sample values (or the typed ones), no labels. */
+  function isSeries(payload) { return !(payload.labels || []).some(function (l) { return l.rowId === null || l.rowId === undefined; }); }
+
+  /** What is printed, in words: "4 Etiketten mit je 2 Seiten" for a series, else copies ("3 Kopien"), and one copy is simply its pages ("2 Seiten"). */
+  function sizeText(count, pageCount) {
+    if (!series && count === 1) { return plural(pageCount, 'Seite', 'Seiten'); }
+    return (series ? plural(count, 'Etikett', 'Etiketten') : plural(count, 'Kopie', 'Kopien')) + (pageCount > 1 ? (count === 1 ? ' mit ' : ' mit je ') + plural(pageCount, 'Seite', 'Seiten') : '');
+  }
+
+  /** The line under the title starts with the name of the design, unless the title says it already (a single print is named after its design). */
+  function metaStart(payload) { return payload.designName === payload.name ? '' : payload.designName + ' · '; }
 
   /** The labels in order, copies expanded: [{ entry, copy, values, index }]. */
   function expand(payload) {
@@ -358,13 +375,14 @@
       }
       return chain.catch(function (e) {
         failed++;
-        if (failed === 1) { addWarnings(['Ein Etikett konnte nicht gezeichnet werden: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '.']); }
+        if (failed === 1) { addWarnings([(series ? 'Ein Etikett' : 'Eine Seite') + ' konnte nicht gezeichnet werden: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '.']); }
       }).then(function () {
         item.finished = true;
         flush();
         done += item.labels.length;
         setProgress(done, labels.length);
-        setStatus('Etikett ' + german(Math.min(done, labels.length), 0) + ' von ' + german(labels.length, 0) + ' wird gezeichnet ...');
+        var each = series ? 1 : pageCount;
+        setStatus((series ? 'Etikett ' : 'Seite ') + german(Math.min(done, labels.length) * each, 0) + ' von ' + german(labels.length * each, 0) + ' wird gezeichnet ...');
       });
     }
 
@@ -385,10 +403,11 @@
     if (design.w <= sheet.cellWidth + 0.01 && design.h <= sheet.cellHeight + 0.01) { return; }
     var size = german(design.w, 1) + ' × ' + german(design.h, 1) + ' mm';
     var cell = german(sheet.cellWidth, 1) + ' × ' + german(sheet.cellHeight, 1) + ' mm';
+    var larger = 'Das Design (' + size + ') ist größer als ' + (series ? 'das Etikett' : 'der Platz') + ' auf dem Druckbogen (' + cell + ')';
     if (payload.scale === 'none') {
-      addWarnings(['Das Design (' + size + ') ist größer als das Etikett auf dem Druckbogen (' + cell + ') und ragt über den Rand hinaus.']);
+      addWarnings([larger + ' und ragt über den Rand hinaus.']);
     } else {
-      addWarnings(['Das Design (' + size + ') ist größer als das Etikett auf dem Druckbogen (' + cell + '): es wird auf ' + german(layout.scale * 100, 0) + ' % verkleinert.']);
+      addWarnings([larger + ': es wird auf ' + german(layout.scale * 100, 0) + ' % verkleinert.']);
     }
   }
 
@@ -405,8 +424,8 @@
     root.setAttribute('data-pages', String(layout.pages));
     root.setAttribute('data-doc-pages', String(pageCount));
     root.setAttribute('data-units', String(units));
-    ui.meta.textContent = payload.designName + ' · ' + plural(labels.length, 'Etikett', 'Etiketten') + (pageCount > 1 ? ' mit je ' + plural(pageCount, 'Seite', 'Seiten') : '')
-      + (layout.sheet ? ' auf ' + plural(layout.pages, 'Bogen', 'Bögen') : ' auf ' + plural(layout.pages, 'Seite', 'Seiten'))
+    ui.meta.textContent = metaStart(payload) + sizeText(labels.length, pageCount)
+      + (layout.sheet ? ' auf ' + plural(layout.pages, 'Bogen', 'Bögen') : series ? ' auf ' + plural(layout.pages, 'Seite', 'Seiten') : '')
       + ' · ' + german(layout.paper.w, 1) + ' × ' + german(layout.paper.h, 1) + ' mm';
     return renderPrint(payload, engineDoc, options, labels, layout, pages, pageCount).then(function () {
       ui.print.hidden = false;
@@ -415,7 +434,7 @@
         try { window.print(); } finally { recordRun(payload); }
       });
       window.addEventListener('afterprint', function () { recordRun(payload); });
-      setStatus(labels.length === 0 ? 'Es gibt nichts zu drucken.' : plural(labels.length, 'Etikett', 'Etiketten') + ' bereit: ' + (layout.sheet ? plural(layout.pages, 'Bogen', 'Bögen') : plural(layout.pages, 'Seite', 'Seiten')) + '.');
+      setStatus(labels.length === 0 ? 'Es gibt nichts zu drucken.' : !series ? 'Bereit' : plural(labels.length, 'Etikett', 'Etiketten') + ' bereit: ' + (layout.sheet ? plural(layout.pages, 'Bogen', 'Bögen') : plural(layout.pages, 'Seite', 'Seiten')) + '.');
     });
   }
 
@@ -445,7 +464,7 @@
     var many = pageCount > 1;
     if (many && !/\{\s*seite\s*\}/i.test(String(pattern || '{Design}-{Nr}'))) { text += '-' + String((page || 0) + 1).padStart(String(pageCount).length, '0'); }
     var name = safeName(text);
-    return (name === '' ? 'Etikett-' + (label.index + 1) + (many ? '-' + ((page || 0) + 1) : '') : name) + '.png';
+    return (name === '' ? (isSeries(payload) ? 'Etikett-' : 'Bild-') + (label.index + 1) + (many ? '-' + ((page || 0) + 1) : '') : name) + '.png';
   }
 
   function runPng(payload, engineDoc, options, labels) {
@@ -460,7 +479,7 @@
     var perEntry = new Map();
     root.setAttribute('data-doc-pages', String(pageCount));
     root.setAttribute('data-units', String(units));
-    ui.meta.textContent = payload.designName + ' · ' + plural(units, 'PNG-Bild', 'PNG-Bilder') + (pageCount > 1 ? ' (' + plural(labels.length, 'Etikett', 'Etiketten') + ' mit je ' + plural(pageCount, 'Seite', 'Seiten') + ')' : '') + ' · ' + german(payload.dpi, 0) + ' dpi';
+    ui.meta.textContent = metaStart(payload) + plural(units, 'PNG-Bild', 'PNG-Bilder') + (pageCount > 1 && (series || labels.length > 1) ? ' (' + sizeText(labels.length, pageCount) + ')' : '') + ' · ' + german(payload.dpi, 0) + ' dpi';
 
     // the pieces in order: label 1 page 1, label 1 page 2, label 2 page 1 ...
     function step(i) {
@@ -479,7 +498,7 @@
         if (!cached && thumbs.length < MAX_THUMBS) { thumbs.push({ name: name, blob: blob }); }
       }).catch(function (e) {
         failed++;
-        if (failed <= 3) { addWarnings(['Das Etikett ' + (label.index + 1) + (pageCount > 1 ? ' (Seite ' + (page + 1) + ')' : '') + ' konnte nicht als Bild erstellt werden: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '.']); }
+        if (failed <= 3) { addWarnings([(series ? 'Das Etikett ' + (label.index + 1) + (pageCount > 1 ? ' (Seite ' + (page + 1) + ')' : '') : 'Die Seite ' + (page + 1)) + ' konnte nicht als Bild erstellt werden: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '.']); }
       }).then(function () {
         done++;
         setProgress(done, units);
@@ -494,7 +513,7 @@
     }).then(function (zip) {
       var url = URL.createObjectURL(zip);
       ui.download.href = url;
-      ui.download.download = (safeName(payload.name) || 'Etiketten') + '.zip';
+      ui.download.download = (safeName(payload.name) || 'MatCan') + '.zip';
       ui.download.hidden = false;
       ui.download.addEventListener('click', function () { recordRun(payload); });
       root.setAttribute('data-zip-size', String(zip.size));
@@ -524,6 +543,7 @@
       addWarnings(payload.warnings);
       var engineDoc = window.DtEngine.normalize(payload.document);
       var labels = expand(payload);
+      series = isSeries(payload);
       root.setAttribute('data-labels', String(labels.length));
       root.setAttribute('data-format', payload.format);
       root.setAttribute('data-mode', payload.mode);

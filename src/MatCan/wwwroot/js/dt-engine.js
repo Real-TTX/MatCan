@@ -29,7 +29,7 @@
  *   Limits: 50 pages, 500 elements per page and 2000 in total (group children count), 100 fields.
  *
  * Public API: window.DtEngine = { normalize, pageCount, fieldsUsed, assetKeysUsed, iconNamesUsed, iconSource, sampleValues, formatValue, resolveText,
- *   render, renderInto, toStandaloneSvg, rasterize, zip, layoutText, qrEncode, barcodeInfo, ptToUnit, unitToPx, unitToInch,
+ *   render, renderInto, toStandaloneSvg, rasterize, previewArea, zip, layoutText, qrEncode, barcodeInfo, ptToUnit, unitToPx, unitToInch,
  *   SCHEMA, version }.
  *
  * Options of render / renderInto / toStandaloneSvg / rasterize (`opts`):
@@ -38,11 +38,13 @@
  *   fonts           [{ family, weight, style, url }] faces to register and embed.
  *   icon(name)      icon name (Lucide `star`, or `prefix:name` of a catalogue) -> SVG body string (the inner markup of the 24 x 24 icon) or { body, width, height } (any grid) or a Promise of it; parsed with an allowlist. DtEngine.iconSource() makes one.
  *   mode            'editor' | 'output' (default output): the editor draws dashed placeholders (empty image frame "Bild hierher
- *                   ziehen", unknown icon, invalid code with its reason); output draws nothing for them.
+ *                   ziehen", unknown icon, invalid code with its reason; the label only where it fits); output draws nothing for them.
  *   missing         'empty' | 'token' (missing values render empty (default) or as {{Key}}).
  *   idPrefix        prefix of generated ids (gradients, filters, clip paths, masks); default a per-render counter.
  *   onWarning(msg, elementId)  called for unknown placeholders, missing assets, unknown icons, invalid codes (German text).
  *   background      false = skip the page background (colour, gradient, picture): transparent PNG.
+ *   preview         'page' | 'front': the picture of a tile. Cut at the edge of the page (an <svg> in a box of other proportions would show the bleed beside the page);
+ *                   'front' shows of a folded card only its front, with the fold as a soft edge. previewArea(doc, preview) = the box that is shown. Default: nothing is cut.
  *   rasterize only: dpi, scale, maxWidth (px), format 'png' | 'jpeg', quality 0..1 (jpeg; default 0.92). JPEG is filled white.
  */
 (function (global) {
@@ -1932,8 +1934,11 @@
     outline.setAttribute('fill', PLACEHOLDER_FILL);
     outline.setAttribute('fill-opacity', '0.7');
     applyStroke(outline, PLACEHOLDER_STROKE, strokeWidth, 'dashed');
-    const size = Math.min(ptToUnit(8, unit), box.h * 0.4);
-    if (!label || size <= 0) return;
+    if (!label) return;
+    // A label that does not fit is set smaller, down to 6 pt; below that it is left out (cut to a few letters it says nothing). Some shapes are narrower than their box in the middle.
+    const room = box.w * ({ triangle: 0.45, star: 0.55, heart: 0.85, hexagon: 0.85 }[kind] || 1) - 2 * strokeWidth;
+    const size = Math.min(ptToUnit(8, unit), box.h * 0.4, room / getMeasurer('sans-serif', 400, false).width(label));
+    if (!(size >= ptToUnit(6, unit))) return;
     const clipId = createClip(state, group, 'rect', box, 0);
     const text = svgElement('text', {
       x: fmt(box.x + box.w / 2), y: fmt(box.y + box.h / 2 + size * 0.35), 'text-anchor': 'middle', 'font-size': fmt(size),
@@ -2313,6 +2318,48 @@
   }
 
   /**
+   * The part of a page that `opts.preview` shows, in document units: the page, or for 'front' and a folded card the front of page 1 (that page is the OPEN outside: the front is the
+   * right half of a vertical fold, the lower half of a horizontal one). `fold` = the side of the box where the card folds ('left' | 'top' | null).
+   * @param {object} doc a normalised document
+   * @param {'page'|'front'} [preview]
+   * @returns {{x:number, y:number, w:number, h:number, fold:string|null}}
+   */
+  function previewArea(doc, preview) {
+    const w = doc.width;
+    const h = doc.height;
+    if (preview === 'front' && doc.fold === 'vertical') return { x: w / 2, y: 0, w: w / 2, h, fold: 'left' };
+    if (preview === 'front' && doc.fold === 'horizontal') return { x: 0, y: h / 2, w, h: h / 2, fold: 'top' };
+    return { x: 0, y: 0, w, h, fold: null };
+  }
+
+  /** Turns the drawing of a page into the picture of a tile (`opts.preview`): cut at the edge of the area; the fold is a fine line with a soft shadow (and a light line, for a dark card). */
+  function cutToPreview(state, svg, preview) {
+    const area = previewArea(state.doc, preview);
+    const stage = svgElement('g', {});
+    while (svg.firstChild) stage.appendChild(svg.firstChild);
+    stage.setAttribute('clip-path', 'url(#' + createClip(state, svg, 'rect', area, 0) + ')');
+    svg.appendChild(stage);
+    svg.setAttribute('viewBox', [area.x, area.y, area.w, area.h].map(fmt).join(' '));
+    svg.setAttribute('width', fmt(area.w) + state.doc.unit);
+    svg.setAttribute('height', fmt(area.h) + state.doc.unit);
+    if (!area.fold) return;
+    const left = area.fold === 'left';
+    const depth = Math.min(area.w, area.h) * 0.12;
+    const g = svgElement('g', { 'data-dt-foldedge': area.fold }, svg);
+    const id = nextId(state, 'g');
+    const shade = svgElement('linearGradient', {
+      id, gradientUnits: 'userSpaceOnUse', x1: fmt(area.x), y1: fmt(area.y), x2: fmt(area.x + (left ? depth : 0)), y2: fmt(area.y + (left ? 0 : depth)),
+    }, g);
+    for (const [offset, opacity] of [[0, 0.22], [0.12, 0.13], [0.4, 0.05], [1, 0]]) svgElement('stop', { offset, 'stop-color': '#000000', 'stop-opacity': opacity }, shade);
+    const strip = (from, size, attributes) => svgElement('rect', Object.assign({
+      x: fmt(area.x + (left ? from : 0)), y: fmt(area.y + (left ? 0 : from)), width: fmt(left ? size : area.w), height: fmt(left ? area.h : size),
+    }, attributes), g);
+    strip(0, depth, { fill: 'url(#' + id + ')' });
+    strip(0, depth * 0.05, { fill: '#000000', 'fill-opacity': 0.18 });
+    strip(depth * 0.05, depth * 0.07, { fill: '#ffffff', 'fill-opacity': 0.3 });
+  }
+
+  /**
    * Internal: resolves the document against the values, loads fonts, image sizes and icons, builds the SVG of one page.
    * @returns {Promise<{svg:SVGSVGElement, doc:object, images:Array<{el:Element,url:string}>, faces:Array<object>}>}
    */
@@ -2447,6 +2494,7 @@
       else for (const child of item.children) buildItem(child, g);
     };
     for (const item of items) buildItem(item, svg);
+    if (opts.preview) cutToPreview(state, svg, opts.preview);
     return { svg, doc, images: state.images, faces };
   }
 
@@ -2466,6 +2514,7 @@
    * @param {string} [opts.idPrefix] prefix of generated ids (gradients, filters, clip paths); default a per-render counter
    * @param {(message:string, elementId:string|null)=>void} [opts.onWarning] unknown placeholders, missing assets, unknown icons, invalid codes
    * @param {boolean} [opts.background] false = skip the page background (colour, gradient, picture)
+   * @param {'page'|'front'} [opts.preview] the picture of a tile: cut at the edge of the page, 'front' = only the front of a folded card (`viewBox` is that part then, see previewArea)
    * @returns {Promise<SVGSVGElement>}
    */
   async function render(doc, values, opts) {
@@ -2648,8 +2697,9 @@
     const normalized = normalize(doc);
     const dpi = num(options.dpi, normalized.dpi, 72, 1200);
     let scale = num(options.scale, 1, 0.01, 100);
-    let width = unitToInch(normalized.width, normalized.unit) * dpi * scale;
-    let height = unitToInch(normalized.height, normalized.unit) * dpi * scale;
+    const area = previewArea(normalized, options.preview);
+    let width = unitToInch(area.w, normalized.unit) * dpi * scale;
+    let height = unitToInch(area.h, normalized.unit) * dpi * scale;
     const maxWidth = num(options.maxWidth, 0, 0);
     if (maxWidth > 0 && width > maxWidth) { scale = maxWidth / width; height *= scale; width = maxWidth; }
     const pixelWidth = Math.max(1, Math.round(width));
@@ -2685,7 +2735,7 @@
     const encoded = await new Promise((resolve, reject) => {
       canvas.toBlob(b => (b ? resolve(b) : reject(new Error('The image could not be created'))), mime, jpeg ? num(options.quality, 0.92, 0.01, 1) : undefined);
     });
-    const effectiveDpi = pixelWidth / unitToInch(normalized.width, normalized.unit);
+    const effectiveDpi = pixelWidth / unitToInch(area.w, normalized.unit);
     return jpeg ? jpegWithDpi(encoded, effectiveDpi) : pngWithDpi(encoded, effectiveDpi);
   }
 
@@ -2816,6 +2866,7 @@
     renderInto,
     toStandaloneSvg,
     rasterize,
+    previewArea,
     zip,
     layoutText,
     qrEncode,

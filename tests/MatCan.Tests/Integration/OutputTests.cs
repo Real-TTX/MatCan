@@ -294,7 +294,38 @@ public sealed class OutputIntegrationTests(AppTests.AppFactory factory) : Platfo
             var adhoc = await OutputLogic.AdhocPayloadAsync(biz, new AdhocRequest(design.Id, null, 999, "single", null, false, null, 1, "print", null, null));
             Assert.Equal(999, adhoc.LabelCount);
             Assert.Equal(2000, OutputPlan.MaxLabels);
+
+            // without a data list there are copies, no labels: five pages, 999 times
+            var pages = string.Join(",", Enumerable.Range(1, 5).Select(n => $$"""{"id":"p{{n}}","elements":[]}"""));
+            await DesignLogic.SaveDocumentAsync(biz, design.Id, 2, $$"""{"schema":2,"width":100,"height":100,"pages":[{{pages}}]}""");
+            var tooMany = await Assert.ThrowsAsync<BizException>(() => OutputLogic.AdhocPayloadAsync(biz, new AdhocRequest(design.Id, null, 999, "single", null, false, null, 1, "print", null, null)));
+            Assert.Equal("Das Design hat 5 Seiten: 999 Kopien wären 4.995 Seiten, möglich sind höchstens 4.000.", tooMany.Message);
         });
+    }
+
+    [Fact]
+    public async Task Back_from_the_run_page_of_a_single_print_goes_where_the_person_came_from_and_never_elsewhere()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        await using var admins = await RealAdminsAsync();
+        var owner = await UserAsync(Role.Designer);
+        var design = await AsUser(owner, async biz => (await DesignLogic.CreateFromFormatAsync(biz, "a4-portrait", null, null, null, "Rückweg")).Id);
+        using var client = await SignInAsync(owner);
+        async Task<string> BackAsync(string query) => System.Text.RegularExpressions.Regex.Match(await client.GetStringAsync($"/Outputs/Run?design={design}&adhoc=x{query}"), "id=\"dt-run-back\" href=\"([^\"]*)\"").Groups[1].Value;
+        Assert.Equal($"/Designs/{design}/Designer", await BackAsync("&from=editor"));
+        foreach (var query in new[] { "", "&from=form", "&from=https://evil.example", "&from=//evil.example/editor", "&from=/Admin/Users", "&from=editor/../../x" })
+        {
+            Assert.Equal($"/Designs/{design}/Print", await BackAsync(query));
+        }
+
+        // the form of a design without fields has no card for them, and nothing there is called a label
+        var form = await client.GetStringAsync($"/Designs/{design}/Print");
+        Assert.DoesNotContain(">Werte<", form);
+        Assert.DoesNotContain("Etikett", System.Text.RegularExpressions.Regex.Match(form, "<form[^>]*data-dt-print-form.*?</form>", System.Text.RegularExpressions.RegexOptions.Singleline).Value.Replace(System.Text.RegularExpressions.Regex.Match(form, "<select[^>]*name=\"sheet\".*?</select>", System.Text.RegularExpressions.RegexOptions.Singleline).Value, "").Replace(System.Text.RegularExpressions.Regex.Match(form, "data-sheets=\"[^\"]*\"").Value, ""));
     }
 
     [Fact]

@@ -63,7 +63,8 @@ public sealed record DesignRow
 public sealed record DesignRevisionRow(int Revision, DateTime Date, string? UserName, string? Note = null);
 
 /// <summary>The outcome of a save of the document: the new revision and the normalised document.</summary>
-public sealed record DesignSaved(int Revision, string DocumentJson, IReadOnlyList<string> Warnings);
+/// <param name="Changed">False when the document was the stored one already: nothing was written, <paramref name="Revision"/> is the one that was there.</param>
+public sealed record DesignSaved(int Revision, string DocumentJson, IReadOnlyList<string> Warnings, bool Changed = true);
 
 /// <summary>What the designer loads: <c>{ id, name, revision, document, canEdit, canManage, spaceId }</c>; <c>canEdit</c> is false for a design the person may only view.</summary>
 public sealed record DesignLoaded(long Id, string Name, int Revision, string DocumentJson, bool CanEdit, bool CanManage, long? SpaceId, long? FolderId);
@@ -401,7 +402,11 @@ public static class DesignLogic
         var document = DocumentValidator.Parse(design.DocumentJson) ?? throw new BizException("Das Design ist beschädigt.");
         var resized = DocumentResize.Resize(document, width, height, kind, scale);
         var saved = await SaveDocumentAsync(biz, id, design.Revision, DocumentValidator.ToJson(resized));
-        await biz.Log.LogAsync("Design: Größe geändert", nameof(Design), id, $"{Services.Fmt.Number((decimal)width, 1)} × {Services.Fmt.Number((decimal)height, 1)} {kind}{(scale ? ", Inhalt skaliert" : "")}");
+        if (saved.Changed)
+        {
+            await biz.Log.LogAsync("Design: Größe geändert", nameof(Design), id, $"{Services.Fmt.Number((decimal)width, 1)} × {Services.Fmt.Number((decimal)height, 1)} {kind}{(scale ? ", Inhalt skaliert" : "")}");
+        }
+
         return saved;
     }
 
@@ -597,6 +602,7 @@ public static class DesignLogic
     /// Saves a document: validated and normalised by the Core, the revision bumped, the state written to the history (the newest 30 stay). Needs Edit. An image key that the document did not
     /// use before must be one the person may use (<see cref="AssetRefs.RequireUsableAsync"/>); the keys of the document are stored with the design.
     /// A stale revision throws <see cref="RevisionConflictException"/>; an invalid document a <see cref="BizException"/>.
+    /// A document that is the stored one already (both normalised) writes nothing: no revision, no entry of the history, no date; the answer carries the revision that is there.
     /// <para>
     /// <paramref name="note"/> marks the history entry with what made it ("KI: Plakat"; an autosave never joins an entry with a note). <paramref name="joinRevision"/> is for a series of writes that belong
     /// together (one run of the AI assistant): when the revision before this save is that one, the entry of that write is brought up to date instead of a new one being made.
@@ -619,6 +625,15 @@ public static class DesignLogic
             throw new RevisionConflictException(design.Revision);
         }
 
+        // Nothing changed (Ctrl+S twice, "Größe ändern" to the size it has): the history and "Zuletzt geändert" are about changes. PostgreSQL keeps the JSON in its own order of keys, so the
+        // stored text is compared in the form the validator writes.
+        if (result.Json == DocumentValidator.Validate(design.DocumentJson).Json)
+        {
+            await turn.CommitAsync();
+            await ItemLogic.VisitAsync(biz, ItemKind.Design, id);
+            return new DesignSaved(design.Revision, result.Json, result.Warnings, Changed: false);
+        }
+
         var keys = AssetRefs.KeysOf(result.Document);
         await AssetRefs.RequireUsableAsync(biz, keys, await AssetRefs.StoredAsync(biz.Db, ItemKind.Design, id));
 
@@ -629,7 +644,7 @@ public static class DesignLogic
         design.Unit = result.Document.Unit;
         await AssetRefs.SyncAsync(biz.Db, ItemKind.Design, id, keys);
         // The editor saves by itself after every pause: such saves of one person in a short time refresh the newest entry of the history instead of filling it (30 entries are
-        // only a few minutes of work otherwise). A save the person asked for (Ctrl+S, restore, resize, no autosave flag) is always a new entry.
+        // only a few minutes of work otherwise). A save the person asked for (Ctrl+S, restore, resize, no autosave flag) that changes something is always a new entry.
         var joins = joinRevision is { } join && join == design.Revision - 1;
         var newest = autosave || joins ? await biz.Db.DesignRevision.FirstOrDefaultAsync(r => r.DesignId == id && r.Revision == design.Revision - 1) : null;
         if (newest is not null && ((joins && newest.Note == note) || (autosave && note is null && newest.Note is null && newest.CreateUserId == biz.UserId && biz.Now - newest.CreateDate < AutosaveWindow)))
@@ -683,7 +698,11 @@ public static class DesignLogic
             ?? throw new BizException("Diesen Stand gibt es nicht mehr.");
         var current = await biz.Db.Design.AsNoTracking().Where(d => d.Id == id).Select(d => (int?)d.Revision).FirstOrDefaultAsync() ?? throw new NotFoundException();
         var saved = await SaveDocumentAsync(biz, id, current, json);
-        await biz.Log.LogAsync("Design wiederhergestellt", nameof(Design), id, $"Stand {revision}");
+        if (saved.Changed)
+        {
+            await biz.Log.LogAsync("Design wiederhergestellt", nameof(Design), id, $"Stand {revision}");
+        }
+
         return saved;
     }
 

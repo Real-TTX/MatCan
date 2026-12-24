@@ -1,7 +1,7 @@
 /* MatCan editor, part 13: saving. There is no Save button: a change is saved 1.5 s after the last one (autosave), when the tab is hidden, and - with a request that survives
    the closing of the page (fetch keepalive) - on pagehide. Ctrl+S saves at once. The revision check of phase F stays: a save carries the revision it started from, 409 opens a dialog
    (Als Kopie speichern / Neu laden). A draft is kept in localStorage (dt-draft-<id>) 0.9 s after a change and offered after a crash; without a connection the state says so and the save
-   waits for `online`. After a save the thumbnail (page 1, sample values) is rasterised and posted, 4 s after the last save. D.save = { now, flush, leaveTo, text }. */
+   waits for `online`. After a save the thumbnail (page 1, of a folded card only the front, sample values) is rasterised and posted, 4 s after the last save. D.save = { now, flush, leaveTo, text }. */
 (function () {
   'use strict';
 
@@ -21,6 +21,9 @@
   var leaving = false;
   var conflictOpen = false;
   var keepaliveSent = false;
+  var ownEntry = 0;           // the number of the last Ctrl+S (0 = none): the next autosave after it starts a new entry of the history, so the state the person saved stays there
+  var asked = 0;
+  var againByHand = false;    // Ctrl+S came while a save was in flight: the save that follows is the person's own
   var failures = 0;
   var saveAbort = null;       // aborts the request in flight when the connection goes away
   var draftKey;
@@ -65,18 +68,21 @@
     }).then(function (v) { conflictOpen = false; return v; });
   }
 
+  /** The page is about to go (to the copy, or it is loaded again): whoever waits for the save must not go on with the old design (print it, resize it, hand it to the AI), so the promise stays open. */
+  function gone() { leaving = true; return new Promise(function () { /* never */ }); }
+
   function handleConflict(serverRevision) {
     app.setSaveState('conflict');
     return conflictDialog(serverRevision).then(function (choice) {
       if (choice === 'copy') {
         return D.request('POST', '/api/designs/' + config.id + '/copy', { document: app.doc }).then(function (res) {
-          if (res.ok && res.data && res.data.id) { clearDraft(); D.toast('Deine Fassung ist als neues Design gespeichert.', 'success'); setTimeout(function () { leaveTo('/Designs/' + res.data.id + '/Designer'); }, 400); return true; }
+          if (res.ok && res.data && res.data.id) { clearDraft(); D.toast('Deine Fassung ist als neues Design gespeichert.', 'success'); setTimeout(function () { leaveTo('/Designs/' + res.data.id + '/Designer'); }, 400); return gone(); }
           D.toast((res.data && res.data.error) || 'Die Kopie konnte nicht gespeichert werden.', 'danger');
           app.setSaveState('dirty');
           return false;
         }, function () { D.toast('Keine Verbindung: Die Kopie konnte nicht gespeichert werden.', 'warning'); return false; });
       }
-      if (choice === 'reload') { clearDraft(); leaving = true; window.location.reload(); return false; }
+      if (choice === 'reload') { clearDraft(); leaving = true; window.location.reload(); return gone(); }
       app.setSaveState('conflict');
       return false;
     });
@@ -93,14 +99,18 @@
   // ================================================================================================ saving
 
   /**
-   * Saves now (a save in flight is waited for). options.force: save although nothing changed; options.auto: an autosave (the server lets autosaves of one person share one entry of
-   * the history; Ctrl+S, leaving, resizing are explicit saves = a new entry). Resolves true when the server has the document, false when not.
+   * Saves now (a save in flight is waited for). options.force: ask the server although nothing changed (it writes nothing then and answers the revision it has, or a conflict);
+   * options.auto: an autosave (the server lets autosaves of one person share one entry of the history; Ctrl+S, leaving, resizing are explicit saves = a new entry when something
+   * changed); options.open: a text that is being typed goes along and its field stays open. Without it an autosave waits for the end of the typing (closed under the hands, the next
+   * letters would be shortcuts of the canvas), any other save closes the field. Resolves true when the server has the document, false when not; never after a conflict that opens another page.
    */
   function save(options) {
     var o = options || {};
     if (!config.canEdit || !app.doc) { return Promise.resolve(true); }
     clearTimeout(autosaveTimer);
-    if (D.canvas.isEditing()) { D.canvas.endTextEdit(true); }
+    if (o.open && D.canvas.isTyping()) { D.canvas.keepTextEdit(); }
+    else if (o.auto && D.canvas.isTyping()) { schedule(); return Promise.resolve(false); }
+    else if (D.canvas.isEditing()) { D.canvas.endTextEdit(true); }
     if (saving) { saveAgain = true; return savePromise; }
     if (!app.dirty && !o.force) { return Promise.resolve(true); }
     if (!navigator.onLine) { app.setSaveState('offline'); return Promise.resolve(false); }
@@ -109,12 +119,15 @@
     app.setSaveState('saving');
     var sent = JSON.stringify(app.doc);
     var sentDoc = JSON.parse(sent);
+    var own = ownEntry;
+    var joins = !!o.auto && !own;
     saveAbort = typeof AbortController === 'function' ? new AbortController() : null;
     var abortTimer = saveAbort ? setTimeout(function () { saveAbort.abort(); }, 30000) : 0;
-    savePromise = D.request('POST', '/api/designs/' + config.id, { revision: app.baseRevision, document: sentDoc, autosave: !!o.auto }, { signal: saveAbort ? saveAbort.signal : undefined }).then(function (res) {
+    savePromise = D.request('POST', '/api/designs/' + config.id, { revision: app.baseRevision, document: sentDoc, autosave: joins }, { signal: saveAbort ? saveAbort.signal : undefined }).then(function (res) {
       clearTimeout(abortTimer);
       if (res.ok) {
         failures = 0;
+        if (o.auto && own && own === ownEntry && res.data.revision !== app.baseRevision) { ownEntry = 0; }   // the new entry is there (and no further Ctrl+S came meanwhile)
         app.revision = res.data.revision;
         app.baseRevision = res.data.revision;
         app.dirty = JSON.stringify(app.doc) !== sent;
@@ -136,7 +149,9 @@
       return false;
     }).then(function (ok) {
       saving = false;
-      if (saveAgain) { saveAgain = false; if (app.dirty) { return save({ auto: o.auto }); } }
+      var byHand = againByHand;
+      againByHand = false;
+      if (saveAgain) { saveAgain = false; if (app.dirty) { return save({ auto: o.auto && !byHand, open: true }); } }   // (who wanted the text field closed has closed it when asking)
       return ok;
     });
     return savePromise;
@@ -180,9 +195,10 @@
 
   /** The request of the last moment (pagehide): it survives the page when its body is small enough. */
   function saveKeepalive() {
-    if (!config.canEdit || !app.doc || !app.dirty || keepaliveSent || conflictOpen) { return; }
-    if (D.canvas.isEditing()) { D.canvas.endTextEdit(true); }
-    var body = JSON.stringify({ revision: app.baseRevision, document: app.doc, autosave: true });
+    if (!config.canEdit || !app.doc || conflictOpen) { return; }
+    if (D.canvas.isEditing()) { D.canvas.endTextEdit(true); }   // first: words that are only in the field make the document dirty
+    if (!app.dirty || keepaliveSent) { return; }
+    var body = JSON.stringify({ revision: app.baseRevision, document: app.doc, autosave: !ownEntry });
     if (body.length > KEEPALIVE_LIMIT) { return; }
     keepaliveSent = true;
     try {
@@ -210,7 +226,8 @@
 
   function postThumbnail(doc) {
     thumbnailDoc = null;
-    thumbnailPending = window.DtEngine.rasterize(doc, window.DtEngine.sampleValues(doc), { page: 0, maxWidth: 480, assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body }).then(function (blob) {
+    // preview 'front' as in designs.js: of a folded card the front, so the tiles look the same before and after the first save
+    thumbnailPending = window.DtEngine.rasterize(doc, window.DtEngine.sampleValues(doc), { page: 0, preview: 'front', maxWidth: 480, assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body }).then(function (blob) {
       if (blob.size > 2 * 1024 * 1024) { return null; }
       return D.request('POST', '/api/designs/' + config.id + '/thumbnail', blob, { raw: true, contentType: 'image/png' });
     }).catch(function () { /* no thumbnail this time */ });
@@ -256,10 +273,15 @@
     updateStateUi(refs);
     window.addEventListener('online', function () { failures = 0; clearTimeout(retryTimer); if (app.dirty && config.canEdit) { save({ auto: true }); } });
     window.addEventListener('offline', function () { if (saveAbort) { saveAbort.abort(); } if (app.dirty) { app.setSaveState('offline'); } });
-    document.addEventListener('visibilitychange', function () { if (document.hidden && app.dirty && config.canEdit) { save({ auto: true }); } });
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden || !config.canEdit) { return; }
+      if (D.canvas.isTyping()) { D.canvas.keepTextEdit(); }
+      if (app.dirty) { save({ auto: true, open: true }); }
+    });
     window.addEventListener('pagehide', function () { if (!leaving) { saveKeepalive(); } });
     window.addEventListener('pageshow', function (ev) { if (ev.persisted && keepaliveSent) { keepaliveSent = false; adoptRevision(); } });
     window.addEventListener('beforeunload', function (ev) {
+      if (!leaving && config.canEdit && D.canvas.isTyping()) { D.canvas.keepTextEdit(); }
       if (leaving || !config.canEdit || !(app.dirty || saving)) { return; }
       // a small document is saved by the keepalive request of pagehide; only a large one (or a conflict) needs the question
       if (!conflictOpen && JSON.stringify(app.doc).length < KEEPALIVE_LIMIT && navigator.onLine) { return; }
@@ -279,7 +301,8 @@
 
   D.save = {
     init: init,
-    now: function (options) { return save(options); },
+    /** Ctrl+S: saves at once, and what is saved then keeps its own entry of the history (also when an autosave had written it already). */
+    now: function (options) { ownEntry = ++asked; againByHand = saving; return save(Object.assign({ open: true }, options)); },
     /** Saves what is unsaved (waits for a save in flight) and resolves true/false. */
     flush: function (options) { return save(options || {}); },
     leaveTo: leaveTo,

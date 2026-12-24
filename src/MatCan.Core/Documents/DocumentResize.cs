@@ -2,8 +2,8 @@ namespace MatCan.Core.Documents;
 
 /// <summary>
 /// The arithmetic of "Größe ändern": a new page size (and perhaps a new unit) for a document, with the content either scaled to the new page or left where it is.
-/// Lengths are in the unit of the document (mm or px at 96 dpi); font sizes, outlines and borders of text and images are in points and so follow the scale but not
-/// the unit.
+/// Lengths are in the unit of the document (mm or px at 96 dpi); font sizes, outlines, borders of images and the strokes of shapes are in points and so follow the
+/// scale but not the unit.
 /// </summary>
 public static class DocumentResize
 {
@@ -65,7 +65,7 @@ public static class DocumentResize
                 },
                 ImageElement i => i with { Radius = R(i.Radius * length), Border = i.Border is { } b ? b with { Width = R(b.Width * points) } : null },
                 ImageStripElement s => s with { Gap = R(s.Gap * length), Border = s.Border is { } b ? b with { Width = R(b.Width * points) } : null },
-                ShapeElement p => p with { StrokeWidth = R(p.StrokeWidth * length), Radius = R(p.Radius * length) },
+                ShapeElement p => p with { StrokeWidth = R(p.StrokeWidth * points), Radius = R(p.Radius * length) },
                 GroupElement g => g with { Children = [.. g.Children.Select(Element)] },
                 _ => scaled,
             };

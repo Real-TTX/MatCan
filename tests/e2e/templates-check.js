@@ -59,6 +59,23 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
   check('the format list has groups and counts', (await page.$$eval('[data-gallery-format] optgroup', g => g.length)) >= 3 && /\(\d+\)/.test(await page.$eval('[data-gallery-format] option:nth-child(2)', o => o.textContent)));
   await shot(page, 'templates-gallery-1440.png');
 
+  // what a tile shows: the page and nothing beside it, of a folded card the front (the right or the lower half) with a fold edge; the name of the picture for a screen reader
+  const drawnTiles = await page.evaluate(async n => {
+    const all = new Map((await (await fetch('/api/templates')).json()).map(t => [String(t.id), t]));
+    return Array.from(document.querySelectorAll('.dt-tg')).slice(0, n).filter(e => e.querySelector('.dt-designthumb:not([hidden]) > svg[data-dt-engine]')).map(e => {
+      const t = all.get(e.getAttribute('data-template'));
+      const svg = e.querySelector('.dt-designthumb:not([hidden]) > svg');
+      const v = svg.getAttribute('viewBox').split(' ').map(Number);
+      const front = { vertical: [t.width / 2, 0, t.width / 2, t.height], horizontal: [0, t.height / 2, t.width, t.height / 2] }[t.fold] || [0, 0, t.width, t.height];
+      const edge = svg.querySelector('[data-dt-foldedge]');
+      return { name: t.name, fold: t.fold, area: v.every((x, i) => Math.abs(x - front[i]) < 0.01), clipped: !svg.querySelector(':scope > [data-el-id]') && !!svg.querySelector(':scope > g[clip-path] [data-el-id]'), edge: edge ? edge.getAttribute('data-dt-foldedge') : null };
+    });
+  }, tileCount);
+  check('every drawn tile is cut at the edge of the page (a shape that sticks out is not drawn beside it)', drawnTiles.length >= 10 && drawnTiles.every(t => t.clipped), JSON.stringify(drawnTiles.filter(t => !t.clipped)));
+  check('a folded card shows only its front with a fold edge, a flat design the whole page without one', drawnTiles.some(t => t.edge === 'left') && drawnTiles.every(t => t.area && t.edge === ({ vertical: 'left', horizontal: 'top' }[t.fold] || null)), JSON.stringify(drawnTiles.filter(t => !t.area || t.fold !== 'none')));
+  const mediaNames = await page.$$eval('.dt-tg .dt-tg__media', m => m.map(x => [x.getAttribute('aria-label'), x.closest('.dt-tg').querySelector('.dt-tile__title').textContent.trim()]));
+  check('the picture of a tile says which template it opens', mediaNames.every(([label, title]) => label === `Vorlage „${title}“ ansehen`), JSON.stringify(mediaNames.slice(0, 3)));
+
   // search: names, tags (not in the description) and umlauts folded; the address keeps it
   await page.fill('[data-gallery-search]', 'supermarkt');
   await ready();
@@ -83,6 +100,29 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
   await page.selectOption('[data-gallery-format]', 'instagram-story');
   await ready();
   check('the format "Instagram-Story" narrows it to the three story families', (await titles()).length === 3 && (await titles()).every(t => t.includes('Story')), (await titles()).join('|'));
+  // with a format chosen a tile shows and opens the first variant OF THAT FORMAT, not the first of the family
+  const byFormat = async format => {
+    await page.goto(base + '/Templates?format=' + format, { waitUntil: 'networkidle' });
+    await ready();
+    return page.evaluate(async () => {
+      const all = new Map((await (await fetch('/api/templates')).json()).map(t => [String(t.id), t]));
+      return Array.from(document.querySelectorAll('.dt-tg')).map(e => {
+        const dots = Array.from(e.querySelectorAll('.dt-tg__dot')).map(d => all.get(d.getAttribute('data-variant-id')));
+        const t = all.get(e.getAttribute('data-template'));
+        return { family: t.family, shown: t.format, used: all.get(e.querySelector('[data-use-template]').getAttribute('data-use-template')).format, meta: e.querySelector('.mat-tile__meta').textContent.trim(), formatName: t.formatName, later: dots.length > 1 && dots[0].format !== t.format, first: !dots.length || dots.find(d => d.format === t.format).id === t.id };
+      });
+    });
+  };
+  const posters = await byFormat('poster-a3-portrait');
+  check('the filter "Poster A3" shows and opens the Poster A3 of every family, also where it is not the first variant; the line below names it', posters.length >= 5 && posters.some(p => p.later) && posters.every(p => p.shown === 'poster-a3-portrait' && p.used === p.shown && p.first && p.meta.endsWith(p.formatName)), JSON.stringify(posters.filter(p => p.shown !== 'poster-a3-portrait' || !p.first)));
+  await page.locator('.dt-tg').nth(posters.findIndex(p => p.later)).locator('.dt-tg__media').click();
+  await page.waitForSelector('dialog.dt-tpv[open]');
+  const openedPoster = await page.getAttribute('dialog.dt-tpv', 'data-template');
+  check('a click on such a tile opens the Poster A3 in the dialog', (await api(page, '/api/templates')).find(t => String(t.id) === openedPoster).format === 'poster-a3-portrait', openedPoster);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog.dt-tpv', { state: 'detached' });
+  await page.goto(base + '/Templates?occasion=' + encodeURIComponent('Social Media') + '&format=instagram-story', { waitUntil: 'networkidle' });
+  await ready();
   const formatCounts = await page.$$eval('[data-gallery-format] option', o => o.map(x => x.value + ':' + x.textContent));
   check('the formats are counted with the occasion applied (only the formats of Social Media are listed)', formatCounts.every(f => /^(:Alle Formate|instagram-|facebook-)/.test(f)), formatCounts.join(' | '));
   const storyChips = await page.$$eval('[data-gallery-occasions] .dt-chip', c => c.map(x => x.getAttribute('data-occasion')));
@@ -170,6 +210,18 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
   check('"Vorlage verwenden" in the dialog opens a COPY (new id) with both pages of the card', copyId !== Number(visitId) && copy.document.pages.length === 2, `${copyId} ${copy.name}`);
   const list = await api(page, '/api/templates');
   check('the copy is not a template, the template is still there, and the API lists the metadata of every template', !list.some(t => t.id === copyId) && list.some(t => t.id === Number(visitId)) && list.every(t => t.occasion && t.family && t.format && t.tags.length >= 3));
+
+  // the dialog keeps the open sheet of a folded card (what is printed); only the tiles show the front
+  await page.goto(base + '/Templates?format=card-a6-portrait', { waitUntil: 'networkidle' });
+  await ready();
+  await page.locator('.dt-tg .dt-tg__media').first().click();
+  await page.waitForSelector('dialog.dt-tpv[open]');
+  await page.waitForFunction(() => document.querySelectorAll('dialog.dt-tpv .dt-tpv__page').length === 2);
+  await settle();
+  const sheet = await page.$eval('dialog.dt-tpv .dt-tpv__page .dt-designthumb', b => ({ viewBox: b.querySelector('svg').getAttribute('viewBox'), edge: !!b.querySelector('[data-dt-foldedge]') }));
+  check('the dialog shows the whole open sheet of a folded card, without the fold edge of the tiles', sheet.viewBox === '0 0 210 148' && !sheet.edge, JSON.stringify(sheet));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog.dt-tpv', { state: 'detached' });
 
   // ------------------------------------------------------------------------------------------------ the administrator edits, a member uses
   const actx = await newContext(browser, { viewport: { width: 1440, height: 900 } });
@@ -264,6 +316,23 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
   await page.waitForSelector('.dt-tpl__cell');
   const filters = await page.$$eval('.dt-tplfilter', s => s.map(x => x.getAttribute('data-filter') + ':' + x.options.length));
   check('the panel has compact filters: Anlass and Format', filters.length === 2 && filters[0].startsWith('occasion:') && Number(filters[0].split(':')[1]) >= 6 && Number(filters[1].split(':')[1]) >= 5, filters.join(' | '));
+  // the panel starts with what fits the page (here: A5 landscape with a vertical fold = the folded card A6), and shows its front
+  const panelFormat = () => page.$eval('.dt-tplfilter[data-filter=format]', s => s.value);
+  const panelTiles = () => page.evaluate(async () => { const all = new Map((await (await fetch('/api/templates')).json()).map(t => [String(t.id), t])); return Array.from(document.querySelectorAll('.dt-tpl__cell')).map(c => { const t = all.get(c.querySelector('.dt-tpl__item').getAttribute('data-template')); return { format: t.format, ratio: t.width / t.height, fold: t.fold, meta: c.querySelector('.dt-tpl__meta').textContent, formatName: t.formatName }; }); });
+  const fitting = await panelTiles();
+  check('the panel starts with "Passend zur Seite": only templates of the proportions and the fold of the page', (await panelFormat()) === '@page' && fitting.length >= 5 && fitting.every(t => Math.abs(t.ratio - 210 / 148) < 0.05 && t.fold === 'vertical'), JSON.stringify(fitting.slice(0, 5)));
+  await page.waitForSelector('.dt-tpl__cell:first-child .dt-tpl__thumb.is-ready > svg');
+  const panelThumb = await page.$eval('.dt-tpl__cell:first-child .dt-tpl__thumb > svg', s => ({ viewBox: s.getAttribute('viewBox'), clipped: !!s.querySelector(':scope > g[clip-path] [data-el-id]') && !s.querySelector(':scope > [data-el-id]'), edge: !!s.querySelector('[data-dt-foldedge=left]') }));
+  check('a tile of the panel is the front of the card, cut at its edge', panelThumb.viewBox === '105 0 105 148' && panelThumb.clipped && panelThumb.edge, JSON.stringify(panelThumb));
+  await page.selectOption('.dt-tplfilter[data-filter=format]', 'poster-a3-portrait');
+  const panelPosters = await panelTiles();
+  check('a format chosen in the panel shows that format on every tile and names it below', panelPosters.length >= 5 && panelPosters.every(t => t.format === 'poster-a3-portrait' && t.meta.endsWith(t.formatName)), JSON.stringify(panelPosters.slice(0, 5)));
+  await page.click('#dt-rail button:has-text("Text")');
+  await page.click('#dt-rail button:has-text("Vorlagen")');
+  await page.waitForSelector('.dt-tpl__cell');
+  await page.waitForFunction(() => document.querySelector('.dt-tplfilter[data-filter=format]').options.length > 1);
+  check('the choice of the person stays when the panel is opened again', (await panelFormat()) === 'poster-a3-portrait', await panelFormat());
+  await page.selectOption('.dt-tplfilter[data-filter=format]', '');
   const cells = (await page.$$('.dt-tpl__cell')).length;
   await page.selectOption('.dt-tplfilter[data-filter=occasion]', 'Social Media');
   const socialCount = new Set((await api(page, '/api/templates')).filter(x => x.occasion === 'Social Media').map(x => x.family)).size;
@@ -278,6 +347,14 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
   await page.waitForFunction(() => document.querySelectorAll('.dt-tpl__cell').length >= 1);
   check('"Passend zur Seite" keeps the templates of the proportions of the page (a5 landscape = 210 x 148: about 1.42 to 1)', (await page.$$eval('.dt-tpl__item', l => l.map(x => x.getAttribute('title')))).length >= 1, (await page.$$eval('.dt-tpl__item', l => l.map(x => x.getAttribute('title')))).join(' | '));
   await shot(page, 'templates-panel-1440.png');
+  // nothing of the library fits such a page: all formats, and the select says so
+  const oddMade = await postJson(page, '/api/designs', { preset: 'custom', width: 400, height: 40, unit: 'mm' });
+  created.push(oddMade.body.id);
+  await page.goto(base + oddMade.body.url, { waitUntil: 'networkidle' });
+  await page.waitForSelector('#dt-ds:not(.is-loading)');
+  if (!(await page.$('.dt-psearch[aria-label="Vorlagen suchen"]'))) { await page.click('#dt-rail button:has-text("Vorlagen")'); }
+  await page.waitForSelector('.dt-tpl__cell');
+  check('a page that no template fits starts with "Alle Formate"', (await panelFormat()) === '' && (await page.$$('.dt-tpl__cell')).length >= 100, (await panelFormat()) + ' ' + (await page.$$('.dt-tpl__cell')).length);
 
   // ------------------------------------------------------------------------------------------------ the tab Deko of the media browser
   const deko = await api(page, '/api/assets?take=300&category=Deko');

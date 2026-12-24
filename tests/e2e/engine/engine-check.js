@@ -1649,7 +1649,7 @@ function code128Read(bars) {
     const p3 = await draw('page3', 2, 'output');
     out.ids = [p1, p2, p2e, p3].map(s => Array.from(s.querySelectorAll('[data-el-id]')).length);
     out.count = DtEngine.pageCount(doc);
-    out.editorPlaceholders = Array.from(p2e.querySelectorAll('[data-dt-placeholder] text')).map(t => t.textContent);
+    out.editorPlaceholders = Array.from(p2e.querySelectorAll('[data-dt-placeholder]')).map(g => (g.querySelector('text') || { textContent: 'outline' }).textContent);
     out.outputPlaceholders = p2.querySelectorAll('[data-dt-placeholder]').length;
     const jpeg = await DtEngine.rasterize(doc, null, { page: 0, format: 'jpeg', quality: 0.9, dpi: 150, assetUrl, icon: iconFn, fonts: testFonts });
     const lowQuality = await DtEngine.rasterize(doc, null, { page: 0, format: 'jpeg', quality: 0.2, dpi: 150, assetUrl, icon: iconFn, fonts: testFonts });
@@ -1671,7 +1671,7 @@ function code128Read(bars) {
   await shot2.close();
   check('showcase: three pages (front, back, gallery), all elements drawn (group + 3 children counted), no warnings in the output',
     show.count === 3 && show.ids[0] === 13 && show.ids[1] === 19 && show.ids[3] === 52 && show.warnings.filter(w => !w.startsWith('page2-editor')).length === 0, JSON.stringify(show.ids) + ' ' + show.warnings.join(' | '));
-  check('showcase: the empty frame shows its placeholder in the editor and is absent from the output', show.editorPlaceholders.join() === 'Bild hierher ziehen' && show.outputPlaceholders === 0, show.editorPlaceholders.join());
+  check('showcase: a small empty frame shows only its outline in the editor (its label does not fit) and is absent from the output', show.editorPlaceholders.join() === 'outline' && show.outputPlaceholders === 0, show.editorPlaceholders.join());
   check('showcase: JPEG of page 1 (150 dpi, density in the header, quality changes the size) and a transparent PNG of page 2', show.jpeg[0] === 'image/jpeg' && show.jpeg[2] < show.jpeg[1] && show.density.join() === '1,150', JSON.stringify(show.jpeg) + ' ' + show.density.join());
 
   step = 'section 26';

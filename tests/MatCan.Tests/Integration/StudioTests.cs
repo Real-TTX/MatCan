@@ -307,6 +307,50 @@ public sealed class StudioIntegrationTests(AppTests.AppFactory factory) : Platfo
         Assert.Equal("Sonstiges", (await As(Role.Designer, biz => AssetLogic.GetByKeyAsync(biz, later.Asset!.Key)))!.Category);
     }
 
+    [Fact]
+    public async Task Saved_pictures_of_folded_cards_are_cleared_once_and_others_stay()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        const string Folded = """{"schema":2,"unit":"mm","width":210,"height":148,"fold":"vertical","pages":[{"elements":[]}]}""";
+        const string Flat = """{"schema":2,"unit":"mm","width":210,"height":148,"pages":[{"elements":[]}]}""";
+        var (card, sheet) = await As(Role.Designer, async biz =>
+        {
+            var ids = new List<long>();
+            foreach (var json in new[] { Folded, Flat })
+            {
+                var design = await DesignLogic.CreateAsync(biz, new DesignLogic.NewDesign(Unique("Karte"), null, "a4-portrait", null, null, null, null, null, null));
+                await DesignLogic.SaveDocumentAsync(biz, design.Id, design.Revision, json);
+                await DesignLogic.SaveThumbnailAsync(biz, design.Id, Png());
+                ids.Add(design.Id);
+            }
+
+            await biz.Db.Setting.Where(s => s.Key == StartupFixes.FoldedThumbnailsMarker).ExecuteDeleteAsync();
+            return (ids[0], ids[1]);
+        });
+
+        async Task<int> RunAsync()
+        {
+            using var scope = Factory.Services.CreateScope();
+            return await StartupFixes.ClearFoldedThumbnailsAsync(scope.ServiceProvider.GetRequiredService<DtDbContext>(), NullLogger.Instance);
+        }
+
+        Assert.True(await RunAsync() >= 1);
+        await As(Role.Designer, async biz =>
+        {
+            Assert.Null(await DesignLogic.ThumbnailHashAsync(biz, card));
+            Assert.NotNull(await DesignLogic.ThumbnailHashAsync(biz, sheet));
+            await DesignLogic.SaveThumbnailAsync(biz, card, Png());
+        });
+
+        // the new picture (the front) stays at the next start
+        Assert.Equal(0, await RunAsync());
+        Assert.NotNull(await As(Role.Designer, biz => DesignLogic.ThumbnailHashAsync(biz, card)));
+    }
+
     // ------------------------------------------------------------------------------------------------ designs: tiles, templates, resize
 
     [Fact]

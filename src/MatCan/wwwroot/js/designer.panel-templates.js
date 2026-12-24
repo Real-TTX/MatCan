@@ -1,6 +1,6 @@
 /* MatCan editor, part 8d: the panel "Vorlagen". The templates of /api/templates as tiles, one per FAMILY (the variants of one kind: small dots switch between them; a stored thumbnail, else the
    template drawn by the engine when the tile comes into view, three at a time), a search field (names, tags, description) and the compact filters Anlass and Format ("Passend zur Seite" keeps the
-   templates of the proportions of the current page). A click opens a dialog: "Aktuelle Seite ersetzen" (the first page of the template replaces the page you are on) or "Als neue Seite
+   templates of the proportions and the fold of the current page: the default while there is one, else "Alle Formate"; what the person chooses stays). A click opens a dialog: "Aktuelle Seite ersetzen" (the first page of the template replaces the page you are on) or "Als neue Seite
    hinzufügen" (all pages of the template come after the current page). Both are one undo step; the fields of the template are added to the design. A template of another size or unit is
    scaled to fit and centred on the page (the dialog says so). D.templates = { list(), apply(template, mode) } is what the browser checks use. */
 (function () {
@@ -10,6 +10,7 @@
   var app = null;
   var templates = { list: null, loading: null, failed: false };
   var documents = new Map();
+  var chosenFormat = null;   // what the person chose in the filter Format ('' = all, '@page', a format); null = nothing yet. It outlives a rebuild of the panel.
 
   function loadList() {
     if (templates.list) { return Promise.resolve(templates.list); }
@@ -95,17 +96,18 @@
     }
   }
 
-  /** Draws the template into `box` with the engine (the box follows the aspect ratio of the page through --dt-ar). */
-  function drawPreview(box, t) {
+  /** Draws the template into `box` with the engine (the box follows the aspect ratio through --dt-ar): 'front' = a tile (of a folded card its front), 'page' = the whole sheet. */
+  function drawPreview(box, t, preview) {
     return loadDocument(t).then(function (doc) {
-      box.style.setProperty('--dt-ar', doc.width + ' / ' + doc.height);
+      var area = window.DtEngine.previewArea(doc, preview);
+      box.style.setProperty('--dt-ar', area.w + ' / ' + area.h);
       return window.DtEngine.renderInto(box, doc, window.DtEngine.sampleValues(doc), {
-        mode: 'output', assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body, idPrefix: 'tp' + t.id + '-' + Math.floor(Math.random() * 1e6) + '-',
+        mode: 'output', preview: preview, assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body, idPrefix: 'tp' + t.id + '-' + Math.floor(Math.random() * 1e6) + '-',
       });
     }).then(function () { box.classList.add('is-ready'); }, function () { box.classList.add('is-failed'); box.appendChild(D.icon('layers')); });
   }
 
-  function queuePreview(box, t) { waiting.push(function () { return drawPreview(box, t); }); pump(); }
+  function queuePreview(box, t) { waiting.push(function () { return drawPreview(box, t, 'front'); }); pump(); }
 
   // ---------------------------------------------------------------------------------------- the dialog
 
@@ -121,7 +123,7 @@
         body: function (body) {
           var box = D.el('div', { class: 'dt-tpldlg__preview' });
           body.appendChild(box);
-          drawPreview(box, t);
+          drawPreview(box, t, 'page');
           var text = D.el('div', { class: 'dt-tpldlg__text' });
           text.appendChild(D.el('p', { text: 'Wie möchtest du die Vorlage verwenden?' }));
           if (sizeNote) { text.appendChild(D.el('p', { class: 'mat-muted', text: sizeNote })); }
@@ -145,7 +147,7 @@
     id: 'templates', title: 'Vorlagen', label: 'Vorlagen', icon: 'layout-template', order: 10,
     build: function (host, api) {
       app = api.app;
-      var state = { q: '', occasion: '', format: '' };
+      var state = { q: '', occasion: '' };
       var search = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: 'Vorlagen suchen', 'aria-label': 'Vorlagen suchen', autocomplete: 'off' });
       var occasionSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': 'Anlass', 'data-filter': 'occasion' });
       var formatSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': 'Format', 'data-filter': 'format' });
@@ -173,18 +175,19 @@
         formatSelect.appendChild(D.el('option', { value: '', text: 'Alle Formate' }));
         formatSelect.appendChild(D.el('option', { value: '@page', text: 'Passend zur Seite' }));
         formats.forEach(function (f) { formatSelect.appendChild(D.el('option', { value: f.key, text: f.name })); });
-        formatSelect.value = state.format;
       };
 
+      /** The proportions of the page and its fold (a flat sheet and a folded card of one size are two things; a template people made themselves does not say its fold). */
       var fits = function (t) {
         var a = t.width / t.height;
         var b = app.doc.width / app.doc.height;
-        return Math.abs(a - b) / b < 0.03;
+        return Math.abs(a - b) / b < 0.03 && (!t.format || (t.fold || 'none') === (app.doc.fold || 'none'));
       };
+      var pageKey = function () { return [app.doc.width, app.doc.height, app.doc.fold || 'none'].join('|'); };
 
-      var matches = function (t, words) {
+      var matches = function (t, words, format) {
         if (state.occasion && t.occasion !== state.occasion) { return false; }
-        if (state.format === '@page' ? !fits(t) : (state.format && t.format !== state.format)) { return false; }
+        if (format === '@page' ? !fits(t) : (format && t.format !== format)) { return false; }
         if (!words.length) { return true; }
         var hay = D.fold([t.name, t.familyName || '', t.category || '', t.description || '', t.occasion || '', t.variant || '', (t.tags || []).join(' ')].join(' '));
         return words.every(function (w) { return hay.indexOf(w) >= 0; });
@@ -215,7 +218,7 @@
           item.setAttribute('data-template', String(t.id));
           item.setAttribute('title', t.name + ' (' + t.size + ')' + (variants.length > 1 ? ', ' + variants.length + ' Varianten' : ''));
           name.textContent = variants.length > 1 ? (t.familyName || t.name) : t.name;
-          meta.textContent = (variants.length > 1 && t.variant ? t.variant + ' · ' : '') + t.size;
+          meta.textContent = (variants.length > 1 && t.variant ? t.variant + ' · ' : '') + (t.formatName || t.size);
           if (dots) { Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('is-active', k === i); d.setAttribute('aria-pressed', String(k === i)); }); }
         };
         if (dots) {
@@ -231,16 +234,22 @@
         return wrap;
       };
 
+      var drawnFor = '';
       var draw = function () {
         token++;
+        drawnFor = pageKey();
         if (observer) { observer.disconnect(); observer = null; }
         waiting = [];
         D.empty(grid);
         var list = templates.list;
         if (!list) { grid.appendChild(D.el('p', { class: 'dt-empty', text: 'Vorlagen werden geladen …' })); return; }
         var words = D.fold(state.q).split(/[ \t]+/).filter(Boolean);
-        var items = list.filter(function (t) { return matches(t, words); });
-        if (!items.length) { grid.appendChild(D.el('p', { class: 'dt-empty', text: templates.failed ? 'Die Vorlagen konnten nicht geladen werden.' : (words.length || state.occasion || state.format ? 'Nichts gefunden.' : 'Es gibt noch keine Vorlagen. Markiere ein Design in den Eigenschaften als Vorlage.') })); return; }
+        // nothing chosen: "Passend zur Seite", and all formats when none of the hits fits (the select always says which one it is)
+        var format = chosenFormat === null ? '@page' : chosenFormat;
+        var items = list.filter(function (t) { return matches(t, words, format); });
+        if (!items.length && chosenFormat === null) { format = ''; items = list.filter(function (t) { return matches(t, words, format); }); }
+        formatSelect.value = format;
+        if (!items.length) { grid.appendChild(D.el('p', { class: 'dt-empty', text: templates.failed ? 'Die Vorlagen konnten nicht geladen werden.' : (words.length || state.occasion || format ? 'Nichts gefunden.' : 'Es gibt noch keine Vorlagen. Markiere ein Design in den Eigenschaften als Vorlage.') })); return; }
         if ('IntersectionObserver' in window) {
           observer = new IntersectionObserver(function (entries) {
             entries.forEach(function (entry) { if (entry.isIntersecting) { observer.unobserve(entry.target); var t = entry.target._template; if (t) { queuePreview(entry.target, t); } } });
@@ -254,12 +263,19 @@
           byKey[key].push(t);
         });
         families.forEach(function (variants) { grid.appendChild(cell(variants)); });
+        if (format === '@page' && chosenFormat === null) {
+          var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-tpl__all', 'data-all-formats': '' }, D.el('span', { text: 'Alle Formate zeigen' }));
+          more.addEventListener('click', function () { chosenFormat = ''; draw(); formatSelect.focus(); });
+          grid.appendChild(more);
+        }
       };
 
       var timer = 0;
       search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { state.q = search.value; draw(); }, 150); });
       occasionSelect.addEventListener('change', function () { state.occasion = occasionSelect.value; draw(); });
-      formatSelect.addEventListener('change', function () { state.format = formatSelect.value; draw(); });
+      formatSelect.addEventListener('change', function () { chosenFormat = formatSelect.value; draw(); });
+      // another size or fold of the page: other templates fit
+      api.on('doc', function () { if (drawnFor !== pageKey() && (chosenFormat === null || chosenFormat === '@page')) { draw(); } });
       api.cleanup(function () { clearTimeout(timer); if (observer) { observer.disconnect(); } waiting = []; });
       api.on('readonly', function () { api.rebuild(); });
       filters.hidden = true;

@@ -2,7 +2,8 @@
    with the render engine (DtEngine) once it comes into view. Everything is built with DOM APIs; the size of the box follows the page of the design
    through the custom property --dt-ar (set through the CSSOM, no inline styles). A design that cannot be drawn leaves a calm placeholder.
    Boxes that a script adds later (the file browser draws its tiles after the page is loaded) are handed over with window.DtPreviews.add(box).
-   data-dt-preview-page="1" draws the second page (0-based; default the first). */
+   data-dt-preview-page="1" draws the second page (0-based) as the whole sheet; without the attribute the box is a TILE: the first page, and of a folded card only its front (the page is the
+   open sheet: half of the tile would be the empty back). The editor posts its thumbnail the same way (postThumbnail), so a tile looks the same before and after the first save. */
 (function () {
   'use strict';
 
@@ -79,10 +80,13 @@
       return Promise.all([loadFonts(data.id, data.spaceId), resolveAssets(data.id, normalized)]).then(function (parts) { return { normalized: normalized, fonts: parts[0], assets: parts[1] }; });
     }).then(function (prepared) {
       var normalized = prepared.normalized;
-      box.style.setProperty('--dt-ar', normalized.width + ' / ' + normalized.height);
+      var preview = box.hasAttribute('data-dt-preview-page') ? 'page' : 'front';
+      var area = engine.previewArea(normalized, preview);
+      box.style.setProperty('--dt-ar', area.w + ' / ' + area.h);
       var pageIndex = Math.max(0, Math.min(normalized.pages.length - 1, Number(box.getAttribute('data-dt-preview-page')) || 0));
       return engine.renderInto(box, normalized, engine.sampleValues(normalized), {
         mode: 'output',
+        preview: preview,
         page: pageIndex,
         assetUrl: function (key) {
           var found = prepared.assets[String(key).toLowerCase()];
@@ -125,6 +129,14 @@
     box.__dtpAdded = true;
     if (observer) { observer.observe(box); } else { enqueue(box); }
   }
+
+  /** A saved picture gives its box the proportions as a drawn one does (the properties page: the preview keeps its size after the first save). */
+  function fitSaved(img) {
+    if (img.naturalWidth && img.naturalHeight) { img.parentElement.style.setProperty('--dt-ar', img.naturalWidth + ' / ' + img.naturalHeight); }
+  }
+  Array.prototype.forEach.call(document.querySelectorAll('.dt-designthumb > img'), function (img) {
+    if (img.complete) { fitSaved(img); } else { img.addEventListener('load', function () { fitSaved(img); }); }
+  });
 
   // document(url) = the (cached) answer of GET /api/designs/{id}: the preview dialog of the templates asks how many pages a template has.
   window.DtPreviews = { add: add, document: loadDocument };

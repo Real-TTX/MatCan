@@ -362,8 +362,10 @@ public sealed class LibraryTests(AppTests.AppFactory factory) : PlatformTestBase
             var revision = saved.Revision;
             for (var i = 0; i < 34; i++)
             {
-                revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, saved.DocumentJson)).Revision;
+                revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, saved.DocumentJson.Replace("Gouda", "Gouda " + i))).Revision;
             }
+
+            Assert.Equal(36, revision);
 
             var history = await DesignLogic.RevisionsAsync(biz, design.Id);
             Assert.Equal(DesignLogic.KeptRevisions, history.Count);
@@ -388,11 +390,11 @@ public sealed class LibraryTests(AppTests.AppFactory factory) : PlatformTestBase
         await As(Role.Designer, async biz =>
         {
             var design = await DesignLogic.CreateAsync(biz, new DesignLogic.NewDesign(Unique("Autosave "), "Käse", "label-150x100", null, null, null, null));
-            var json = """{"schema":2,"width":150,"height":100,"pages":[{"id":"p1","elements":[]}]}""";
+            string Changed(int n) => $$"""{"schema":2,"width":150,"height":100,"pages":[{"id":"p1","elements":[{"id":"t","type":"text","text":"Fassung {{n}}"}]}]}""";
             var revision = 1;
             for (var i = 0; i < 5; i++)
             {
-                revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, json, autosave: true)).Revision;
+                revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, Changed(i), autosave: true)).Revision;
             }
 
             Assert.Equal(6, revision);
@@ -401,12 +403,84 @@ public sealed class LibraryTests(AppTests.AppFactory factory) : PlatformTestBase
             Assert.Equal(6, history[0].Revision);
 
             // a save the person asked for is a new entry, and the autosaves after it share the next one
-            revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, json)).Revision;
-            revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, json, autosave: true)).Revision;
-            revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, json, autosave: true)).Revision;
+            revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, Changed(5))).Revision;
+            revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, Changed(6), autosave: true)).Revision;
+            revision = (await DesignLogic.SaveDocumentAsync(biz, design.Id, revision, Changed(7), autosave: true)).Revision;
             history = await DesignLogic.RevisionsAsync(biz, design.Id);
             Assert.Equal([9, 6], history.Select(h => h.Revision).ToArray());
         });
+    }
+
+    [Fact]
+    public async Task A_save_that_changes_nothing_writes_no_revision_no_history_and_no_date()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        await As(Role.Designer, async biz =>
+        {
+            var design = await DesignLogic.CreateAsync(biz, new DesignLogic.NewDesign(Unique("Unverändert "), null, "label-150x100", null, null, null, null));
+            const string text = """{"schema":2,"unit":"mm","width":150,"height":100,"pages":[{"id":"p1","elements":[{"id":"t","type":"text","x":10,"y":10,"w":40,"h":10,"text":"Hallo"},{"id":"i","type":"image","source":{"asset":"flag-de"},"x":60,"y":10,"w":20,"h":20}]}]}""";
+            var saved = await DesignLogic.SaveDocumentAsync(biz, design.Id, 1, text);
+            Assert.Equal(2, saved.Revision);
+            async Task<(int Revision, DateTime Changed, int Entries, DateTime Newest)> FactsAsync()
+            {
+                biz.Db.ChangeTracker.Clear();
+                var row = (await DesignLogic.GetAsync(biz, design.Id))!;
+                var history = await DesignLogic.RevisionsAsync(biz, design.Id);
+                return (row.Revision, row.UpdateDate, history.Count, history[0].Date);
+            }
+
+            var before = await FactsAsync();
+            Assert.Equal((2, 2), (before.Revision, before.Entries));
+
+            // what the server answered, the raw text (it normalises to the same document) and the keys in another order: explicit saves and autosaves
+            var other = """{"pages":[{"elements":[{"text":"Hallo","h":10,"w":40,"y":10,"x":10,"type":"text","id":"t"},{"h":20,"w":20,"y":10,"x":60,"source":{"asset":"flag-de"},"type":"image","id":"i"}],"id":"p1"}],"height":100,"width":150,"unit":"mm","schema":2}""";
+            foreach (var same in new[] { saved.DocumentJson, text, other })
+            {
+                foreach (var autosave in new[] { false, true })
+                {
+                    var answer = await DesignLogic.SaveDocumentAsync(biz, design.Id, 2, same, autosave);
+                    Assert.Equal((2, saved.DocumentJson), (answer.Revision, answer.DocumentJson));
+                }
+            }
+
+            Assert.Equal(before, await FactsAsync());
+            Assert.Equal(2, (await DesignLogic.ResizeAsync(biz, design.Id, 150, 100, "mm", true)).Revision);
+            Assert.Equal(before, await FactsAsync());
+
+            // the check of the revision comes first: somebody else's newer state is a conflict, whatever is sent; and the next real change is written as always
+            Assert.Equal(2, (await Assert.ThrowsAsync<RevisionConflictException>(() => DesignLogic.SaveDocumentAsync(biz, design.Id, 1, text))).CurrentRevision);
+            Assert.Equal(3, (await DesignLogic.SaveDocumentAsync(biz, design.Id, 2, text.Replace("Hallo", "Hallo!"))).Revision);
+            var after = await FactsAsync();
+            Assert.Equal((3, 3), (after.Revision, after.Entries));
+            Assert.True(after.Changed > before.Changed);
+        });
+    }
+
+    [Fact]
+    public async Task The_page_of_something_new_has_no_delete_button()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        await using var admins = await RealAdminsAsync();
+        using var client = await SignInAsync(admins.Ids[0]);
+        foreach (var url in new[] { "/DataLists/Edit", "/Sheets/Edit", "/Admin/Ai/Profiles/Edit" })
+        {
+            var page = await client.GetStringAsync(url);
+            Assert.Contains("class=\"mat-btn-row\"", page);
+            Assert.DoesNotContain("mat-btn--danger", page);
+            Assert.DoesNotContain("formaction=\"\"", page);
+        }
+
+        // one that exists keeps it
+        var list = await AsUser(admins.Ids[0], biz => DataListLogic.SaveGeneralAsync(biz, null, new DataListLogic.ListInput(Unique("Liste "), null, false)));
+        Assert.Contains("formaction=\"/DataLists/Edit/" + list.Id + "?handler=Delete\"", await client.GetStringAsync("/DataLists/Edit/" + list.Id));
     }
 
     [Fact]

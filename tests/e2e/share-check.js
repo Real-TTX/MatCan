@@ -139,6 +139,18 @@ const shot = async (page, name, width) => {
   let rows = await rowTexts(A);
   check('the list starts with the owner', rows.length === 1 && /Inhaber/.test(rows[0]) && /E2E Gestalter/.test(rows[0]), JSON.stringify(rows));
   check('the add field has focus, the share button waits for a chip', await A.evaluate(() => document.activeElement && document.activeElement.classList.contains('dt-sh-search')) && await A.isDisabled('dialog.dt-share .dt-sh-go'));
+  // one focus ring: on the frame around chips and input, not a second one on the input inside it
+  const ring = () => A.evaluate(() => { const i = document.querySelector('dialog.dt-share .dt-sh-search'), f = document.querySelector('dialog.dt-share .dt-sh-field'); return { focus: document.activeElement === i, input: getComputedStyle(i).boxShadow, field: getComputedStyle(f).boxShadow }; });
+  let rings = await ring();
+  check('the focused add field has one ring, on its frame', rings.focus && rings.input === 'none' && rings.field !== 'none', JSON.stringify(rings));
+  await A.keyboard.press('Tab');
+  rings = await ring();
+  check('Tab leaves the field and takes the ring along', !rings.focus && rings.field === 'none', JSON.stringify(rings));
+  await A.keyboard.press('Shift+Tab');
+  await A.waitForTimeout(250);
+  rings = await ring();
+  check('Shift+Tab comes back to one ring', rings.focus && rings.input === 'none' && rings.field !== 'none', JSON.stringify(rings));
+  await shot(A, 'share-focus');
   check('the link section says "Nur Personen mit Zugriff" at first', (await A.$eval('dialog.dt-share select[aria-label="Wer den Link nutzen kann"]', s => s.value)) === 'none');
 
   // search: one character does nothing, two give hits, the keyboard picks
@@ -501,6 +513,8 @@ const shot = async (page, name, width) => {
   await X.waitForFunction(() => document.querySelectorAll('.dt-pv-tile__thumb.is-drawn, .dt-pv-tile__thumb img').length >= 2, null, { timeout: 20000 });
   await X.waitForTimeout(600);
   await shot(X, 'public-folder-gallery');
+  const cut = await X.$$eval('.dt-pv-tile__thumb', boxes => boxes.map(b => { const pic = b.querySelector('img, .dt-pv-tile__draw svg'); if (!pic) { return true; } const o = b.getBoundingClientRect(); const i = pic.getBoundingClientRect(); return i.left >= o.left - 1 && i.top >= o.top - 1 && i.right <= o.right + 1 && i.bottom <= o.bottom + 1; }));
+  check('no picture of the gallery hangs out of its frame', cut.length === 3 && cut.every(Boolean), JSON.stringify(cut));
   const folderPayload = await X.evaluate(async t => (await fetch('/api/s/' + t)).json(), folderToken);
   check('the folder payload lists names and thumbnails only', folderPayload.kind === 'folder' && folderPayload.items.length === 3 && !JSON.stringify(folderPayload).includes('document'));
   await X.click('.dt-pv-tile:has-text("Galerie eins")');

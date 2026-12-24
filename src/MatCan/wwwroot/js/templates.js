@@ -1,6 +1,6 @@
 /* MatCan: the gallery of templates (/Templates, plan 6, docs/PLAN-TEMPLATES.md section 2). The page is a shell; this script loads the families from GET /api/templates/gallery
    ({ total, templates, occasions, formats, families: [{ key, name, occasion, variants: [...] }] }) and builds one tile per family: the thumbnail of the shown variant (drawn by designs.js when it
-   comes into view, three at a time), the family's name, small dots for the variants (a hover, focus or click shows that variant), "Ansehen" (the preview dialog with all pages: template-preview.js),
+   comes into view, three at a time; with a format filter the first variant of that format), the family's name, small dots for the variants (a hover or click shows that variant), "Ansehen" (the preview dialog with all pages: template-preview.js),
    "Vorlage verwenden" (a copy opens in the designer: create.js) and, where allowed, "Bearbeiten". The occasions are chips, the format a select, the search a field (250 ms debounce); the address
    keeps the state (?occasion=&format=&q=); more tiles come with an IntersectionObserver and a button. Names only through textContent. Needs dt-ui.js, dt-engine.js, designs.js, template-preview.js. */
 (function () {
@@ -87,9 +87,9 @@
     var variants = family.variants;
     var shown = 0;
     var boxes = {};
+    var label = variants.length > 1 ? family.name : variants[0].name;
     var media = el('a', { class: 'mat-tile__media dt-tpl__media dt-tg__media', href: '/Designs/Create?template=' + variants[0].id, 'data-preview-template': String(variants[0].id), 'aria-label': 'Vorlage „' + label + '“ ansehen' });
     var badge = variants.length > 1 ? el('span', { class: 'dt-tg__badge', text: variants.length + ' Varianten' }) : null;
-    var label = variants.length > 1 ? family.name : variants[0].name;
     var title = el('span', { class: 'dt-tile__title', text: label, title: label });
     var meta = el('span', { class: 'mat-tile__meta' });
     var dots = variants.length > 1 ? el('span', { class: 'dt-tg__dots', role: 'group', 'aria-label': 'Varianten von ' + family.name }) : null;
@@ -127,12 +127,13 @@
         var d = el('button', { type: 'button', class: 'dt-tg__dot', 'data-variant-id': String(v.id), 'aria-label': label, title: label, 'aria-pressed': 'false' });
         d.addEventListener('click', function () { show(i); });
         d.addEventListener('mouseenter', function () { show(i); });
-        d.addEventListener('focus', function () { show(i); });
         dots.appendChild(d);
       });
     }
     viewBtn.addEventListener('click', function () { if (window.DtTemplatePreview) { window.DtTemplatePreview.open(family, variants[shown].id); } });
-    show(0);
+    // a family is found when ONE variant has the format of the filter: the tile starts with that one, so the picture, "Ansehen" and "Vorlage verwenden" are what the person asked for
+    var wanted = state.format.toLowerCase();
+    show(Math.max(0, wanted ? variants.findIndex(function (v) { return (v.format || '').toLowerCase() === wanted; }) : 0));
     return article;
   }
 

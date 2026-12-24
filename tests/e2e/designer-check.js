@@ -789,6 +789,153 @@ async function typeInto(page, text) {
   await shot(phone, 'designer-390-selection.png');
   await phoneContext.close();
 
+  // ---------------------------------------------------------------------------------------- 21. what a click means, one undo per action, no empty texts (a design of its own)
+  const fineContext = await newContext(browser, { viewport: { width: 1440, height: 900 } });
+  const fine = await fineContext.newPage();
+  watch(fine, 'fine');
+  await login(fine, accounts.designer);
+  await openDesigner(fine, base, (await createDesign(fine, postJson, { preset: 'custom', width: 150, height: 100, unit: 'mm' })).id);
+  /** Puts elements on the empty page (each { kind, ...properties }) and resolves their ids. */
+  const lay = (p, list) => p.evaluate(async items => {
+    const app = window.DtDesigner.app;
+    app.deleteIds(app.elements().map(e => e.id));
+    const made = items.map(({ kind, ...rest }) => app.addElement(kind, rest));
+    app.select([]);
+    await window.DtDesigner.canvas.whenIdle();
+    return made;
+  }, list);
+  /** What a click `px` screen pixels beside a point of the page means: the id of the element or null. */
+  const hitAt = (p, x, y, dx, dy) => p.evaluate(a => { const D = window.DtDesigner; const k = D.app.scale(); const h = D.canvas.hitDeep({ x: a.x + a.dx / k, y: a.y + a.dy / k }, {}); return h ? h.node.id : null; }, { x, y, dx: dx || 0, dy: dy || 0 });
+
+  current = 'hit testing: ';
+  // lines of text without a gap, each only a few pixels high, the lower one in front of the upper one
+  const lineH = 1.6;
+  const lines = await lay(fine, [0, 1, 2, 3, 4, 5].map(i => ({ kind: 'text', text: 'Zeile ' + i, x: 20, y: 20 + i * lineH, w: 60, h: lineH, fontSize: 3 })));
+  const lineHits = [];
+  for (let i = 0; i < lines.length; i++) { lineHits.push(await hitAt(fine, 50, 20 + (i + 0.5) * lineH)); }
+  check('the middle of a small line of text hits that line, not its neighbour', lineHits.join() === lines.join(), lineHits.join() + ' / ' + lines.join());
+  const pair = await lay(fine, [{ kind: 'rect', x: 20, y: 20, w: 30, h: 10 }, { kind: 'rect', x: 20, y: 31.2, w: 30, h: 10 }]);
+  check('between two elements the nearer one counts, not the one in front', await hitAt(fine, 35, 30, 0, 2) === pair[0] && await hitAt(fine, 35, 31.2, 0, -2) === pair[1]);
+  const small = await lay(fine, [
+    { kind: 'rect', x: 10, y: 10, w: 120, h: 80 }, { kind: 'star', x: 30, y: 30, w: 5, h: 5 }, { kind: 'line', x: 60, y: 40, w: 40, h: 0 }, { kind: 'text', text: 'klein', x: 30, y: 60, w: 20, h: 4, fontSize: 9 },
+    { kind: 'ellipse', x: 90, y: 60, w: 20, h: 20, fill: null, stroke: '#000000', strokeWidth: 1 }, { kind: 'text', text: 'gedreht', x: 60, y: 60, w: 20, h: 4, fontSize: 9, rotation: 90 },
+  ]);
+  check('3 px beside a small thing on a big area: the small thing (star, line, text, ring, turned text)', await hitAt(fine, 35, 32.5, 3) === small[1] && await hitAt(fine, 80, 40, 0, 3) === small[2]
+    && await hitAt(fine, 40, 60, 0, -3) === small[3] && await hitAt(fine, 100, 60, 0, 3) === small[4] && await hitAt(fine, 68, 62, -3) === small[5]);
+  check('and further away the area itself, also in the middle of the ring', await hitAt(fine, 35, 32.5, 12) === small[0] && await hitAt(fine, 80, 40, 0, 12) === small[0] && await hitAt(fine, 100, 70) === small[0]);
+  await fine.evaluate(async id => { const D = window.DtDesigner; D.app.setProps([id], { locked: true }, { merge: false }); await D.canvas.whenIdle(); }, small[1]);
+  check('a locked element is not in the way', await hitAt(fine, 32.5, 32.5) === small[0]);
+  const inGroup = await fine.evaluate(async ids => { const D = window.DtDesigner; D.app.select(ids); D.app.group(); const g = D.app.sel[0]; D.app.setProps([g], { rotation: 90 }, { merge: false }); D.app.select([]); await D.canvas.whenIdle(); return g; }, (await lay(fine, [
+    { kind: 'text', text: 'oben', x: 40, y: 40, w: 30, h: lineH, fontSize: 3 }, { kind: 'text', text: 'unten', x: 40, y: 40 + lineH, w: 30, h: lineH, fontSize: 3 }])));
+  const inner = await fine.evaluate(id => { const D = window.DtDesigner; const g = D.app.element(id); return g.children.map(c => { const at = D.toWorld([g], { x: c.x + c.w / 2, y: c.y + c.h / 2 }); return { id: c.id, x: at.x, y: at.y }; }); }, inGroup);
+  check('the same inside a turned group', await hitAt(fine, inner[0].x, inner[0].y) === inner[0].id && await hitAt(fine, inner[1].x, inner[1].y) === inner[1].id);
+
+  current = 'one undo: ';
+  const sized = (await lay(fine, [{ kind: 'text', text: 'Ein Text, der in einem schmalen Kasten viele Zeilen braucht', x: 40, y: 20, w: 60, h: 20, fontSize: 18 }]))[0];
+  await selectIds(fine, [sized]);
+  await raf2(fine);
+  const corner = await handleCentre(fine, 'se');
+  const start = await nodeOf(fine, sized);
+  const undoBefore = await fine.evaluate(() => window.DtDesigner.app.undoStack.length);
+  await drag(fine, corner, { x: corner.x - 170, y: corner.y - 60 });
+  await idle(fine);
+  const dragged = await nodeOf(fine, sized);
+  check('dragging the corner of a text leaves a box that holds the text', dragged.w < 45 && dragged.h >= await fine.evaluate(e => window.DtDesigner.canvas.neededTextHeight(e), dragged) - 0.02, `${dragged.w} x ${dragged.h}`);
+  await fine.keyboard.press('Control+z');
+  await idle(fine);
+  const undone = await nodeOf(fine, sized);
+  check('and one undo takes it back completely', undone.w === start.w && undone.h === start.h && (await fine.evaluate(() => window.DtDesigner.app.undoStack.length)) === undoBefore, `${undone.w} x ${undone.h}`);
+  const grown = (await lay(fine, [{ kind: 'text', text: 'kurz', x: 40, y: 20, w: 40, h: 10, fontSize: 18 }]))[0];
+  await fine.evaluate(id => window.DtDesigner.canvas.startTextEdit(id), grown);
+  await typeInto(fine, 'ein langer Text, für den der Kasten wachsen muss');
+  const typed = await nodeOf(fine, grown);
+  await fine.keyboard.press('Control+z');
+  await idle(fine);
+  const untyped = await nodeOf(fine, grown);
+  check('typing a long text and the taller box are one step', typed.h > 10 && untyped.text === 'kurz' && untyped.h === 10, `${typed.h} -> ${untyped.text} ${untyped.h}`);
+
+  current = 'empty text: ';
+  await lay(fine, []);
+  const steps = () => fine.evaluate(() => ({ undo: window.DtDesigner.app.undoStack.length, redo: window.DtDesigner.app.redoStack.length, n: window.DtDesigner.app.elements().length }));
+  const stepsBefore = await steps();
+  await openPanel(fine, 'text');
+  await fine.click('.dt-textadd__btn[data-add="body"]');
+  await typeInto(fine, ' ');
+  const stepsAfter = await steps();
+  check('a new text that is left empty goes again and leaves no undo step', stepsAfter.n === stepsBefore.n && stepsAfter.undo === stepsBefore.undo && stepsAfter.redo === 0, JSON.stringify({ stepsBefore, stepsAfter }));
+  const emptied = (await lay(fine, [{ kind: 'text', text: 'war da', x: 40, y: 20, w: 40, h: 10 }]))[0];
+  await fine.evaluate(id => { const D = window.DtDesigner; D.app.setProps([id], { x: 41 }, { merge: false }); D.canvas.startTextEdit(id); }, emptied);
+  await fine.keyboard.press('Control+a');
+  await fine.keyboard.press('Delete');
+  await fine.keyboard.press('Escape');
+  await idle(fine);
+  const leftOver = (await steps()).n;
+  await fine.keyboard.press('Control+z');
+  await idle(fine);
+  check('a text that was emptied goes, one undo brings it back with its words', leftOver === 0 && (await nodeOf(fine, emptied) || {}).text === 'war da');
+  const holder = await fine.evaluate(async () => { const D = window.DtDesigner; const id = D.app.addElement('placeholder'); await D.canvas.whenIdle(); D.canvas.startTextEdit(id); return id; });
+  await fine.keyboard.press('Control+a');
+  await fine.keyboard.press('Delete');
+  await fine.keyboard.press('Escape');
+  await idle(fine);
+  check('a text with a field stays, with its field', /^\{\{\w+\}\}$/.test((await nodeOf(fine, holder) || {}).text || ''));
+
+  current = 'typing: ';
+  await lay(fine, []);
+  await fine.click('.dt-textadd__btn[data-add="heading"]');
+  await fine.waitForSelector('.dt-textedit');
+  await fine.keyboard.type('Unser ');
+  await fine.waitForTimeout(2200);          // longer than the autosave waits after the change (the new element)
+  await fine.keyboard.type('Tolles Fest');  // T would add a text when the field had been closed
+  check('a pause while typing does not end the text field (the autosave waits)', await fine.isVisible('.dt-textedit'));
+  await fine.keyboard.press('Escape');
+  await waitState(fine, 'saved', 12000);
+  check('and it stays one text, which is saved afterwards', (await state(fine)).elements.map(e => e.text).join('|') === 'Unser Tolles Fest', (await state(fine)).elements.map(e => e.text || e.type).join('|'));
+  // a field of the toolbar that is being used must not hold the autosave up (the text field stays open meanwhile)
+  await fine.evaluate(id => window.DtDesigner.canvas.startTextEdit(id, { selectAll: false }), (await state(fine)).elements[0].id);
+  await fine.keyboard.type('!');
+  await fine.click('#dt-ctx input[aria-label="Schriftgröße"]');
+  await fine.keyboard.press('Control+a');
+  await fine.keyboard.type('20');
+  await fine.keyboard.press('Enter');
+  await fine.waitForFunction(() => window.DtDesigner.app.elements()[0].fontSize === 20 && window.DtDesigner.app.saveState === 'saved', null, { timeout: 12000 });
+  check('a text field that was left for the toolbar does not stop the autosave', (await state(fine)).elements.map(e => e.text).join('|') === 'Unser Tolles Fest!', (await state(fine)).elements.map(e => e.text || e.type).join('|'));
+  // the button "Rückgängig" while a new text is still empty takes back only that text
+  await lay(fine, [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }]);
+  await fine.click('.dt-textadd__btn[data-add="body"]');
+  await fine.waitForSelector('.dt-textedit');
+  await fine.keyboard.press('Control+a');
+  await fine.keyboard.press('Delete');
+  await fine.click('#dt-undo');
+  await idle(fine);
+  check('undo while a new text is empty takes back that text and not the step before it', (await state(fine)).elements.map(e => e.type).join() === 'shape', (await state(fine)).elements.map(e => e.type).join());
+  // an emptied text with a field gets its words back: that is the undo, the step before it stays
+  await lay(fine, []);
+  const [box, priced] = await lay(fine, [{ kind: 'rect', x: 10, y: 10, w: 20, h: 20 }, { kind: 'text', text: 'Preis {{Preis}}', x: 40, y: 40, w: 60, h: 12 }]);
+  await fine.evaluate(ids => { const D = window.DtDesigner; D.app.setProps([ids[0]], { x: 50 }, { merge: false }); D.canvas.startTextEdit(ids[1]); }, [box, priced]);
+  await fine.keyboard.press('Control+a');
+  await fine.keyboard.press('Delete');
+  await fine.click('#dt-undo');
+  await idle(fine);
+  check('undo over an emptied text with a field brings back its words only', (await nodeOf(fine, priced)).text === 'Preis {{Preis}}' && (await nodeOf(fine, box)).x === 50, JSON.stringify([(await nodeOf(fine, priced)).text, (await nodeOf(fine, box)).x]));
+  // Ctrl+S takes the words along and leaves the field open
+  const rose = (await lay(fine, [{ kind: 'text', text: 'alt', x: 20, y: 20, w: 100, h: 12 }]))[0];
+  await fine.evaluate(id => window.DtDesigner.canvas.startTextEdit(id), rose);
+  await fine.keyboard.type('Rosen');
+  await fine.keyboard.press('Control+s');
+  await waitState(fine, 'saved', 12000);
+  const stored = async () => (await fine.evaluate(async () => (await (await fetch('/api/designs/' + location.pathname.match(/\d+/)[0])).json()).document.pages[0].elements.map(e => e.text || e.type).join('|')));
+  const byHand = await stored();
+  await fine.keyboard.type(' und Tulpen');
+  check('Ctrl+S while typing saves the words and the typing goes on', byHand === 'Rosen' && await fine.isVisible('.dt-textedit') && (await state(fine)).elements.length === 1, byHand);
+  // leaving the page from within the field: the words go along (the document itself was saved already)
+  const design = new URL(fine.url()).pathname.match(/\d+/)[0];
+  await fine.goto(base + '/Designs');
+  await fine.waitForTimeout(800);
+  const left = await fine.evaluate(async id => (await (await fetch('/api/designs/' + id)).json()).document.pages[0].elements.map(e => e.text || e.type).join('|'), design);
+  check('words that are still in the text field are saved when the page is left', left === 'Rosen und Tulpen', left);
+  await fineContext.close();
+
   // ---------------------------------------------------------------------------------------- done
   current = 'console: ';
   check('no console errors and no CSP violations', problems.length === 0, problems.slice(0, 6).join(' | '));
