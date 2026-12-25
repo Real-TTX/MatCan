@@ -447,13 +447,20 @@ const shot = async (page, name, width) => {
   const [zip] = await Promise.all([X.waitForEvent('download', { timeout: 60000 }), X.click('dialog.dt-pv-dl .dt-pv-opt:has-text("alle Seiten")')]);
   check('"PNG – alle Seiten" downloads a ZIP', /\.zip$/.test(zip.suggestedFilename()), zip.suggestedFilename());
   await X.waitForSelector('dialog.dt-pv-dl', { state: 'detached', timeout: 5000 }).catch(() => { });
-  // PDF / print: the print view is prepared (window.print is a no-op in the headless browser)
+  // PDF: one file with all pages, made in the browser of a visitor who is not signed in
+  await X.click('.dt-pv__download');
+  await X.waitForSelector('dialog.dt-pv-dl[open]');
+  const [pdf] = await Promise.all([X.waitForEvent('download', { timeout: 30000 }), X.click('dialog.dt-pv-dl .dt-pv-opt:has-text("PDF")')]);
+  const pdfRead = require('./pdf-read.js').readPdf(require('fs').readFileSync(await pdf.path()));
+  check('"PDF" downloads one file with all three pages', /Öffentliches Plakat\.pdf$/.test(pdf.suggestedFilename()) && pdfRead.problems.length === 0 && pdfRead.pages.length === 3, pdf.suggestedFilename() + ' ' + pdfRead.pages.length + ' ' + pdfRead.problems.join('; '));
+  await X.waitForSelector('dialog.dt-pv-dl', { state: 'detached', timeout: 5000 }).catch(() => { });
+  // print: the print view is prepared (window.print is a no-op in the headless browser)
   await X.evaluate(() => { window.__printed = 0; window.print = () => { window.__printed++; window.dispatchEvent(new Event('afterprint')); }; });
   await X.click('.dt-pv__download');
   await X.waitForSelector('dialog.dt-pv-dl[open]');
-  await X.click('dialog.dt-pv-dl .dt-pv-opt:has-text("PDF")');
+  await X.click('dialog.dt-pv-dl .dt-pv-opt:has-text("Drucken")');
   await X.waitForFunction(() => window.__printed === 1, null, { timeout: 20000 });
-  check('"PDF / Drucken" prepares the print view with all pages and prints', await X.evaluate(() => document.getElementById('dt-pv').getAttribute('data-print-pages') === '3'));
+  check('"Drucken" prepares the print view with all pages and prints', await X.evaluate(() => document.getElementById('dt-pv').getAttribute('data-print-pages') === '3'));
   check('the print view is emptied again and the @page rule is gone', await X.evaluate(() => document.getElementById('dt-pv-print').children.length === 0 && !document.documentElement.classList.contains('is-printing')));
   // phone
   const phoneCtx = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });

@@ -2,7 +2,7 @@
    GET /api/s/{token} (and /api/s/{token}/d/{id} for a design inside a shared folder) and draws with the render engine (DtEngine, the same code as the editor) from the document of the design with ITS OWN
    sample values: the server never sends rows of a data list. Everything is built with DOM APIs (no innerHTML); names only through textContent.
    - A design: the pages one below the other (drawn when they come near the window), page navigation (buttons, keys, "Seite 2 von 5"), zoom and fit (buttons, + - 0, Ctrl+wheel), a strip of thumbnails
-     for several pages; with "Herunterladen erlauben" also PNG of a page, PNG of all pages (ZIP) and PDF (the print view of this page: every page in mm, @page through the CSSOM).
+     for several pages; with "Herunterladen erlauben" also PNG of a page, PNG of all pages (ZIP), a PDF file (dt-pdf.js) and the print view of this page (every page in mm, @page through the CSSOM).
    - A folder: a gallery of its designs and subfolders; a design opens in the viewer, a breadcrumb inside the shared folder leads back (?f=<folder>, ?d=<design>; the browser's back button works).
    A dead link answers 404 and shows the friendly page of "Dieser Link ist nicht mehr gültig". */
 (function () {
@@ -520,7 +520,14 @@
         return chain.then(function () { status.textContent = 'Die ZIP-Datei wird gepackt …'; return engine.zip(files); }).then(function (zip) { triggerDownload(zip, base + '.zip'); toast('Die ZIP-Datei wird heruntergeladen.', 'success'); });
       }));
     }
-    list.appendChild(option('printer', 'PDF / Drucken', 'Öffnet den Druckdialog mit allen Seiten. Dort kannst du auch als PDF speichern.', function () {
+    list.appendChild(option('file-text', 'PDF', pages > 1 ? 'Alle ' + pages + ' Seiten in einer Datei.' : 'Als Datei, gestochen scharf.', function () {
+      status.textContent = 'Das PDF wird erstellt …';
+      return window.DtPdf.fromDesign(d, null, Object.assign({}, options, {
+        title: payload.name, lang: 'de',
+        onPage: function (n, total) { if (total > 1) { status.textContent = 'Seite ' + (n + 1) + ' von ' + total + ' wird erstellt …'; } },
+      })).then(function (blob) { triggerDownload(blob, base + '.pdf'); toast('Das PDF wird heruntergeladen.', 'success'); });
+    }));
+    list.appendChild(option('printer', 'Drucken', 'Öffnet den Druckdialog mit allen Seiten.', function () {
       status.textContent = 'Die Druckansicht wird vorbereitet …';
       return printAll(d, options).then(function () { return true; });
     }));
