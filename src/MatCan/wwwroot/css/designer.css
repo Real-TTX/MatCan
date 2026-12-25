@@ -273,7 +273,9 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-tb--sq { min-width: 1.75rem; width: 1.75rem; height: 1.75rem; padding: 0; }
 .dt-tb__size { display: inline-flex; align-items: center; gap: 2px; flex: none; margin: 0 2px; border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); padding: 0 2px; height: 2.25rem; }
 .dt-tb__size .dt-numwrap { width: 3.1rem; }
-.dt-tb__size .dt-num { height: 1.9rem; padding: 0 4px; text-align: center; border: 0; background: transparent; }
+.dt-tb__size .dt-num { position: relative; height: 1.9rem; padding: 0 2px; text-align: center; border: 0; background: transparent; }
+/* the arrow of the list of sizes keeps no room for itself: it would cut the decimals off (41,8 pt) */
+.dt-tb__size .dt-num::-webkit-calendar-picker-indicator { position: absolute; right: -5px; top: 0; bottom: 0; margin: auto 0; padding: 0; width: 12px; }
 .dt-tb__size .dt-num:focus { box-shadow: none; background: var(--mat-surface-3); }
 .dt-tb__ic { position: relative; display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; margin-bottom: 3px; }
 .dt-tb__swatch { position: absolute; left: -1px; right: -1px; bottom: -5px; height: 4px; border-radius: 2px; background-color: var(--dt-swatch, transparent); box-shadow: inset 0 0 0 1px var(--mat-border-strong); }

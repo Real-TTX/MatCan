@@ -1176,7 +1176,8 @@
     var keepRatio = !g.column && (ev.shiftKey || g.texts.length > 0 || (corner && whole && !ev.altKey));
     var nb = resizedBox(frame, handle, p, keepRatio, g.column ? Math.min(frame.w, g.column.em) : min, g.isLine);
     if (g.isLine && g.single) { nb.h = Math.max(0, nb.h); nb.w = Math.max(0, nb.w); }
-    if (g.column) { nb = columnBox(g.column, nb); }
+    var words = g.column ? columnBox(g.column, nb) : null;
+    if (words) { nb = words.box; }
     var f = frame.w > 0 ? nb.w / frame.w : 1;
     if (g.texts.length) {
       // letters have a smallest and a largest size: the drag stops there
@@ -1193,7 +1194,7 @@
         var r = app.locate(it.id, false);
         if (!r) { return; }
         layBack(r.el, it);     // always from the start of the drag: else every frame would round what the one before it rounded
-        if (g.single) { D.setBox(r.el, nb); return; }
+        if (g.single) { D.setBox(r.el, nb); if (words) { Object.assign(r.el, words.style); } return; }
         var w = it.w * fx;
         var h = it.h * fy;
         D.setBox(r.el, { x: nb.x + (it.x + it.w / 2 - frame.x) * fx - w / 2, y: nb.y + (it.y + it.h / 2 - frame.y) * fy - h / 2, w: w, h: h });
@@ -1236,14 +1237,26 @@
 
   function linesOf(layout) { return layout.lines.map(function (l) { return l.text; }).join('\n'); }
 
-  /** A side of a text was dragged to the width of `nb`: the text wraps anew in the size it is seen in and the box takes the height that needs; its upper edge stays. */
+  /**
+   * A side of a text was dragged to the width of `nb`: the text wraps anew in the size it is seen in and the box takes the height that needs; its upper edge stays. Only the width changes, never the
+   * letters: one that shrinks to its box keeps the seen size as its own, and when it was one line it breaks where the box gets too narrow for it. (On an arc there is no second line: there the letters give way.)
+   */
   function columnBox(start, nb) {
     var e = start.orig;
-    if (!e.wrap || e.curve) { return nb; }
-    var words = window.DtEngine.layoutText(textSpec(Object.assign({}, e, { w: nb.w }), shownText(e), 'none', start.pt)).height;
-    var h = D.round(start.room === null ? Math.max(e.h, words) : words + start.room, 2);
+    var style = { wrap: e.wrap, fontSize: e.fontSize, minFontSize: e.minFontSize };       // always all of them: the drag may come back to where it began
+    var shrinks = e.fit === 'shrink' && !e.curve;
+    if (e.curve || (!e.wrap && !shrinks)) { return { box: nb, style: style }; }
+    var wide = { fit: 'none', fontSize: start.pt, width: nb.w };
+    if (!e.wrap) {
+      var line = drawnLayout(e, wide);
+      style.wrap = line.width + line.indent > nb.w + 0.001;
+      if (!style.wrap) { return { box: nb, style: Object.assign(style, D.text.hold(Object.assign({}, e, nb), start.pt)) }; }
+    }
+    var words = drawnLayout(e, Object.assign(wide, { wrap: true })).height;
+    var h = D.round(start.room === null ? Math.max(e.h, Math.ceil(words * 100) / 100) : words + start.room, 2);
     var m = D.rotateVec({ x: 0, y: (h - nb.h) / 2 }, e.rotation || 0);
-    return { x: nb.x + m.x, y: nb.y + nb.h / 2 + m.y - h / 2, w: nb.w, h: h };
+    var box = { x: nb.x + m.x, y: nb.y + nb.h / 2 + m.y - h / 2, w: nb.w, h: h };
+    return { box: box, style: shrinks ? Object.assign(style, D.text.hold(Object.assign({}, e, box, style), start.pt)) : style };
   }
 
   /**
@@ -1453,32 +1466,27 @@
 
   function cssFont(family) { return "'" + String(family || 'sans-serif').replace(/[\u0000-\u001f"'\\;{}<>,]/g, ' ').trim() + "', sans-serif"; }
 
-  function textSpec(e, text, fit, size) {
-    return {
-      text: e.uppercase ? text.toUpperCase() : text, fontFamily: e.fontFamily, fontSize: size, fontWeight: e.fontWeight, italic: e.italic,
-      letterSpacing: e.letterSpacing, lineHeight: e.lineHeight, wrap: e.wrap, fit: fit, minFontSize: e.minFontSize, width: e.w, height: e.h, unit: app.unit(),
-      indent: e.list === 'bullet' ? 1.1 : (e.list === 'number' ? 1.7 : 0),
-    };
+  /** A text laid out the way the engine draws it: the size that "shrink" gives it, the list, the placeholders; `over` = asked differently (designer.text.js). */
+  function drawnLayout(e, over) { return D.text.layout(e, over); }
+
+  /** The patch for a text that got other words: its spans follow them, its box grows. */
+  function wordsPatch(e, value) {
+    var text = value.slice(0, 5000);
+    return D.text.patch(e, { text: text, spans: D.text.rebase(e.spans, e.text, text) });
   }
-
-  /** The words of a text as people see them (the placeholders filled in). */
-  function shownText(e) { return window.DtEngine.resolveText(e.text, app.doc.fields, app.values || app.computeValues(), app.doc.locale, 'empty'); }
-
-  /** A text laid out the way the engine draws it: the size that "shrink" gives it, the list, the placeholders. */
-  function drawnLayout(e) { return window.DtEngine.layoutText(textSpec(e, shownText(e), e.fit, e.fontSize)); }
 
   function placeTextEdit() {
     if (!textEdit) { return; }
     var r = app.locate(textEdit.id, false);
     if (!r) { endTextEdit(false); return; }
-    var e = r.el;
     var k = app.scale();
     var ta = textEdit.el;
     var raw = ta.value;
-    // The size that "shrink" gives the text as it is drawn (the placeholders resolved) stays while the raw text is edited; the height comes from the raw text.
-    var resolved = window.DtEngine.resolveText(raw, app.doc.fields, app.values || {}, app.doc.locale, 'empty');
-    var shown = window.DtEngine.layoutText(textSpec(e, resolved, e.fit, e.fontSize));
-    var layout = window.DtEngine.layoutText(textSpec(e, raw, 'none', shown.fontSizePt));
+    // the box, the line breaks and the size it will have when the field closes: people see while they type how it grows
+    var e = raw === r.el.text ? r.el : Object.assign({}, r.el, wordsPatch(r.el, raw));
+    // the size is that of the words as they are drawn (the placeholders resolved), the height of the field comes from the raw text (a document without fields leaves the placeholders in it)
+    var bare = Object.assign({}, app.doc, { fields: [] });
+    var layout = window.DtEngine.layoutText(Object.assign(window.DtEngine.textSpec(Object.assign({}, e, { curve: 0 }), bare, {}, 'token'), { fit: 'none', fontSize: D.text.sizeOf(e) }));
     var padTop = 0;
     if (e.h > 0 && e.valign === 'middle') { padTop = Math.max(0, (e.h - layout.height) / 2); }
     else if (e.h > 0 && e.valign === 'bottom') { padTop = Math.max(0, e.h - layout.height); }
@@ -1510,17 +1518,11 @@
 
   /** The height the text of an element needs with some properties overridden (for a change of the font, size, spacing ... that must keep the text inside its box). */
   function neededTextHeight(e, overrides) {
-    var t = Object.assign({}, e, overrides || {});
-    return D.round(window.DtEngine.layoutText(textSpec(t, shownText(t), 'none', t.fontSize)).height, 2);
+    return D.round(drawnLayout(D.text.applied(e, overrides || {}), { fit: 'none' }).height, 2);
   }
 
-  /** Adds `h` to a patch of a text element when the new style needs a taller box (a box never shrinks by itself). */
-  function textPatch(e, patch) {
-    if (e.type !== 'text' || e.fit === 'shrink' || e.curve || patch.fit === 'shrink') { return patch; }
-    var h = neededTextHeight(e, patch);
-    if (h > e.h + 0.01) { patch.h = h; }
-    return patch;
-  }
+  /** Completes a patch of a text element with the box the new style or the new words need (a box never shrinks by itself): D.text.patch. */
+  function textPatch(e, patch) { return D.text.patch(e, patch); }
 
   function startTextEdit(id, options) {
     var r = app.locate(id, false);
@@ -1587,7 +1589,7 @@
     if (g) { g.removeAttribute('display'); }
     var r = commit ? app.locate(edit.id, false) : null;
     if (r && !/\S/.test(value)) { leaveEmpty(r.el, edit.original); }
-    else if (r && value !== edit.original) { app.setProps([edit.id], textPatch(r.el, { text: value.slice(0, 5000) }), { merge: false }); }   // the text and the taller box are one step
+    else if (r && value !== edit.original) { app.setProps([edit.id], wordsPatch(r.el, value), { merge: false }); }   // the text and the larger box are one step
     drawOverlay();
     app.emit('editing', false);
   }
@@ -1598,7 +1600,7 @@
     var value = r ? textEdit.el.value : '';
     if (!r || value === textEdit.original || !/\S/.test(value)) { return; }
     textEdit.original = value;
-    app.setProps([textEdit.id], textPatch(r.el, { text: value.slice(0, 5000) }), { merge: false });
+    app.setProps([textEdit.id], wordsPatch(r.el, value), { merge: false });
   }
 
   function isTyping() { return !!textEdit && document.activeElement === textEdit.el; }

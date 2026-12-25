@@ -567,6 +567,7 @@
     D.walkDoc(doc, function (e) {
       add(e.color); add(e.stroke); add(typeof e.fill === 'string' ? e.fill : null);
       if (e.fill && typeof e.fill === 'object') { e.fill.stops.forEach(function (s) { add(s.color); }); }
+      (e.spans || []).forEach(function (s) { add(s.color); });
       if (e.outline) { add(e.outline.color); }
       if (e.background && typeof e.background === 'object') { add(e.background.color); }
       if (e.border) { add(e.border.color); }
@@ -1270,7 +1271,9 @@
         list.forEach(function (id) {
           var e = app.locate(id, false).el;
           var p = typeof patch === 'function' ? patch(e) : patch;
+          var words = e.text;
           Object.keys(p).forEach(function (k) { e[k] = p[k]; });
+          D.text.settleSpans(e, p, words);
         });
       }, { merge: o.merge === false ? undefined : (o.merge || 'props:' + list.join(',') + ':' + (typeof patch === 'function' ? 'fn' : Object.keys(patch).join(','))), mergeMs: o.mergeMs, render: o.render || 'now', structure: !!o.structure, reason: 'props' });
     };
@@ -1666,7 +1669,7 @@
         var swap = function (all, k) { return same(k) ? '{{' + newKey + '}}' : all; };
         D.walkDoc(doc, function (e) {
           if (e.showIf && same(e.showIf)) { e.showIf = newKey; }
-          if (e.type === 'text') { e.text = e.text.replace(TOKEN_PATTERN, swap); }
+          if (e.type === 'text') { var renamedWords = D.text.replaceWords(e, TOKEN_PATTERN, swap); e.text = renamedWords.text; if (e.spans) { e.spans = renamedWords.spans; } }
           if (e.type === 'qr' || e.type === 'barcode') { e.value = e.value.replace(TOKEN_PATTERN, swap); }
           if (e.type === 'image' && e.source && e.source.field && same(e.source.field)) { e.source = { field: newKey }; }
           if (e.type === 'imageStrip') { e.items = e.items.map(function (it) { return it && it.field && same(it.field) ? { field: newKey } : it; }); }
@@ -1693,7 +1696,7 @@
       if (!e || e.type !== 'text' || e.locked) { D.toast('Wähle zuerst ein Textelement aus.', 'warning'); return false; }
       var text = e.text;
       var glue = text === '' || /\s$/.test(text) ? '' : ' ';
-      app.setProps([e.id], { text: (text + glue + token).slice(0, 5000) }, { merge: false });
+      app.setProps([e.id], D.canvas.textPatch(e, { text: (text + glue + token).slice(0, 5000), spans: e.spans }), { merge: false });
       return true;
     };
 

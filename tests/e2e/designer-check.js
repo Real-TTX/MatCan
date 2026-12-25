@@ -902,6 +902,123 @@ async function typeInto(page, text) {
   const m2 = await fine.evaluate(([g, t]) => window.DtDesigner.app.element(g).children.find(c => c.id === t), [groupId, mixed[1]]);
   check('and in a group, in one undo step', near(m2.fontSize / m1.fontSize, m2.w / m1.w, 0.02) && m2.fontSize < m1.fontSize - 1 && (await drawn(fine, mixed[1])).lines === m0.lines && await undoSize(fine) === beforeGroup + 1, JSON.stringify([m2.fontSize, m2.w]));
 
+  current = 'real size: ';
+  const sizeField = p => p.inputValue('#dt-ctx .dt-tb__size input');
+  const sizeButton = async (p, name) => { await p.click(`#dt-ctx .dt-tb__size button[aria-label="Schrift ${name}"]`); await idle(p); await raf2(p); };
+  /** The size a text is drawn in (pt) from the drawing itself, its box and the box of its letters on the page (150 x 100 mm, safe margin 4 mm). */
+  const seenAs = (p, id) => p.evaluate(i => {
+    const D = window.DtDesigner; const e = D.app.element(i); const t = document.querySelector(`#dt-page [data-el-id="${i}"] text`);
+    const b = D.boxOfPoints(D.worldCorners(e, D.app.locate(i, false).chain)); const ink = D.canvas.clientRectOf(i); const r = t.getBoundingClientRect(); const k = D.app.scale();
+    return { pt: Math.round(Number(t.getAttribute('font-size')) / 25.4 * 72 * 100) / 100, lines: t.querySelectorAll('tspan').length, x: b.x, y: b.y, w: b.w, h: b.h, right: b.x + b.w, bottom: b.y + b.h, fit: e.fit, wrap: e.wrap, over: Math.max(0, ink.left - r.left, r.right - ink.right) / k };
+  }, id);
+  const asField = pt => String(Math.round(pt * 10) / 10).replace('.', ',');
+  const inPage = v => v.x >= 3.98 && v.y >= 3.98 && v.right <= 146.02 && v.bottom <= 96.02;
+  const shrunk = (await lay(fine, [{ kind: 'text', text: 'Alles Liebe für dich', x: 45, y: 20, w: 40, h: 10, fontSize: 40, minFontSize: 6, fit: 'shrink', wrap: false, align: 'center' }]))[0];
+  await selectIds(fine, [shrunk]);
+  const r0 = await seenAs(fine, shrunk);
+  check('the size field shows the size a text that shrinks is seen in', r0.pt < 39 && await sizeField(fine) === asField(r0.pt), `${await sizeField(fine)} / ${r0.pt}`);
+  const steps1 = await undoSize(fine);
+  await sizeButton(fine, 'vergrößern');
+  const r1 = await seenAs(fine, shrunk);
+  check('"+" makes what is seen larger: the box grows on both sides of its middle, it still shrinks to fit', r1.pt > r0.pt && await sizeField(fine) === asField(r1.pt) && r1.w > r0.w && near(r1.x + r1.w / 2, r0.x + r0.w / 2, 0.02) && near(r1.y, r0.y, 0.01) && r1.fit === 'shrink' && r1.lines === 1 && r1.over < 1, JSON.stringify([r0, r1]));
+  check('in one undo step', await undoSize(fine) === steps1 + 1);
+  const cornerBadge = await pull(fine, 'se', 40, 12);
+  check('the badge of a corner and the field agree', cornerBadge.replace(/\s?pt$/, '') === await sizeField(fine), `${cornerBadge} / ${await sizeField(fine)}`);
+  await fine.keyboard.press('Control+z'); await idle(fine);
+  for (let i = 0; i < 9; i++) { await sizeButton(fine, 'vergrößern'); }
+  const r2 = await seenAs(fine, shrunk);
+  check('where the width of the page ends the text wraps and the box grows downwards', r2.pt >= r1.pt * 2 && r2.lines >= 2 && r2.wrap && inPage(r2) && near(r2.y, r0.y, 0.01) && r2.h > r1.h * 2 && r2.over < 1, JSON.stringify(r2));
+  await sizeButton(fine, 'verkleinern');
+  check('"−" makes it smaller', (await seenAs(fine, shrunk)).pt < r2.pt);
+  for (let i = 0; i < 11; i++) { await fine.keyboard.press('Control+z'); } await idle(fine);
+  const steps2 = await undoSize(fine);
+  await fine.click('#dt-ctx .dt-tb__size input');
+  await fine.keyboard.press('Control+a'); await fine.keyboard.type('24'); await idle(fine); await raf2(fine);
+  const r3 = await seenAs(fine, shrunk);
+  check('a typed size is the size that is seen', r3.pt === 24 && r3.w > r0.w && await undoSize(fine) === steps2 + 1, JSON.stringify(r3));
+  await fine.keyboard.type('0'); await fine.keyboard.press('Backspace'); await idle(fine);
+  const r4 = await seenAs(fine, shrunk);
+  check('a digit too many leaves no larger box behind', r4.pt === 24 && r4.w === r3.w && r4.h === r3.h && await undoSize(fine) === steps2 + 1, JSON.stringify(r4));
+  await fine.keyboard.type('00'); await fine.keyboard.press('Enter'); await idle(fine); await raf2(fine);
+  const r5 = await seenAs(fine, shrunk);
+  check('a full page is the end: nothing leaves it, the field shows what is seen and a sentence says why', r5.pt > 24 && r5.pt < 300 && inPage(r5) && r5.over < 1 && await sizeField(fine) === asField(r5.pt) && /Die Seite ist voll/.test(await fine.evaluate(() => document.body.innerText)), JSON.stringify([r5, await sizeField(fine)]));
+  const fullSteps = await undoSize(fine);
+  await sizeButton(fine, 'vergrößern');
+  check('and "+" leaves everything as it is, without an undo step', (await seenAs(fine, shrunk)).pt === r5.pt && await undoSize(fine) === fullSteps);
+  await fine.keyboard.press('Control+z'); await idle(fine);
+  await fine.click('#dt-ctx button[aria-label="Abstand und Textfeld"]');
+  await fine.selectOption('select[aria-label="Passend machen"]', 'none'); await idle(fine);
+  const kept0 = await seenAs(fine, shrunk);
+  check('"Nicht verkleinern" keeps the size that is seen', kept0.fit === 'none' && kept0.pt === r0.pt && kept0.w === r0.w && kept0.lines === 1, JSON.stringify(kept0));
+  await fine.keyboard.press('Escape');
+  // typing longer words into such a box
+  const headline = (await lay(fine, [{ kind: 'text', text: 'Nicht älter,', x: 40, y: 30, w: 70, h: 14, fontSize: 32, minFontSize: 10, fit: 'shrink', wrap: false, align: 'center', valign: 'middle' }]))[0];
+  await selectIds(fine, [headline]);
+  const h0 = await seenAs(fine, headline);
+  const typingSize = p => p.evaluate(() => { const t = document.querySelector('.dt-textedit'); const r = t.getBoundingClientRect(); return { size: parseFloat(getComputedStyle(t).fontSize), w: r.width / window.DtDesigner.app.scale() }; });
+  await fine.evaluate(id => window.DtDesigner.canvas.startTextEdit(id), headline);
+  const t0 = await typingSize(fine);
+  await fine.keyboard.press('Control+a'); await fine.keyboard.type('Herzlichen Glückwunsch, liebe Oma!'); await raf2(fine);
+  const t1 = await typingSize(fine);
+  await fine.keyboard.press('Control+Enter'); await idle(fine);
+  const h1 = await seenAs(fine, headline);
+  check('longer words keep their size, while they are typed and afterwards: the box grows', near(t1.size, t0.size, 0.05) && t1.w > t0.w + 20 && h1.pt === h0.pt && h1.lines === 2 && inPage(h1) && h1.over < 1 && h1.fit === 'shrink', JSON.stringify([t0, t1, h0, h1]));
+  await fine.keyboard.press('Control+z'); await idle(fine);
+  check('one undo step takes the words and the box back', (await nodeOf(fine, headline)).text === 'Nicht älter,' && (await seenAs(fine, headline)).w === h0.w);
+  const column = (await lay(fine, [{ kind: 'text', text: 'Ein Absatz', x: 60, y: 70, w: 50, h: 20, fontSize: 16 }]))[0];
+  await fine.evaluate(id => window.DtDesigner.canvas.startTextEdit(id), column);
+  await typeInto(fine, 'Ein Absatz, der viel länger ist und mehr Platz braucht, als unter ihm noch frei ist, der also nach oben wächst');
+  const c1 = await seenAs(fine, column);
+  check('a column keeps its width and grows down to the margin, then upwards', c1.pt === 16 && c1.w === 50 && c1.y < 69 && inPage(c1) && c1.bottom > 95, JSON.stringify(c1));
+  const upright = (await lay(fine, [{ kind: 'text', text: 'Senkrecht', x: 100, y: 45, w: 40, h: 10, fontSize: 18, fit: 'shrink', wrap: false, rotation: 90 }]))[0];
+  await selectIds(fine, [upright]);
+  for (let i = 0; i < 6; i++) { await sizeButton(fine, 'vergrößern'); }
+  const u1 = await seenAs(fine, upright);
+  check('a turned text grows in its own direction and stays on the page', u1.pt > 30 && inPage(u1) && u1.h > 40, JSON.stringify(u1));
+  // a side handle changes the width, never the letters
+  const side = (await lay(fine, [{ kind: 'text', text: 'Drei kurze Worte', x: 20, y: 20, w: 50, h: 10, fontSize: 40, minFontSize: 6, fit: 'shrink', wrap: false }]))[0];
+  await selectIds(fine, [side]);
+  const s2 = await seenAs(fine, side);
+  await pull(fine, 'e', 150, 0);
+  const s3 = await seenAs(fine, side);
+  check('a wider box leaves the letters of a text that shrinks alone', s3.pt === s2.pt && s3.w > s2.w + 20 && s3.lines === 1 && s3.h === s2.h, JSON.stringify([s2, s3]));
+  await pull(fine, 'e', -330, 0);
+  const s4 = await seenAs(fine, side);
+  check('a narrower one wraps them and grows downwards', s4.pt === s2.pt && s4.w < s2.w && s4.lines > 1 && s4.h > s2.h && near(s4.y, s2.y, 0.02), JSON.stringify(s4));
+  await fine.keyboard.press('Control+z'); await fine.keyboard.press('Control+z'); await idle(fine);
+  const s5 = await nodeOf(fine, side);
+  check('two undos bring the box and its size back', s5.w === 50 && s5.fontSize === 40 && s5.wrap === false);
+
+  current = 'styled words: ';
+  const S0 = 'Hallo {{Name}} und danke';
+  const styled = (await lay(fine, [{ kind: 'text', text: S0, x: 20, y: 20, w: 110, h: 12, fontSize: 18, color: '#112233', spans: [{ start: 6, end: 14, weight: 700, color: '#ff0000' }, { start: 19, end: 24, italic: true }] }]))[0];
+  await selectIds(fine, [styled]);
+  const spansOf = async id => (await nodeOf(fine, id)).spans;
+  const inkOf = (p, id) => p.evaluate(i => Array.from(document.querySelectorAll(`#dt-page [data-el-id="${i}"] tspan tspan`)).map(t => [t.textContent, t.getAttribute('font-weight'), t.getAttribute('font-style'), t.getAttribute('fill')].join('/')).join(), id);
+  await fine.evaluate(() => { const app = window.DtDesigner.app; app.edit(doc => { doc.fields.push({ key: 'Name', label: 'Name', type: 'text', sample: 'Anna', decimals: null, category: null, required: false }); }); }); await idle(fine);
+  check('are drawn, a field takes the style of its place', await inkOf(fine, styled) === 'Anna/700//#ff0000,danke//italic/', await inkOf(fine, styled));
+  check('their colours belong to the design', (await fine.evaluate(() => window.DtDesigner.documentColours(window.DtDesigner.app.doc))).includes('#ff0000'));
+  await fine.evaluate(() => window.DtDesigner.app.updateField('Name', { key: 'Vorname' })); await idle(fine);
+  check('stay on their words when a field gets another key', JSON.stringify([(await nodeOf(fine, styled)).text, await spansOf(styled)]) === JSON.stringify(['Hallo {{Vorname}} und danke', [{ start: 6, end: 17, weight: 700, color: '#ff0000' }, { start: 22, end: 27, italic: true }]]) && await inkOf(fine, styled) === 'Anna/700//#ff0000,danke//italic/', JSON.stringify(await spansOf(styled)));
+  await fine.keyboard.press('Control+d'); await idle(fine);
+  const twin = (await state(fine)).sel[0];
+  check('a copy has them too', twin !== styled && JSON.stringify(await spansOf(twin)) === JSON.stringify(await spansOf(styled)));
+  await fine.keyboard.press('Control+b'); await idle(fine);
+  await fine.click('#dt-ctx button[aria-label="Fett"]'); await idle(fine);
+  check('bold for the whole text takes the weight of its words, nothing else', (await spansOf(twin)).every(x => x.weight === undefined) && (await spansOf(twin)).some(x => x.color === '#ff0000') && (await spansOf(twin)).some(x => x.italic), JSON.stringify(await spansOf(twin)));
+  await fine.evaluate(id => window.DtDesigner.app.setProps([id], { text: 'Neue Worte' }), twin); await idle(fine);
+  check('new words without styles drop them, the property goes', !('spans' in await nodeOf(fine, twin)));
+  await fine.evaluate(id => window.DtDesigner.canvas.startTextEdit(id, { selectAll: false }), styled);
+  await fine.keyboard.type(' schön'); await fine.keyboard.press('Control+Enter'); await idle(fine);
+  check('words that are typed behind a styled one take its style', JSON.stringify((await spansOf(styled))[1]) === JSON.stringify({ start: 22, end: 33, italic: true }), JSON.stringify(await spansOf(styled)));
+  check('the rule for changed words', await fine.evaluate(() => {
+    const r = window.DtDesigner.text.rebase; const s = [{ start: 4, end: 8, weight: 700 }]; const same = (a, b) => JSON.stringify(a.map(x => [x.start, x.end])) === JSON.stringify(b);
+    //      0123456789ab
+    const t = 'abcdEFGHijkl';
+    return same(r(s, t, 'abcdEFxGHijkl'), [[4, 9]]) && same(r(s, t, 'abcdEFGHxijkl'), [[4, 9]]) && same(r(s, t, 'abcdxEFGHijkl'), [[5, 9]]) && same(r(s, t, 'abxcdEFGHijkl'), [[5, 9]]) && same(r(s, t, 'abcdEHijkl'), [[4, 6]]) && same(r(s, t, 'abcijkl'), []) &&
+      same(r(s, t, 'abGHijkl'), [[2, 4]]) && same(r(s, t, 'abcdEFkl'), [[4, 6]]) && same(r(s, t, 'abcdXYijkl'), [[4, 6]]) && same(r([{ start: 0, end: 4, weight: 700 }], t, 'xabcdEFGHijkl'), [[0, 5]]) && same(r(s, t, 'abcdEFGHijklm'), [[4, 8]]);
+  }));
+
   current = 'small frames: ';
   const tiny = await lay(fine, [{ kind: 'icon', x: 30, y: 30, w: 3, h: 3 }, { kind: 'text', text: 'klein', x: 60, y: 30, w: 30, h: 3.5, fontSize: 8 }, { kind: 'rect', x: 40, y: 60, w: 40, h: 25 }, { kind: 'rect', x: 50, y: 87, w: 20, h: 8 }]);
   /** What a press on these places of an element (parts of its box) would catch: the names of the handles, empty = the element itself. */

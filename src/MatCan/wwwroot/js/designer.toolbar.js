@@ -287,7 +287,7 @@
         };
         var valign = D.ui.segmented({ label: 'Senkrechte Ausrichtung', value: e0.valign, options: [{ value: 'top', icon: 'align-start-horizontal', title: 'Oben' }, { value: 'middle', icon: 'align-center-horizontal', title: 'Mitte' }, { value: 'bottom', icon: 'align-end-horizontal', title: 'Unten' }], onChange: function (v) { applyProps(ctx0.ids, { valign: v }, false); valign.set(v); } });
         var wrap = D.ui.switchBox({ label: 'Zeilenumbruch', value: e0.wrap, onChange: function (v) { app.setProps(ctx0.ids, textPatch(function () { return { wrap: v }; }), { merge: false }); } });
-        var fitSel = D.ui.select({ label: 'Passend machen', value: e0.fit, items: [['none', 'Nicht verkleinern'], ['shrink', 'Verkleinern, bis es passt']], onChange: function (v) { applyProps(ctx0.ids, { fit: v }, false); minField.hidden = v !== 'shrink'; } });
+        var fitSel = D.ui.select({ label: 'Passend machen', value: e0.fit, items: [['none', 'Nicht verkleinern'], ['shrink', 'Verkleinern, bis es passt']], onChange: function (v) { app.setProps(ctx0.ids, textPatch(function () { return { fit: v }; }), { merge: false }); minField.hidden = v !== 'shrink'; } });
         var minInput = D.ui.number({ value: e0.minFontSize, min: 0.5, max: 1000, step: 0.5, digits: 2, suffix: 'pt', label: 'Kleinste Größe', onInput: function (v) { applyProps(ctx0.ids, { minFontSize: D.round(v, 2) }, 'minfont'); } });
         var minField = D.ui.field('Kleinste Größe', minInput.el);
         minField.hidden = e0.fit !== 'shrink';
@@ -313,20 +313,20 @@
     c.refresh(syncFam);
     out.push(famBtn);
 
-    var size = D.ui.number({ value: c.first().fontSize, min: 1, max: 1000, step: 1, digits: 1, label: 'Schriftgröße',
-      onInput: function (v) { app.setProps(c.ids, textPatch(function () { return { fontSize: D.round(v, 2) }; }), { merge: 'tb:size:' + c.ids.join(','), mergeMs: 1000 }); } });
+    var seenSize = function () { var e = c.first(); if (e) { size.set(D.text.sizeOf(e)); } };
+    var size = D.ui.number({ value: D.text.sizeOf(c.first()), min: 1, max: 1000, step: 1, digits: 1, label: 'Schriftgröße',
+      onInput: function (v) { D.text.setSize(c.ids, v, 'tb:size:' + c.ids.join(',')); }, onCommit: seenSize });
     size.input.setAttribute('list', 'dt-sizes');
     size.input.disabled = c.disabled;
     var step = function (dir) {
-      var e = c.first();
-      var next = dir > 0 ? SIZES.find(function (s) { return s > e.fontSize + 0.01; }) : SIZES.slice().reverse().find(function (s) { return s < e.fontSize - 0.01; });
-      next = next || Math.max(1, e.fontSize + dir);
-      app.setProps(c.ids, textPatch(function () { return { fontSize: next }; }), { merge: false });
+      var seen = D.text.sizeOf(c.first());
+      var next = dir > 0 ? SIZES.find(function (s) { return s > seen + 0.01; }) : SIZES.slice().reverse().find(function (s) { return s < seen - 0.01; });
+      D.text.setSize(c.ids, next || Math.max(1, seen + dir));
     };
     var minus = D.ui.iconButton('minus', 'Schrift verkleinern', function () { step(-1); }, { cls: 'dt-tb dt-tb--sq', disabled: c.disabled });
     var plus = D.ui.iconButton('plus', 'Schrift vergrößern', function () { step(1); }, { cls: 'dt-tb dt-tb--sq', disabled: c.disabled });
     var sizeGroup = D.el('div', { class: 'dt-tb__size', role: 'group', 'aria-label': 'Schriftgröße' }, [minus, size.el, plus]);
-    c.refresh(function () { var e = c.first(); if (e) { size.set(e.fontSize); } });
+    c.refresh(seenSize);
     out.push(sizeGroup);
 
     out.push(c.colourButton({ label: 'Textfarbe', glyph: 'A', get: function () { var e = c.first(); return e ? e.color : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { color: v }, final ? false : 'colour', 1500); } } }));
@@ -722,7 +722,7 @@
     app.on('fonts', build);
     app.on('assets', function () { if (ctx && ctx.kind === 'strip') { build(); } });
     app.on('preview', refresh);
-    app.on('rendered', function () { if (ctx && (ctx.kind === 'qr' || ctx.kind === 'barcode')) { refresh(); } });
+    app.on('rendered', function () { if (ctx && (ctx.kind === 'qr' || ctx.kind === 'barcode' || ctx.kind === 'text')) { refresh(); } });   // a text is measured right when its font has arrived
     // bold / italic / underline typed while a text is edited
     app.on('format', function (which) {
       var e = app.single();
