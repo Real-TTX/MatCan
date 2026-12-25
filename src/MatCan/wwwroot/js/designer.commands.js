@@ -76,7 +76,9 @@
     if (!e || (e.type !== 'image' && (e.type !== 'imageStrip' || e.locked)) || !a.editable()) { return; }   // the lock holds the place of a picture, not the picture
     var id = e.id;
     if (!window.DtMedia) { D.toast('Der Bildbrowser ist nicht verfügbar.', 'danger'); return; }
-    window.DtMedia.pick({ title: e.type === 'imageStrip' ? 'Bild für den Platz wählen' : 'Bild wählen' }, function (key, asset) {
+    // a motif, a flag or a seal is replaced by one of its kind: the browser opens there
+    var kind = /^(deko|flag|icon)-/.exec((e.source && e.source.asset) || '');
+    window.DtMedia.pick({ title: e.type === 'imageStrip' ? 'Bild für den Platz wählen' : 'Bild wählen', tab: kind ? { deko: 'deko', flag: 'flags', icon: 'seals' }[kind[1]] : undefined }, function (key, asset) {
       if (!asset) { return; }
       a.addAssets([asset]);
       a.setSource(id, { asset: asset.key }, slot);

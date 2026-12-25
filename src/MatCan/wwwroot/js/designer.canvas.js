@@ -1402,7 +1402,7 @@
     lastTap = { id: hit.id, at: now };
   }
 
-  /** Double click / double tap: text is edited, a group lets you select the child under the pointer, an image goes to crop mode (hook for the crop UI). */
+  /** Double click / double tap: text is edited (also in a group), a group lets you select the child under the pointer, an image goes to crop mode (hook for the crop UI). */
   function editNode(hit, p) {
     if (!app.editable()) { return; }
     if (isFixed(hit.id) && !(hit.type === 'image' && !hit.source)) {   // an empty picture frame may be filled all the same
@@ -1412,7 +1412,11 @@
     if (hit.type === 'text') { startTextEdit(hit.id, { at: p }); return; }
     if (hit.type === 'group') {
       var h = hitDeep(p);
-      if (h) { var child = pick({ node: h.node, chain: h.chain }, true); app.select([child.id]); }
+      if (h) {
+        var child = pick({ node: h.node, chain: h.chain }, true);
+        app.select([child.id]);
+        if (child.type === 'text' && !isFixed(child.id)) { startTextEdit(child.id, { at: p }); }     // who double clicks words wants to write, and letters typed without the field are shortcuts
+      }
       return;
     }
     if (hit.type === 'image' || hit.type === 'imageStrip') { app.emit('node:dblclick', { node: hit, point: p }); }
@@ -1646,6 +1650,8 @@
       if (next && next.closest && next.closest('[data-keep-edit]')) { return; }
       setTimeout(function () { if (textEdit === edit && !edit.paused && document.activeElement !== field.el) { endTextEdit(true); } }, 0);
     });
+    document.addEventListener('pointerdown', onLeave, true);
+    document.addEventListener('focusin', onLeave, true);
     field.focus();
     var chips = !edit.sample && D.tokensOf(r.el.text).length > 0;
     if (chips && o.at) { var c = toClient(o.at); field.caretAt(c.x, c.y); }
@@ -1656,13 +1662,23 @@
     app.emit('editing', true);
   }
 
+  /**
+   * A press or the keys go somewhere else: the field closes and its words are in the document before whatever was pressed runs (a page, a download, Entf). The blur of the field is not enough: it
+   * stays open while the toolbar has the keys, and on a touch screen a button runs in the same moment. The canvas closes it by itself (onDown).
+   */
+  function onLeave(ev) {
+    var at = ev.target;
+    if (!textEdit || !at || !at.closest || at.closest('[data-keep-edit]') || (ev.type === 'pointerdown' ? viewport : textEdit.el).contains(at)) { return; }
+    endTextEdit(true);
+  }
+
   /** The words of the element (or the sample it shows) come into the text field. */
   function showWords(edit) {
     var e = app.element(edit.id);
     var s = edit.sample;
     edit.el.classList.toggle('is-sample', !!s);
     if (s) { edit.el.title = 'Beispiel für „' + D.fieldLabel(s.key) + '“'; } else { edit.el.removeAttribute('title'); }
-    edit.field.set(s ? { text: chipOf(s.key).text } : { text: e.text, spans: e.spans }, { plain: !!s, oneLine: !!s && /^(price|number)$/.test(s.type), max: s ? 2000 : 5000 });
+    edit.field.set(s ? { text: D.text.typedForm(D.fieldByKey(app.doc, s.key), chipOf(s.key).text, app.doc.locale) } : { text: e.text, spans: e.spans }, { plain: !!s, oneLine: !!s && /^(price|number)$/.test(s.type), max: s ? 2000 : 5000 });
   }
 
   function onTextKey(ev) {
@@ -1705,7 +1721,7 @@
       f.sample = value;
       f.type = s.type === 'text' && /\n/.test(value) ? 'multiline' : s.type;
       Object.assign(app.element(textEdit.id), box);
-    }, { steady: true, merge: 'sample:' + s.run, mergeMs: Infinity, render: 'soon', reason: 'field' });
+    }, { steady: true, merge: 'sample:' + s.run, mergeMs: Infinity, render: 'soon', reason: 'field', keepRedo: textEdit.field.replaying() });
     writing = false;
     var now = app.element(textEdit.id);        // in a turned group the text was moved so that the group stands still: the box to start from goes along
     s.base.box.x += now.x - box.x;
@@ -1749,6 +1765,8 @@
     var words = edit.field.words();
     textEdit = null;
     app.editing = null;
+    document.removeEventListener('pointerdown', onLeave, true);
+    document.removeEventListener('focusin', onLeave, true);
     edit.field.destroy();
     var g = gMap.get(edit.id);
     if (g) { g.removeAttribute('display'); }

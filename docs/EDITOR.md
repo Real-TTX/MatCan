@@ -76,9 +76,9 @@ sources (`setSource`), `computeValues`, assets (`assetUrl`, `addAssets`), and fo
 ### Coordinates, groups
 
 All geometry is in document units. A **group** holds its children in *page coordinates* (the frame before its own rotation); the group's `x,y,w,h` is the union of the children
-(kept by `D.fixGroups`), its rotation/flip apply around the centre of that box. Moving a group translates its descendants (`D.translate`), resizing scales them (`D.setBox`).
+(kept by `D.fixGroups`), its rotation/flip apply around the centre of that box. Moving a group translates its descendants (`D.translate`), resizing scales them (`D.setBox`). A child of a turned or mirrored group that changes its size moves that centre: `app.setProps` passes `steady`, and `D.fixGroups` moves the children back by as much, so the rest of the group stays where it is seen (not in a gesture, which computes every frame from its start).
 Pointer work on a node inside groups converts the pointer into its frame (`D.toFrame(chain, p)`), the overlay draws back to the page (`D.toWorld(chain, p)`).
-A click selects the top-level node (the whole group); a double click or a click while the selection is inside a group selects the child; Ctrl+click selects deep.
+A click selects the top-level node (the whole group); a double click or a click while the selection is inside a group selects the child (a double click on a text of a group opens it, too); Ctrl+click selects deep.
 
 During a drag the document is changed live but the engine does not run: the node's `<g>` gets a transform (move, rotate), a resize renders once per frame; on release the engine draws.
 
@@ -163,12 +163,14 @@ field open (`data-keep-edit`), also when an input of theirs has the keys (the ma
 
 A double click (tap) or Enter opens a field exactly over the element: size, line breaks, list marks, outline, turn and styles are those of the drawing, which is hidden meanwhile. Nobody sees `{{braces}}` there (nor in the layers: `D.elementTitle`); they are in the panel Daten and in the value of a QR code or barcode only.
 
-* **A text that is one field and nothing else** ("{{Name}}") edits the **sample** of the field (`edit.sample`, `writeSample`): people see and type the value, a price as it is shown (`D.text.typedValue`). Every letter goes into the field at once, so all texts with that field follow; the text keeps its placeholder, its box grows from the
+* **A text that is one field and nothing else** ("{{Name}}") edits the **sample** of the field (`edit.sample`, `writeSample`): people see and type the value, a price without the signs that group its digits (`D.text.typedForm`, `typedValue`). Every letter goes into the field at once, so all texts with that field follow; the text keeps its placeholder, its box grows from the
   box it had at the start; all of it is one undo step, and none when nothing changed in the end. An empty value is not taken: the old one comes back. A line break makes a `text` field `multiline`; in a number Enter closes. Such a value has one style: a marked part means the whole.
 * **Any other text**, and one whose value comes from the **row of a data list** (`app.fromList(key)`), edits its words, with every field as a **chip** (`.dt-textedit__field`) that shows its value (or its label, when it has none). A chip is one letter for the caret, the mouse and Backspace; nothing can be typed into it, deleting it takes the
   field out of the text. Such a text opens with the caret where the click was, not all marked, so that the first letter does not replace the field. The words come into the document when the field closes (one undo step), and on Ctrl+S or an autosave (`keepTextEdit`; the field stays open).
 * **How it works**: the words (raw text, spans, marked range) live in the script; `beforeinput` is cancelled and done there, then the page is drawn (`draw` changes only what differs). What cannot be cancelled (a keyboard that composes, dictation) the browser does and `read` takes the words back from the page; nothing is redrawn while letters
   are composed. So never change the nodes from outside: use `app.editing.field.set/insert/select/style`. Paste is plain text; words copied inside the editor keep their fields (a clipboard type of their own), others get what is seen.
+* **Nothing typed gets lost.** A press or the keys going anywhere outside the field and its toolbar (`[data-keep-edit]`) closes the field first (`onLeave` in `designer.canvas.js`), and `app.settle()` does it for whatever takes the element out of sight: another page, another selection, adding, copying or deleting a page.
+  A new command of that kind calls `app.settle()` before it reads the document. Characters that no output can draw (control characters) never come in (`DtEngine.printable`), and the engine leaves out those that a stored text or a list has.
 * **Undo in the field** (Strg+Z, Strg+Y): word by word, and in the right order also what the toolbar did to the text meanwhile (a size, bold for all: steps of the document, `app.undoTo`); the field stays open. The button in the top bar closes the field and takes the whole typing back.
 * **On a phone** the toolbar moves up to the edge of the keyboard while words are typed (`liftToolbar`, `visualViewport`), and a popover rests the field (`app.editing.pause()`): the keyboard goes, what is marked stays marked.
 * `app.editing` while it is open: `{ id, el, field, insert(token), commit(), changed(), words(), marked(), style(change, group, final), focus(), pause() }`.

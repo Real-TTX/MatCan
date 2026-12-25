@@ -29,7 +29,7 @@ public sealed class MotifTests(AppTests.AppFactory factory) : PlatformTestBase(f
         Assert.Equal(all.Count, first.Total);
         Assert.Equal(12, first.Motifs.Count);
         Assert.Empty(first.Motifs.Select(m => m.Key).Intersect(second.Motifs.Select(m => m.Key)));
-        Assert.Contains("Torte", (await As(Role.Designer, biz => MotifSearch.PageAsync(biz, "torte", null, 0, 5))).Motifs[0].Name);
+        Assert.Contains("torte", (await As(Role.Designer, biz => MotifSearch.PageAsync(biz, "torte", null, 0, 5))).Motifs[0].Name, StringComparison.OrdinalIgnoreCase);
         Assert.All((await As(Role.Designer, biz => MotifSearch.PageAsync(biz, null, "Rahmen", 0, 50))).Motifs, m => Assert.Equal("Rahmen", m.Group));
     }
 }

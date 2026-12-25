@@ -29,6 +29,7 @@
     var rows = [];              // the lines the page shows: { from, to, node, runs: [{ from, to, shown, node, style, and for a field: key, word, empty, label }] }
     var chips = new WeakMap();  // element of a chip -> its run
     var composing = false;
+    var covered = [];           // the fields that were marked when the keyboard began to compose
     var pressed = false;
     var sideways = false;       // the caret moves by an arrow key: it jumps over a chip
     var settling = 0;
@@ -148,6 +149,11 @@
       var spot = null;
       var mark = function (at, chip, part) { if (!spot) { spot = { at: at, from: chip ? chip[0] : at, to: chip ? chip[1] : at, part: part || 0 }; } };
       var chip = function (n, run) {
+        if (covered.indexOf(run) >= 0) {       // the field was marked when a keyboard began to compose over it: what stands here now took its place
+          if (node && n.contains(node)) { mark(raw.length + (node.nodeType === 3 ? offset : (offset > 0 ? n.textContent.length : 0))); }
+          raw += n.textContent;
+          return;
+        }
         var word = run.word;        // not from `text`: letters that are being composed before it have moved it there already
         var now = n.textContent;
         var lead = now !== run.shown && now.indexOf(run.shown) !== 0 && now.slice(-run.shown.length) === run.shown ? now.length - run.shown.length : 0;    // letters composed at its edge landed in it
@@ -209,6 +215,7 @@
     var made = new WeakSet();   // steps of the document that only carry the words of this field (a sample that follows, Strg+S)
     var edge = null;            // the last other step of the document when the words were changed last: a newer one was done after them, so it is undone before them
     var undoing = false;
+    var replaying = false;      // the words come from a step of this field, not from the keys
 
     function topStep() {
       for (var i = app.undoStack.length - 1; i >= 0; i--) { if (!made.has(app.undoStack[i])) { return app.undoStack[i]; } }
@@ -235,7 +242,9 @@
       anchor = state.anchor;
       head = state.head;
       last = null;
+      replaying = true;
       done();
+      replaying = false;
     }
 
     function undo() {
@@ -290,7 +299,7 @@
 
     function replace(from, to, words, kind) {
       var room = max - (text.length - (to - from));
-      words = String(words).replace(/\r\n?/g, '\n').replace(/\u0000/g, '');
+      words = window.DtEngine.printable(String(words).replace(/\r\n?/g, '\n'));
       if (oneLine) { words = words.replace(/\n+/g, ' '); }
       if (words.length > room) { words = words.slice(0, Math.max(0, room)).replace(/[\ud800-\udbff]$/, ''); }
       if (from === to && !words) { return; }
@@ -352,7 +361,7 @@
       var s = window.getSelection();
       var inside = s.rangeCount && el.contains(s.focusNode);
       var now = read(inside ? s.focusNode : null, inside ? s.focusOffset : 0);
-      var next = now.text.replace(/\r\n?/g, '\n').slice(0, max);
+      var next = window.DtEngine.printable(now.text.replace(/\r\n?/g, '\n')).slice(0, max);
       if (next !== text) {
         future = [];
         spans = D.text.rebase(spans, text, next) || [];
@@ -362,8 +371,20 @@
       done();
     }
     el.addEventListener('input', onInput);
-    el.addEventListener('compositionstart', function () { sync(); remember(null); composing = true; });
-    el.addEventListener('compositionend', function () { composing = false; onInput(); });
+    el.addEventListener('compositionstart', function () {
+      sync();
+      remember(null);
+      covered = [];
+      if (anchor !== head) { rows.forEach(function (row) { row.runs.forEach(function (r) { if (r.key && r.from >= start() && r.to <= end()) { covered.push(r); } }); }); }
+      composing = true;
+    });
+    el.addEventListener('compositionend', function () { composing = false; onInput(); covered = []; });
+    // Windows marks the space behind a double clicked word, too: what is typed over it would stick to the next word
+    el.addEventListener('dblclick', function () {
+      sync();
+      var at = markedWords();
+      if (at.from !== start() || at.to !== end()) { anchor = at.from; head = at.to; showMark(); o.range(); }
+    });
 
     el.addEventListener('keydown', function (ev) {
       if (ev.isComposing) { return; }
@@ -487,6 +508,8 @@
       redo: redo,
       /** This step of the document only carries the words of the field. */
       carries: function (step) { if (step) { made.add(step); } },
+      /** The words that change right now are those of an earlier or later step of the field. */
+      replaying: function () { return replaying; },
       destroy: function () {
         clearTimeout(settling);
         document.removeEventListener('selectionchange', onSelection);

@@ -1150,9 +1150,17 @@
     };
   }
 
+  // Characters no drawing can hold: XML refuses them, so one of them would break the whole picture. PowerPoint copies a line break as a vertical tab.
+  const UNPRINTABLE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/;
+  const printableChar = c => (c === '\u000b' || c === '\u000c' ? '\n' : '');
+
+  /** A text without the characters that nobody sees and no output can draw; a vertical tab and a form feed become a line break. */
+  function printable(text) { return UNPRINTABLE.test(text) ? text.replace(new RegExp(UNPRINTABLE, 'g'), printableChar) : text; }
+
   /** The words of a text as they are drawn: the values filled in, the upper case, and with each letter the style of its span. `value(token, key)` gives the text of a placeholder. */
   function drawnWords(e, locale, value) {
-    const resolved = replaceStyled(styledText(e.text, e.spans), TOKEN_PATTERN, value);
+    let resolved = replaceStyled(styledText(e.text, e.spans), TOKEN_PATTERN, value);
+    if (UNPRINTABLE.test(resolved.text)) resolved = replaceStyled(resolved, new RegExp(UNPRINTABLE, 'g'), printableChar);
     return e.uppercase ? upperStyled(resolved, locale) : resolved;
   }
 
@@ -3063,6 +3071,7 @@
     layoutText,
     textSpec,
     normalizeSpans,
+    printable,
     qrEncode,
     barcodeInfo,
     ptToUnit,

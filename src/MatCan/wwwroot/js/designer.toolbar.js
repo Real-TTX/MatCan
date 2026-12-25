@@ -363,15 +363,25 @@
     c.refresh(syncFam);
     out.push(famBtn);
 
-    var seenSize = function () { var e = c.first(); if (e) { size.set(D.text.sizeOf(e)); } };
+    var seenSize = function () {
+      var e = c.first();
+      if (!e) { return; }
+      var seen = D.text.sizeOf(e);
+      size.set(seen);
+      // "31+": the others are not as large, a number typed here makes them so
+      if (document.activeElement !== size.input && c.ids.map(app.element).some(function (x) { return !!x && x.type === 'text' && Math.abs(D.text.sizeOf(x) - seen) > 0.05; })) { size.input.value += '+'; }
+    };
     var size = D.ui.number({ value: D.text.sizeOf(c.first()), min: 1, max: 1000, step: 1, digits: 1, label: 'Schriftgröße',
       onInput: function (v) { D.text.setSize(c.ids, v, 'tb:size:' + c.ids.join(',')); }, onCommit: seenSize });
     size.input.setAttribute('list', 'dt-sizes');
     size.input.disabled = c.disabled;
     var step = function (dir) {
-      var seen = D.text.sizeOf(c.first());
-      var next = dir > 0 ? SIZES.find(function (s) { return s > seen + 0.01; }) : SIZES.slice().reverse().find(function (s) { return s < seen - 0.01; });
-      D.text.setSize(c.ids, next || Math.max(1, seen + dir));
+      // every text one step from its own size: a headline stays larger than the line below it
+      D.text.setSize(c.ids, function (e) {
+        var seen = D.text.sizeOf(e);
+        var next = dir > 0 ? SIZES.find(function (s) { return s > seen + 0.01; }) : SIZES.slice().reverse().find(function (s) { return s < seen - 0.01; });
+        return next || Math.max(1, seen + dir);
+      });
     };
     var minus = D.ui.iconButton('minus', 'Schrift verkleinern', function () { step(-1); }, { cls: 'dt-tb dt-tb--sq', disabled: c.disabled });
     var plus = D.ui.iconButton('plus', 'Schrift vergrößern', function () { step(1); }, { cls: 'dt-tb dt-tb--sq', disabled: c.disabled });

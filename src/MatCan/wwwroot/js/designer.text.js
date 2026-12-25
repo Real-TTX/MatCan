@@ -33,11 +33,12 @@
 
   /**
    * Gives texts the size people see. The boxes grow as far as the page has room; when that is not enough the size stops there (and a sentence says so).
+   * `pt`: one size for all of them, or a function (element) that gives each its own.
    * `mergeKey`: calls with the same key within a second are one undo step, and each of them starts from the box before the first one (typing 1-2-0 and a backspace leaves no box for 120).
    */
   function setSize(ids, pt, mergeKey) {
     var app = D.app;
-    pt = D.clamp(D.round(pt, 2), 1, 1000);
+    var wanted = function (e) { return D.clamp(D.round(typeof pt === 'function' ? pt(e) : pt, 2), 1, 1000); };
     var last = app.lastMerge;
     if (!typing || !mergeKey || typing.key !== mergeKey || !last || last.key !== mergeKey || Date.now() - last.at >= 1000) { typing = { key: mergeKey, texts: {} }; }
     var full = false;
@@ -45,8 +46,9 @@
     ids.map(app.element).filter(function (e) { return e && e.type === 'text'; }).forEach(function (e) {
       var from = typing.texts[e.id] = typing.texts[e.id] || { x: e.x, y: e.y, w: e.w, h: e.h, wrap: e.wrap, fit: e.fit, fontSize: e.fontSize, minFontSize: e.minFontSize };
       var start = Object.assign({}, e, from);
-      var p = Object.assign({}, from, patch(start, { fontSize: pt, minFontSize: Math.min(from.minFontSize, pt) }));
-      full = full || sizeOf(applied(e, p)) < pt - 0.01;
+      var size = wanted(e);
+      var p = Object.assign({}, from, patch(start, { fontSize: size, minFontSize: Math.min(from.minFontSize, size) }));
+      full = full || sizeOf(applied(e, p)) < size - 0.01;
       if (Object.keys(p).some(function (k) { return p[k] !== e[k]; })) { changes[e.id] = p; }
     });
     if (full) { D.toast('Größer geht es nicht: Die Seite ist voll.'); }
@@ -179,9 +181,8 @@
     }
     var next = applied(e, change);
     var asked = given('fontSize');
-    if (e.curve && e.fit !== 'shrink' && !asked) { return change; }
     var column = e.wrap && layout(e, null, oldValues).lines.some(function (l) { return !l.first; });
-    var widen = e.fit === 'shrink' || !e.wrap || (asked && !column);       // a text that never shrinks stands in a column somebody drew
+    var widen = e.fit === 'shrink' || !e.wrap || !!e.curve || (asked && !column);       // a text that never shrinks stands in a column somebody drew
     return Object.assign(change, grow(e, next, asked ? change.fontSize : sizeOf(e, oldValues), asked, widen, values || D.app.computeValues(), oldValues));
   }
 
@@ -351,19 +352,32 @@
 
   // ================================================================================================ the value of a field, typed on the canvas
 
+  /** The sign that groups the digits of the numbers of a field ("1.234"); '' for a field whose value is shown as it is typed. */
+  function groupSign(field, locale) {
+    if ((field.type !== 'price' && field.type !== 'number') || (field.type === 'number' && !D.isNum(field.decimals))) { return ''; }
+    return Engine.formatValue({ type: 'number', decimals: 0 }, '1234567', locale).replace(/\d/g, '').charAt(0);
+  }
+
+  /** The value of a field as it is typed: without the signs that group its digits. With them a digit more or less would leave "1.2345", and nobody could say what number that is. */
+  function typedForm(field, shown, locale) {
+    var sign = groupSign(field, locale);
+    return sign && /\d/.test(shown) ? shown.split(sign).join('') : shown;
+  }
+
   /**
-   * What somebody typed over the value they see becomes the sample of a field. A price is typed as it is shown: "1.234" is one thousand two hundred thirty-four where the point groups the digits
-   * (DtEngine.parseNumber takes a single separator for the decimal one).
+   * What somebody typed over the value they see becomes the sample of a field. "1.234" is one thousand two hundred thirty-four where the point groups the digits (DtEngine.parseNumber takes a single
+   * separator for the decimal one), "0.125" is not.
    */
   function typedValue(field, typed, locale) {
-    if ((field.type !== 'price' && field.type !== 'number') || (field.type === 'number' && !D.isNum(field.decimals))) { return typed; }
-    var group = Engine.formatValue({ type: 'price', decimals: 1 }, '1.5', locale).indexOf(',') >= 0 ? '.' : ',';
-    var grouped = group === '.' ? /^\s*[+-]?\d{1,3}\.\d{3}\D*$/ : /^\s*[+-]?\d{1,3},\d{3}\D*$/;
-    return grouped.test(typed) ? typed.replace(group, '') : typed;
+    var sign = groupSign(field, locale);
+    if (!sign) { return typed; }
+    if (sign !== '.' && sign !== ',') { return typed.split(sign).join(''); }
+    var grouped = sign === '.' ? /^\s*[+-]?[1-9]\d{0,2}\.\d{3}\D*$/ : /^\s*[+-]?[1-9]\d{0,2},\d{3}\D*$/;
+    return grouped.test(typed) ? typed.replace(sign, '') : typed;
   }
 
   D.text = {
     layout: layout, sizeOf: sizeOf, hold: hold, setSize: setSize, patch: patch, applied: applied, settleSpans: settleSpans, rebase: rebase, splice: splice, restyle: restyle, replaceWords: replaceWords,
-    state: state, toggle: toggle, setColour: setColour, typedValue: typedValue,
+    state: state, toggle: toggle, setColour: setColour, typedForm: typedForm, typedValue: typedValue,
   };
 })();

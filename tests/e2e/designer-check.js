@@ -1412,8 +1412,7 @@ async function typeInto(page, text) {
   await fine.keyboard.type('!');
   await fine.click('#dt-ctx input[aria-label="Schriftgröße"]');
   await fine.keyboard.press('Control+a');
-  await fine.keyboard.type('20');
-  await fine.keyboard.press('Enter');
+  await fine.keyboard.type('20');       // no Enter: that gives the keys back to the words
   await fine.waitForFunction(() => window.DtDesigner.app.elements()[0].fontSize === 20 && window.DtDesigner.app.saveState === 'saved', null, { timeout: 12000 });
   check('a text field that was left for the toolbar does not stop the autosave', (await state(fine)).elements.map(e => e.text).join('|') === 'Unser Tolles Fest!', (await state(fine)).elements.map(e => e.text || e.type).join('|'));
   // the button "Rückgängig" while a new text is still empty takes back only that text
@@ -1451,6 +1450,160 @@ async function typeInto(page, text) {
   const left = await fine.evaluate(async id => (await (await fetch('/api/designs/' + id)).json()).document.pages[0].elements.map(e => e.text || e.type).join('|'), design);
   check('words that are still in the text field are saved when the page is left', left === 'Rosen und Tulpen', left);
   await fineContext.close();
+
+  // ---------------------------------------------------------------------------------------- what is typed is never lost
+  {
+    current = 'typed words: ';
+    const keptContext = await newContext(browser, { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+    await keptContext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+    const kept = await keptContext.newPage();
+    watch(kept, 'typed words');
+    await login(kept, accounts.designer);
+    await openDesigner(kept, base, (await createDesign(kept, postJson, { preset: 'label-150x100' })).id);
+    const wordsOf = p => p.evaluate(() => window.DtDesigner.app.doc.pages.map(g => g.elements.map(e => e.text || e.type).join('|')));
+    const typeInto = async (p, id, words) => { await openText(p, id); await p.keyboard.press('Control+a'); await p.keyboard.type(words); };
+    let [line] = await texts(kept, [{ text: 'Alt', x: 20, y: 30, w: 80, h: 12 }]);
+    // the toolbar had the keys, so the field does not lose them when a page is added
+    await typeInto(kept, line, 'Neue Seite'); await pressTool(kept, 'Fett');
+    await kept.click('.dt-addpage'); await rest(kept);
+    check('adding a page keeps them', JSON.stringify(await wordsOf(kept)) === '["Neue Seite",""]' && !(await typing(kept)).open, JSON.stringify(await wordsOf(kept)));
+    await kept.evaluate(() => window.DtDesigner.app.setPage(0)); await rest(kept);
+    await typeInto(kept, line, 'Zweimal'); await pressTool(kept, 'Fett');
+    await kept.evaluate(() => window.DtDesigner.app.duplicatePage(0)); await rest(kept);
+    check('duplicating the page takes them along', JSON.stringify(await wordsOf(kept)) === '["Zweimal","Zweimal",""]', JSON.stringify(await wordsOf(kept)));
+    await kept.evaluate(() => { const app = window.DtDesigner.app; app.setPage(0); }); await rest(kept);
+    await typeInto(kept, line, 'Vor dem Löschen');
+    await kept.evaluate(() => { const app = window.DtDesigner.app; app.deletePage(0); }); await rest(kept);
+    await kept.evaluate(() => window.DtDesigner.app.undo()); await rest(kept);
+    check('a deleted page comes back with them', (await wordsOf(kept))[0] === 'Vor dem Löschen', JSON.stringify(await wordsOf(kept)));
+    await kept.evaluate(() => { const app = window.DtDesigner.app; app.setPage(0); }); await rest(kept);
+    // out of the toolbar into another place
+    await typeInto(kept, line, 'Zum Herunterladen'); await pressTool(kept, 'Kursiv');
+    await kept.click('#dt-download');
+    await kept.waitForSelector('.dt-downloaddlg'); await rest(kept);
+    check('a download has them', (await wordsOf(kept))[0] === 'Zum Herunterladen' && !(await typing(kept)).open, JSON.stringify(await wordsOf(kept)));
+    await kept.keyboard.press('Escape'); await kept.waitForSelector('.dt-downloaddlg', { state: 'detached' }).catch(() => {});
+    await typeInto(kept, line, 'Größe');
+    await kept.click('#dt-ctx input[aria-label="Schriftgröße"]'); await kept.keyboard.press('Control+a'); await kept.keyboard.type('20'); await kept.keyboard.press('Enter'); await rest(kept);
+    f = await typing(kept);
+    check('Enter in the size field gives the keys back to the words', f.open && f.keys, JSON.stringify(f));
+    await kept.keyboard.press('End'); await kept.keyboard.press('Backspace'); await rest(kept);
+    check('so the backspace takes a letter and not the text', (await typing(kept)).words === 'Größ' && (await state(kept)).elements.length === 1, JSON.stringify(await typing(kept)));
+    await keysOf(kept, 'Escape');
+
+    // a price as it is typed
+    current = 'typed values: ';
+    const money = [{ key: 'Preis', label: 'Preis', type: 'price', sample: '1234.5', decimals: 2 }, { key: 'Kilo', label: 'Kilo', type: 'number', sample: '0.125', decimals: 3 }, { key: 'Name', label: 'Vorname', type: 'text', sample: 'Anna' }];
+    const [price2, kilo, chipText] = await texts(kept, [{ text: '{{Preis}}', x: 10, y: 10, w: 60, h: 12 }, { text: '{{Kilo}}', x: 10, y: 30, w: 60, h: 12 }, { text: 'Hallo {{Name}}!', x: 10, y: 50, w: 100, h: 12 }], money);
+    await openText(kept, price2);
+    f = await typing(kept);
+    check('a price opens without the point that groups its digits', f.seen === '1234,50' && f.drawn[kilo] === '0,125', JSON.stringify(f));
+    await keysOf(kept, 'End', 'Backspace', 'Backspace', 'Backspace'); await writeIn(kept, '5'); await keysOf(kept, 'Escape');
+    f = await typing(kept);
+    check('one digit more is ten times as much', f.drawn[price2] === '12.345,00', JSON.stringify(f));
+    await openText(kept, kilo); await kept.keyboard.press('Control+a'); await writeIn(kept, '0.250'); await keysOf(kept, 'Escape');
+    check('0.250 is a quarter', (await typing(kept)).drawn[kilo] === '0,250', JSON.stringify(await typing(kept)));
+    await openText(kept, price2); await kept.keyboard.press('Control+a'); await writeIn(kept, '1.234'); await keysOf(kept, 'Escape');
+    check('1.234 is more than a thousand', (await typing(kept)).drawn[price2] === '1.234,00', JSON.stringify(await typing(kept)));
+
+    // a keyboard that composes, over a field that is marked
+    current = 'composing: ';
+    const keyboard = await keptContext.newCDPSession(kept);
+    await openText(kept, chipText); await mark(kept, 6, 14);
+    await keyboard.send('Input.imeSetComposition', { text: 'W', selectionStart: 1, selectionEnd: 1 });
+    await keyboard.send('Input.imeSetComposition', { text: 'Welt', selectionStart: 4, selectionEnd: 4 });
+    await keyboard.send('Input.insertText', { text: 'Welt' }); await rest(kept);
+    check('a word composed over a marked field takes its place', (await typing(kept)).words === 'Hallo Welt!', JSON.stringify(await typing(kept)));
+    await keysOf(kept, 'Escape', 'Control+z');
+
+    // what nobody sees
+    current = 'control characters: ';
+    await openText(kept, chipText); await kept.keyboard.press('Control+a');
+    await kept.evaluate(() => navigator.clipboard.writeText('eins\u000bzwei\u001b\ufffe')); await kept.keyboard.press('Control+v'); await rest(kept);
+    check('a line break of PowerPoint is a line break, the rest is gone', (await typing(kept)).words === 'eins\nzwei', JSON.stringify((await typing(kept)).words));
+    await keysOf(kept, 'Escape');
+    const drawnOdd = await kept.evaluate(async id => {
+      const D = window.DtDesigner; const app = D.app;
+      app.edit(doc => { doc.pages[app.pageIndex].elements.find(e => e.id === id).text = 'drei\u000bvier\u0007'; });
+      await D.canvas.whenIdle();
+      const xml = await window.DtEngine.toStandaloneSvg(app.doc, app.computeValues(), { page: app.pageIndex });
+      return { broken: !!new DOMParser().parseFromString(xml.replace(/<style[\s\S]*?<\/style>/g, ''), 'image/svg+xml').querySelector('parsererror'), lines: document.querySelector(`#dt-page g[data-el-id="${id}"]`).textContent };
+    }, chipText).catch(e => ({ broken: String(e) }));
+    check('a stored text with one is drawn and stays a picture that can be opened', drawnOdd.broken === false && drawnOdd.lines === 'dreivier', JSON.stringify(drawnOdd));
+
+    // marking with the mouse
+    current = 'double click in the field: ';
+    const [greeting] = await texts(kept, [{ text: 'Liebe Anna wird acht', x: 10, y: 20, w: 120, h: 12, align: 'left' }]);
+    await openText(kept, greeting, 0.1);
+    await mark(kept, 6, 11);        // what Windows marks: the word and the space behind it
+    await kept.evaluate(() => { const D = window.DtDesigner; D.app.editing.el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); }); await rest(kept);
+    await writeIn(kept, 'Mia');
+    check('the space behind the marked word stays', (await typing(kept)).words === 'Liebe Mia wird acht', JSON.stringify(await typing(kept)));
+    await keysOf(kept, 'Escape');
+
+    // several texts, a picture frame, an arc, a text in a group
+    current = 'several texts: ';
+    const [big, small] = await texts(kept, [{ text: 'Groß', x: 10, y: 10, w: 80, h: 20, fontSize: 36 }, { text: 'klein', x: 10, y: 50, w: 80, h: 10, fontSize: 12 }]);
+    const sizesNow = () => kept.evaluate(ids => ids.map(i => window.DtDesigner.text.sizeOf(window.DtDesigner.app.element(i))), [big, small]);
+    await selectIds(kept, [big, small]); await rest(kept);
+    check('the size field says that they differ', await kept.$eval('#dt-ctx input[aria-label="Schriftgröße"]', i => i.value) === '36+', await kept.$eval('#dt-ctx input[aria-label="Schriftgröße"]', i => i.value));
+    const stepsBefore = (await typing(kept)).undo;
+    await pressTool(kept, 'Schrift vergrößern'); await rest(kept);
+    const larger = await sizesNow();
+    check('"+" makes each of them larger from its own size, one undo step', larger[0] > 36 && larger[1] > 12 && larger[1] < 20 && (await typing(kept)).undo === stepsBefore + 1, JSON.stringify(larger));
+    const ink = await kept.evaluate(async () => {
+      const D = window.DtDesigner; const app = D.app;
+      app.edit(doc => { doc.pages[app.pageIndex].elements = []; doc.pages[app.pageIndex].background.color = '#101820'; }, { structure: true });
+      const e = app.newElement('frame'); app.addNodes([e]); await D.canvas.whenIdle();
+      const c = app.inkFor({ x: e.x, y: e.y, w: e.w, h: e.h });
+      app.edit(doc => { doc.pages[app.pageIndex].background.color = '#ffffff'; });
+      return c;
+    });
+    check('an empty picture frame on a dark page does not make the letters dark', ink.toLowerCase() === '#ffffff', ink);
+    const [arc] = await texts(kept, [{ text: 'Bogen', x: 45, y: 40, w: 60, h: 20, fontSize: 24, curve: 40, fit: 'none', wrap: false, align: 'center' }]);
+    await typeInto(kept, arc, 'Herzlich willkommen im Hofladen Wiesengrund'); await keysOf(kept, 'Escape');
+    const arcInk = await kept.evaluate(id => { const b = document.querySelector(`#dt-page g[data-el-id="${id}"]`).getBoundingClientRect(); const s = document.querySelector('#dt-page').getBoundingClientRect(); return { left: b.left - s.left, right: s.right - b.right }; }, arc);
+    check('longer words on an arc stay on the page', arcInk.left >= -1 && arcInk.right >= -1, JSON.stringify(arcInk));
+    const [first, second] = await texts(kept, [{ text: 'Oben', x: 20, y: 20, w: 60, h: 12 }, { text: 'Unten', x: 20, y: 40, w: 60, h: 12 }]);
+    await kept.evaluate(ids => { const app = window.DtDesigner.app; app.select(ids); app.group(); app.select([]); }, [first, second]); await rest(kept);
+    await openText(kept, second, 0.2); await rest(kept);
+    f = await typing(kept);
+    check('a double click on a text in a group opens it', f.open && f.words === 'Unten', JSON.stringify(f));
+    await writeIn(kept, 'Neu'); await keysOf(kept, 'Escape');
+
+    // the steps of a sample come and go with the style that was given in between
+    current = 'redo in the field: ';
+    const [sample] = await texts(kept, [{ text: '{{Name}}', x: 20, y: 20, w: 80, h: 14 }]);
+    await openText(kept, sample); await writeIn(kept, 'Berta'); await pressTool(kept, 'Fett'); await rest(kept);
+    await kept.evaluate(() => window.DtDesigner.app.editing.focus()); await rest(kept);
+    const heavy = async () => (await nodeOf(kept, sample)).fontWeight;
+    const bold = await heavy();
+    await keysOf(kept, 'Control+z', 'Control+z'); const backAt = [await heavy(), (await typing(kept)).samples.Name];
+    await keysOf(kept, 'Control+y', 'Control+y'); const againAt = [await heavy(), (await typing(kept)).samples.Name];
+    check('back and forth ends where it was', bold >= 600 && backAt[0] < 600 && againAt[0] === bold && againAt[1] === 'Berta', JSON.stringify([bold, backAt, againAt]));
+    await keysOf(kept, 'Escape');
+    await keptContext.close();
+
+    // the same with a finger: a button runs in the moment the finger leaves it, the field has the keys until then
+    current = 'typed words on a phone: ';
+    const tapContext = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+    const tapPage = await tapContext.newPage();
+    watch(tapPage, 'typed words on a phone');
+    await login(tapPage, accounts.designer);
+    await openDesigner(tapPage, base, (await createDesign(tapPage, postJson, { preset: 'label-150x100' })).id);
+    const [tapped] = await texts(tapPage, [{ text: 'Alt', x: 20, y: 30, w: 100, h: 14 }]);
+    const tapAt = await tapPage.evaluate(i => { const b = window.DtDesigner.canvas.clientRectOf(i); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; }, tapped);
+    await tapPage.touchscreen.tap(tapAt.x, tapAt.y); await tapPage.touchscreen.tap(tapAt.x, tapAt.y); await tapPage.waitForSelector('.dt-textedit'); await rest(tapPage);
+    await tapPage.keyboard.press('Control+a'); await tapPage.keyboard.type('Vom Handy');
+    await tapPage.tap('.dt-addpage'); await rest(tapPage);
+    check('"+" keeps them', JSON.stringify(await wordsOf(tapPage)) === '["Vom Handy",""]', JSON.stringify(await wordsOf(tapPage)));
+    const dots = await tapPage.$eval('.dt-thumb__more', b => { const r = b.getBoundingClientRect(); const a = getComputedStyle(b, '::after'); return { w: parseFloat(a.width), h: parseFloat(a.height), seen: r.width }; });
+    check('the menu of a page is as large as a finger', dots.w >= 43.5 && dots.h >= 43.5, JSON.stringify(dots));
+    await tapPage.evaluate(id => { const D = window.DtDesigner; D.app.setPage(0); D.app.select([id]); const r = D.canvas.clientRectOf(id); D.menu.open(D.contextItems(D.app.element(id)), { x: r.left + 20, y: r.top + 10 }); }, tapped);
+    await tapPage.waitForSelector('.dt-menu');
+    check('its menus name no keys', await tapPage.$$eval('.dt-menu__kbd', l => l.length > 0 && l.every(k => getComputedStyle(k).display === 'none')));
+    await tapContext.close();
+  }
 
   // ---------------------------------------------------------------------------------------- done
   current = 'console: ';

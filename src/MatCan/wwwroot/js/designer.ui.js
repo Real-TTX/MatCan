@@ -50,8 +50,11 @@
     input.addEventListener('input', function () { var v = parse(); if (v !== null && o.onInput) { o.onInput(v); } });
     input.addEventListener('keydown', function (ev) {
       ev.stopPropagation();
-      if (ev.key === 'Enter') { input.blur(); }
-      else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();       // or the key goes on to the words as a line break
+        input.blur();
+        if (D.app.editing && D.app.editing.focus) { D.app.editing.focus(); }     // the text field it was typed for is still open: the keys go back to the words
+      } else if (ev.key === 'ArrowUp' || ev.key === 'ArrowDown') {
         ev.preventDefault();
         var v = parse();
         if (v === null) { return; }

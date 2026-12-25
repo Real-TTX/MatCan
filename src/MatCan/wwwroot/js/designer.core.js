@@ -106,7 +106,9 @@
   /** Why the editor does not change: the person may only look, or the AI is working on the design right now. */
   D.roText = function () { return D.app && D.app.busy ? 'Die KI arbeitet gerade an diesem Design.' : 'Du darfst dieses Design nur ansehen.'; };
 
+  /** A message at the edge. One that is still there is not shown again: five presses on "+" at the largest size would leave a pile of the same sentence. */
   D.toast = function (message, tone) {
+    if (D.$$('.mat-toast .mat-alert__body').some(function (el) { return el.textContent === message; })) { return; }
     if (global.MatUi && global.MatUi.toast) { global.MatUi.toast(message, { tone: tone || undefined }); }
   };
 
@@ -799,7 +801,7 @@
     // ---------------------------------------------------------------------------------------- history
     function snapshot() { return { json: JSON.stringify(app.doc), sel: app.sel.slice(), page: app.pageIndex }; }
 
-    function pushHistory(mergeKey, mergeMs) {
+    function pushHistory(mergeKey, mergeMs, keepRedo) {
       var now = Date.now();
       if (mergeKey && app.lastMerge && app.lastMerge.key === mergeKey && now - app.lastMerge.at < (mergeMs || 1000)) {
         app.lastMerge.at = now;
@@ -807,7 +809,7 @@
       }
       app.undoStack.push(snapshot());
       if (app.undoStack.length > MAX_HISTORY) { app.undoStack.shift(); }
-      app.redoStack = [];
+      if (!keepRedo) { app.redoStack = []; }
       app.lastMerge = mergeKey ? { key: mergeKey, at: now } : null;
       app.emit('history');
     }
@@ -877,12 +879,12 @@
 
     /**
      * One change of the document = one undo step. The mutator gets the document and changes it in place.
-     * opts: steady (a child of a turned group changes its size: the rest of the group stays where it is), merge (key: changes with the same key within mergeMs are one step), render ('now' | 'soon' | 'none'), structure (elements, pages or fields added/removed/moved), reason.
+     * opts: keepRedo (the text field goes back and forth in its own steps), steady (a child of a turned group changes its size: the rest of the group stays where it is), merge (key: changes with the same key within mergeMs are one step), render ('now' | 'soon' | 'none'), structure (elements, pages or fields added/removed/moved), reason.
      */
     app.edit = function (mutator, opts) {
       if (!app.editable()) { return false; }
       var o = opts || {};
-      pushHistory(o.merge, o.mergeMs);
+      pushHistory(o.merge, o.mergeMs, o.keepRedo);
       mutator(app.doc);
       D.fixGroupsDoc(app.doc, o.steady);
       app.markDirty();
@@ -977,6 +979,7 @@
 
     // ---------------------------------------------------------------------------------------- selection
     app.select = function (ids, opts) {
+      if (app.editing && !(ids && ids.length === 1 && ids[0] === app.editing.id)) { app.settle(); }
       var next = (ids || []).filter(function (id, i, a) { return a.indexOf(id) === i && app.has(id); });
       // one selection lives in one list: the siblings of the first node
       if (next.length > 1) {
@@ -1001,11 +1004,14 @@
       app.select(list.filter(function (e) { return !e.locked && !e.hidden; }).map(function (e) { return e.id; }));
     };
 
+    /** What is typed in the open text field comes into the document and the field closes. Whatever takes its element out of sight (another page, another selection, deleting) does this first, or the words are gone. */
+    app.settle = function () { if (app.editing && app.editing.commit) { app.editing.commit(); } };
+
     // ---------------------------------------------------------------------------------------- pages
     app.setPage = function (index) {
       var i = D.clamp(index, 0, app.doc.pages.length - 1);
       if (i === app.pageIndex) { return; }
-      if (app.editing && app.editing.commit) { app.editing.commit(); }
+      app.settle();
       app.pageIndex = i;
       app.sel = [];
       app.emit('page');
@@ -1016,6 +1022,7 @@
     app.addPage = function (afterIndex) {
       if (!app.editable()) { return false; }
       if (app.doc.pages.length >= MAX_PAGES) { D.toast('Ein Design kann höchstens ' + MAX_PAGES + ' Seiten haben.', 'warning'); return false; }
+      app.settle();
       var at = D.isNum(afterIndex) ? afterIndex + 1 : app.doc.pages.length;
       var current = app.page();
       var makeId = D.pageIdMaker(app.doc);
@@ -1033,6 +1040,7 @@
     app.duplicatePage = function (index) {
       if (!app.editable()) { return false; }
       if (app.doc.pages.length >= MAX_PAGES) { D.toast('Ein Design kann höchstens ' + MAX_PAGES + ' Seiten haben.', 'warning'); return false; }
+      app.settle();
       var i = D.isNum(index) ? index : app.pageIndex;
       var source = app.doc.pages[i];
       if (!source) { return false; }
@@ -1052,6 +1060,7 @@
       if (!app.editable()) { return false; }
       var i = D.isNum(index) ? index : app.pageIndex;
       if (app.doc.pages.length < 2) { D.toast('Das Design braucht mindestens eine Seite.', 'warning'); return false; }
+      app.settle();
       app.edit(function (doc) {
         doc.pages.splice(i, 1);
         app.pageIndex = D.clamp(i > app.pageIndex ? app.pageIndex : (i === app.pageIndex ? Math.min(i, doc.pages.length - 1) : app.pageIndex - 1), 0, doc.pages.length - 1);
@@ -1135,6 +1144,7 @@
             // a star or a heart counts as the ellipse in its box: near enough for "light or dark"
             if (e.fill && e.shape !== 'line' && covers(e, l, e.shape !== 'rect')) { lay(fillAt(e.fill, e, { x: e.x + e.w / 2 + l.x, y: e.y + e.h / 2 + l.y }), o); }
           } else if (e.type === 'image') {
+            if (!e.source) { continue; }       // an empty frame is only seen in the editor
             if (covers(e, l, e.mask !== 'none' && e.mask !== 'rounded')) { picture(e, e.source && e.source.asset, { x: e.flipX ? -l.x : l.x, y: e.flipY ? -l.y : l.y }, o); }
           } else if (e.type === 'imageStrip') {
             if (covers(e, l)) { known = false; }
@@ -1151,7 +1161,8 @@
     }
 
     /**
-     * The colour of a text, icon or line that lands in this box (page units): black, or white where the ground under most of it is so dark that white contrasts better.
+     * The colour of a text, icon or line that lands in this box (page units): black, or white where the ground under most of it is so dark that white contrasts better. Black, too, when a picture that
+     * nobody can read lies under more than half of it; less of one does not count.
      * Every single element that is added goes through it (app.addElement); a colour that the caller names wins. Text combinations and what is pasted bring their colours along (app.addNodes).
      */
     app.inkFor = function (box) {
@@ -1160,12 +1171,12 @@
       for (var i = 0; i < 5; i++) {
         for (var k = 0; k < 3; k++) {
           var ground = groundAt({ x: box.x + box.w * (0.1 + i * 0.2), y: box.y + box.h * (0.2 + k * 0.3) });
-          if (!ground) { return DARK_INK; }
+          if (!ground) { continue; }
           points++;
           if (1.05 / (luminance(ground) + 0.05) > (luminance(ground) + 0.05) / 0.05) { dark++; }
         }
       }
-      return dark * 2 > points ? LIGHT_INK : DARK_INK;
+      return points > 7 && dark * 2 > points ? LIGHT_INK : DARK_INK;
     };
 
     /**
@@ -1340,6 +1351,7 @@
     };
     app.deleteSelection = function () {
       if (!app.editable() || !app.sel.length) { return; }
+      app.settle();       // so that "Rückgängig" brings the text back with what was typed last
       var ids = app.sel.filter(function (id) { var r = app.locate(id, false); return r && !r.el.locked; });
       if (!ids.length) { D.toast('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.'); return; }
       app.deleteIds(ids);
