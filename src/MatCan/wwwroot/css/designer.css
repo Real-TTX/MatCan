@@ -538,6 +538,7 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
   .dt-tb__size { height: 3rem; }
   .dt-tb__size .dt-num { height: 2.75rem; }
   .dt-slotchip { width: 2.75rem; height: 2.75rem; }
+  .dt-downloaddlg .mat-seg__btn, .dt-dl__page { min-height: 2.75rem; }
   .dt-slotchip__more { opacity: 1; width: 1.5rem; height: 1.5rem; top: -7px; right: -7px; }
   .dt-thumb__more { position: static; opacity: 1; width: 1.6rem; height: 1.6rem; outline: 0; background: transparent; }
   .dt-ds .mat-btn--sm, .dt-ds .mat-btn--icon.mat-btn--sm { min-height: var(--mat-control-h); }

@@ -1,6 +1,6 @@
 /* MatCan editor, part 12: the Datei menu and what is behind it - Neues Design, Kopie erstellen, Größe ändern (formats of /api/formats or a custom size, optionally scaling the
-   content through /api/designs/{id}/resize), Exportieren (.dtx.json), Eigenschaften, Verlauf - and the dialogs "Herunterladen" (PNG, JPG, SVG as files, several files as one ZIP made
-   by DtEngine.zip; PDF/Drucken opens the print view of the run page) and "Drucken". Leaving the editor for another page saves first (D.file.leave). */
+   content through /api/designs/{id}/resize), Exportieren (.dtx.json), Eigenschaften, Verlauf - and the dialog "Herunterladen": PNG, JPG and SVG are one file per page, several as one ZIP made
+   by DtEngine.zip; a PDF is ONE file with all chosen pages (js/dt-pdf.js), for a design in mm also with bleed and crop marks. "Drucken" (top bar, Datei menu) opens the print view of the run page. Leaving the editor for another page saves first (D.file.leave). */
 (function () {
   'use strict';
 
@@ -208,15 +208,16 @@
   var FORMAT_INFO = {
     png: { label: 'PNG', hint: 'Verlustfrei, auch mit durchsichtigem Hintergrund. Gut für Bildschirm und Druck.', ext: 'png' },
     jpeg: { label: 'JPG', hint: 'Kleinere Dateien, ohne Transparenz. Gut für Fotos und zum Teilen.', ext: 'jpg' },
+    pdf: { label: 'PDF', hint: 'Scharf in jeder Größe, alle Seiten in einer Datei. Gut zum Drucken und Verschicken.', single: 'Scharf in jeder Größe. Gut zum Drucken und Verschicken.', ext: 'pdf' },
     svg: { label: 'SVG', hint: 'Vektorgrafik: scharf in jeder Größe, Schriften und Bilder sind eingebettet.', ext: 'svg' },
-    print: { label: 'PDF / Drucken', hint: 'Öffnet die Druckansicht. Dort druckst du oder speicherst als PDF.', ext: '' },
   };
+  var BLEED_MM = 3;
 
   function downloadDialog() {
     var doc = app.doc;
     var pages = doc.pages;
     var multi = pages.length > 1;
-    var opts = { format: 'png', pages: multi ? 'all' : 'current', chosen: pages.map(function (p, i) { return i === app.pageIndex; }), sizeMode: doc.unit === 'px' ? 'scale' : 'dpi', scale: 1, dpi: doc.dpi || 300, transparent: false };
+    var opts = { format: 'png', pages: multi ? 'all' : 'current', chosen: pages.map(function (p, i) { return i === app.pageIndex; }), sizeMode: doc.unit === 'px' ? 'scale' : 'dpi', scale: 1, dpi: doc.dpi || 300, transparent: false, bleed: false };
     var refs = {};
     var pixelSize = function () {
       var inch = window.DtEngine.unitToInch(doc.width, doc.unit);
@@ -231,21 +232,21 @@
     };
     var sync = function () {
       var info = FORMAT_INFO[opts.format];
-      refs.hint.textContent = info.hint;
+      refs.hint.textContent = !multi && info.single ? info.single : info.hint;
       var raster = opts.format === 'png' || opts.format === 'jpeg';
-      var print = opts.format === 'print';
       refs.sizeBox.hidden = !raster;
-      refs.pagesBox.hidden = !multi || print;
+      refs.pagesBox.hidden = !multi;
       refs.transparentBox.hidden = opts.format !== 'png';
-      refs.choiceBox.hidden = opts.pages !== 'choice' || !multi || print;
+      refs.bleedBox.hidden = opts.format !== 'pdf' || doc.unit !== 'mm'; // a design in pixels is for the screen: nobody cuts it
+      refs.choiceBox.hidden = opts.pages !== 'choice' || !multi;
       var px = pixelSize();
       refs.scaleRow.hidden = opts.sizeMode !== 'scale';
       refs.dpiRow.hidden = opts.sizeMode !== 'dpi';
       refs.pixels.textContent = 'Ergebnis: ' + px.w + ' × ' + px.h + ' px' + (px.w > 16000 || px.h > 16000 ? ' – zu groß, wähle eine kleinere Größe' : '');
       var n = selectedPages().length;
       var button = refs.button();
-      button.querySelector('span').textContent = print ? 'Druckansicht öffnen' : (n > 1 ? 'Herunterladen (ZIP)' : 'Herunterladen');
-      button.disabled = (!print && n === 0) || (raster && (px.w > 16000 || px.h > 16000));
+      button.querySelector('span').textContent = n > 1 && opts.format !== 'pdf' ? 'Herunterladen (ZIP)' : 'Herunterladen';
+      button.disabled = n === 0 || (raster && (px.w > 16000 || px.h > 16000));
       D.$$('[data-fmt]', refs.formats).forEach(function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-fmt') === opts.format)); });
       D.$$('[data-pages]', refs.pagesBox).forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-pages') === opts.pages)); });
       D.$$('[data-size]', refs.sizeBox).forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-size') === opts.sizeMode)); });
@@ -258,9 +259,13 @@
         refs.button = function () { return api.button('go'); };
         // format
         refs.formats = D.el('div', { class: 'dt-dl__formats', role: 'radiogroup', 'aria-label': 'Dateityp' });
-        ['png', 'jpeg', 'svg', 'print'].forEach(function (f) {
-          var b = D.el('button', { type: 'button', class: 'dt-dl__format', role: 'radio', 'data-fmt': f, 'aria-checked': 'false' }, [D.icon(f === 'print' ? 'printer' : (f === 'svg' ? 'shapes' : 'file-image')), D.el('strong', { text: FORMAT_INFO[f].label })]);
-          b.addEventListener('click', function () { opts.format = f; sync(); });
+        ['png', 'jpeg', 'pdf', 'svg'].forEach(function (f) {
+          var b = D.el('button', { type: 'button', class: 'dt-dl__format', role: 'radio', 'data-fmt': f, 'aria-checked': 'false' }, [D.icon(f === 'pdf' ? 'file-text' : (f === 'svg' ? 'shapes' : 'file-image')), D.el('strong', { text: FORMAT_INFO[f].label })]);
+          b.addEventListener('click', function () {
+            opts.format = f;
+            if (f === 'pdf') { window.DtPdf.preload(); } // the font reader is loaded while the person looks at the choices
+            sync();
+          });
           refs.formats.appendChild(b);
         });
         refs.hint = D.el('p', { class: 'dt-hint dt-dl__hint' });
@@ -314,6 +319,8 @@
         refs.transparentBox = D.ui.switchBox({ label: 'Transparenter Hintergrund', value: false, onChange: function (v) { opts.transparent = v; } });
         refs.transparentBox = refs.transparentBox.el;
         body.appendChild(refs.transparentBox);
+        refs.bleedBox = D.ui.switchBox({ label: BLEED_MM + ' mm Beschnitt mit Schnittmarken', value: false, onChange: function (v) { opts.bleed = v; } }).el;
+        body.appendChild(refs.bleedBox);
         refs.status = D.el('p', { class: 'dt-hint dt-dl__status', role: 'status', 'aria-live': 'polite', hidden: true });
         body.appendChild(refs.status);
         sync();
@@ -327,7 +334,6 @@
 
   function run(api, opts, pageList, refs) {
     var doc = app.doc;
-    if (opts.format === 'print') { api.close('print'); print(); return; }
     var button = api.button('go');
     button.disabled = true;
     var values = app.computeValues();
@@ -338,7 +344,12 @@
     var px = (function () { var dpi = opts.sizeMode === 'scale' ? 96 * opts.scale : opts.dpi; return dpi; })();
     refs.status.hidden = false;
     var step = Promise.resolve();
-    pageList.forEach(function (index, n) {
+    if (opts.format === 'pdf') {
+      step = window.DtPdf.fromDesign(doc, values, Object.assign({
+        pages: pageList, title: app.name, lang: 'de', bleed: opts.bleed && doc.unit === 'mm' ? BLEED_MM : 0,
+        onPage: function (n, total) { refs.status.textContent = 'Seite ' + (pageList[n] + 1) + ' wird erstellt … (' + (n + 1) + ' von ' + total + ')'; },
+      }, common)).then(function (blob) { files.push({ name: base + '.pdf', blob: blob }); });
+    } else { pageList.forEach(function (index, n) {
       step = step.then(function () {
         refs.status.textContent = 'Seite ' + (index + 1) + ' wird erstellt … (' + (n + 1) + ' von ' + pageList.length + ')';
         var name = base + (pageList.length > 1 || doc.pages.length > 1 ? '-' + (index + 1) : '') + '.' + info.ext;
@@ -353,7 +364,7 @@
         }
         return make.then(function (blob) { files.push({ name: name, blob: blob }); });
       });
-    });
+    }); }
     step.then(function () {
       if (files.length === 1) { triggerDownload(files[0].blob, files[0].name); return null; }
       refs.status.textContent = 'Die ZIP-Datei wird gepackt …';
@@ -362,7 +373,8 @@
       D.toast(files.length === 1 ? 'Die Datei wird heruntergeladen.' : 'Die ZIP-Datei mit ' + files.length + ' Dateien wird heruntergeladen.', 'success');
       api.close('done');
     }, function (err) {
-      var message = err && /too large/i.test(String(err.message)) ? 'Das Bild wäre zu groß. Wähle eine kleinere Größe.' : 'Die Datei konnte nicht erstellt werden.';
+      var message = err && /too large/i.test(String(err.message)) ? 'Das Bild wäre zu groß. Wähle eine kleinere Größe.'
+        : opts.format === 'pdf' && !window.navigator.onLine ? 'Ohne Verbindung geht das PDF nur, wenn du schon einmal eins erstellt hast.' : 'Die Datei konnte nicht erstellt werden.';
       refs.status.textContent = message;
       D.toast(message, 'danger');
       button.disabled = false;

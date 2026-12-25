@@ -59,6 +59,12 @@ html.dt-print-page, .dt-print-body { margin: 0; min-height: 100%; background: va
 .dt-run[data-state="ready"] .dt-run__status { color: var(--mat-success-text); }
 .dt-run[data-state="error"] .dt-run__status { color: var(--mat-danger-text); }
 .dt-run__buttons { flex: 0 0 auto; margin: 0; padding: 0; border: 0; }
+@media (pointer: coarse) { .dt-run__buttons .mat-btn { min-height: 2.75rem; } }
+@media (max-width: 47.99rem) {
+  .dt-run__buttons { flex: 1 1 100%; flex-wrap: wrap; gap: var(--mat-space-2); }
+  .dt-run__buttons .mat-btn { flex: 1 1 auto; }
+  .dt-run__word { display: none; } /* "PDF" is enough: three buttons fit into one row */
+}
 .dt-run__notes { margin: var(--mat-space-3) max(var(--mat-space-4), var(--mat-safe-right)) 0 max(var(--mat-space-4), var(--mat-safe-left)); }
 
 .dt-run__stage { flex: 1 1 auto; min-width: 0; padding: var(--mat-space-4) max(var(--mat-space-3), var(--mat-safe-right)) var(--mat-space-8) max(var(--mat-space-3), var(--mat-safe-left)); overflow-x: auto; }

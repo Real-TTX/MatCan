@@ -10,6 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const lib = require('./lib.js');
 const E = require('./editor-lib.js');
+const { readPdf } = require('./pdf-read.js');
 
 const args = process.argv.slice(2);
 const { base, problems, dialogs, watch, launch, newContext, login, ensureAccounts, postJson, shareWith } = lib(args, { ignore: /status of (403|409)|Failed to load resource: the server responded with a status of 4\d\d/ });
@@ -985,7 +986,7 @@ async function fresh(page, body) {
   await page.click('#dt-download');
   await page.waitForSelector('dialog.dt-downloaddlg[open]');
   const fmts = await page.$$eval('.dt-dl__format', f => f.map(x => x.textContent.trim()));
-  check('the dialog offers PNG, JPG, SVG and PDF / Drucken', fmts.join('|') === 'PNG|JPG|SVG|PDF / Drucken', fmts.join('|'));
+  check('the dialog offers PNG, JPG, PDF and SVG', fmts.join('|') === 'PNG|JPG|PDF|SVG', fmts.join('|'));
   check('with one page there is no page choice; the size is shown in pixels', !(await page.isVisible('.dt-dl__formats ~ .dt-f:has(.mat-seg__btn[data-pages])')) && /1772 × 1181 px/.test(await page.textContent('.dt-dl__pixels')));
   await shot(page, 'canva-1440-download.png');
   let [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog.dt-downloaddlg button[data-value="go"]')]);
@@ -1041,18 +1042,20 @@ async function fresh(page, body) {
   [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog.dt-downloaddlg button[data-value="go"]')]);
   check('"Diese Seite" gives one PNG', /\.png$/.test(download.suggestedFilename()));
   await page.waitForSelector('dialog.dt-downloaddlg', { state: 'detached' });
-  // PDF / Drucken opens the print view
+  // a PDF is one file with both pages (what is in it: pdf-check.js)
   await page.click('#dt-download');
   await page.waitForSelector('dialog.dt-downloaddlg[open]');
-  await page.click('.dt-dl__formats [data-fmt="print"]');
-  await Promise.all([page.waitForNavigation({ timeout: 20000 }), page.click('dialog.dt-downloaddlg button[data-value="go"]')]);
-  check('PDF / Drucken opens the print view of the single print', /\/Outputs\/Run\?design=\d+&adhoc=/.test(page.url()), page.url());
-  await page.waitForFunction(() => document.getElementById('dt-run') && document.getElementById('dt-run').getAttribute('data-state') === 'ready', null, { timeout: 60000 });
-  check('the print view shows both pages', Number(await page.getAttribute('#dt-run', 'data-labels')) >= 1 && (await page.$$('.dt-opage')).length >= 2, String((await page.$$('.dt-opage')).length));
-  await openDesigner(page, base, dlDesign);
+  await page.click('.dt-dl__formats [data-fmt="pdf"]');
+  [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog.dt-downloaddlg button[data-value="go"]')]);
+  const twoPages = readPdf(await E.readDownload(download)).pages.length;
+  check('PDF: one file with both pages', /\.pdf$/.test(download.suggestedFilename()) && twoPages === 2, download.suggestedFilename() + ' ' + twoPages);
+  await page.waitForSelector('dialog.dt-downloaddlg', { state: 'detached' });
+  // "Drucken" is the printer button of the top bar: the print view
   await page.click('#dt-print');
   await page.waitForURL(/\/Outputs\/Run\?design=/, { timeout: 20000 });
-  check('the Drucken button of the top bar does the same', /\/Outputs\/Run\?design=/.test(page.url()));
+  check('the Drucken button of the top bar opens the print view of the single print', /\/Outputs\/Run\?design=\d+&adhoc=/.test(page.url()), page.url());
+  await page.waitForFunction(() => document.getElementById('dt-run') && document.getElementById('dt-run').getAttribute('data-state') === 'ready', null, { timeout: 60000 });
+  check('the print view shows both pages', Number(await page.getAttribute('#dt-run', 'data-labels')) >= 1 && (await page.$$('.dt-opage')).length >= 2, String((await page.$$('.dt-opage')).length));
 
   // ---------------------------------------------------------------------------------------- 14. the Datei menu
   current = 'file: ';

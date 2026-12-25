@@ -23,7 +23,7 @@ The text below is the plan as it was written; where the result differs:
 - **Crop mode** works for an image whose source is an **asset of the library**. An image bound to a field and an empty frame are not cropped (the picture comes from the data, or there is none yet).
 - **Empty frames** show the toolbar button **"Bild wählen"** (an image with a source has "Ersetzen"); the frame is only drawn in the editor, nothing in the output.
 - **Templates**: nine template files in `Demo/templates` plus the Käsetheke (the demo, seeded by `DemoSeeder`) are the ten of §5; photos are frames with a tinted shape behind them, no stock photos.
-- **PDF** is the print view (the browser's print dialog, "Als PDF speichern"), as in plan 1: there is no server-side PDF. **SVG** and **PNG/JPG** are made in the browser; several pages become one ZIP.
+- **PDF** is a file of its own since December 2026 (one file with all pages, made in the browser by `js/dt-pdf.js`, docs/EDITOR.md "PDF"; before it was the print view). "Drucken" is the print view and not in the dialog. **SVG** and **PNG/JPG** are made in the browser too; several pages become one ZIP.
 - **Not built**: the optional page grid view of the bottom bar (§1.7). The data selector is in the panel *Daten (Zusatz)*, not in the top bar (as planned).
 - **Autosave history**: autosaves of one person within 10 minutes share one `DesignRevision` (Ctrl+S makes a new one), so the history does not fill with a version per keystroke; the newest 30 stay.
 
@@ -46,7 +46,7 @@ The text below is the plan as it was written; where the result differs:
 4. Top bar: back (to Start), **Datei** menu (Neues Design, Kopie erstellen, Größe ändern, Exportieren (.dtx.json), Eigenschaften, Verlauf),
    undo/redo, **autosave state** ("Wird gespeichert …" / "Alle Änderungen gespeichert" / "Offline – wird später gespeichert"), the design
    name (click to rename) in the middle; right: **"Serie"** (secondary, only a link into the data features) and the primary **"Herunterladen"**
-   (dropdown dialog: PNG, JPG, SVG, PDF/Drucken; pages all/current/choice; size ×1–×4 or DPI; transparent background for PNG; several pages
+   (dropdown dialog: PNG, JPG, PDF, SVG; pages all/current/choice; size ×1–×4 or DPI; transparent background for PNG; several pages
    → one ZIP) and **"Drucken"**.
 5. Left: a vertical **icon rail** (Vorlagen, Elemente, Text, Uploads, Marke, Ebenen, Daten) that opens a **wide panel** (≈ 340 px, collapsible).
    Context pages such as *Position*, *Effekte*, *Anpassen*, *Farbe* also open in this panel (like Canva), with a back arrow.

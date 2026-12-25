@@ -14,7 +14,8 @@
             <p class="dt-run__status" id="dt-run-status" role="status" aria-live="polite">Lade ...</p>
         </div>
         <div class="mat-btn-row mat-btn-row--plain dt-run__buttons">
-            <button type="button" class="mat-btn mat-btn--primary" id="dt-run-print" disabled hidden>@Ui.ToolIcon("printer")<span>Drucken / Als PDF speichern</span></button>
+            <button type="button" class="mat-btn mat-btn--primary" id="dt-run-print" disabled hidden>@Ui.ToolIcon("printer")<span>Drucken</span></button>
+            <button type="button" class="mat-btn mat-btn--secondary" id="dt-run-pdf" aria-label="PDF herunterladen" disabled hidden>@Ui.Icon("download")<span>PDF<span class="dt-run__word"> herunterladen</span></span></button>
             <a class="mat-btn mat-btn--primary" id="dt-run-download" href="#" download hidden>@Ui.Icon("download")<span>PNG-ZIP herunterladen</span></a>
             <a class="mat-btn mat-btn--secondary" id="dt-run-back" href="@Model.BackHref">@Ui.Icon("back")<span>Zurück</span></a>
         </div>
