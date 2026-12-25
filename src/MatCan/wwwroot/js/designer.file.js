@@ -212,13 +212,22 @@
     svg: { label: 'SVG', hint: 'Vektorgrafik: scharf in jeder Größe, Schriften und Bilder sind eingebettet.', ext: 'svg' },
   };
   var BLEED_MM = 3;
+  var FORMAT_MEMORY = 'dt-download-format';
+
+  /** What was downloaded last on this device; the first time PDF for a design in mm (it is printed), PNG for one in pixels (it goes to a screen). */
+  function startFormat() {
+    var last = null;
+    try { last = localStorage.getItem(FORMAT_MEMORY); } catch (e) { /* no storage */ }
+    return Object.prototype.hasOwnProperty.call(FORMAT_INFO, last) ? last : (app.doc.unit === 'px' ? 'png' : 'pdf');
+  }
 
   function downloadDialog() {
     var doc = app.doc;
     var pages = doc.pages;
     var multi = pages.length > 1;
-    var opts = { format: 'png', pages: multi ? 'all' : 'current', chosen: pages.map(function (p, i) { return i === app.pageIndex; }), sizeMode: doc.unit === 'px' ? 'scale' : 'dpi', scale: 1, dpi: doc.dpi || 300, transparent: false, bleed: false };
+    var opts = { format: startFormat(), pages: multi ? 'all' : 'current', chosen: pages.map(function (p, i) { return i === app.pageIndex; }), sizeMode: doc.unit === 'px' ? 'scale' : 'dpi', scale: 1, dpi: doc.dpi || 300, transparent: false, bleed: false };
     var refs = {};
+    var preload = function () { if (opts.format === 'pdf') { window.DtPdf.preload(); } };   // the font reader is loaded while the person looks at the choices
     var pixelSize = function () {
       var inch = window.DtEngine.unitToInch(doc.width, doc.unit);
       var inchH = window.DtEngine.unitToInch(doc.height, doc.unit);
@@ -261,13 +270,10 @@
         refs.formats = D.el('div', { class: 'dt-dl__formats', role: 'radiogroup', 'aria-label': 'Dateityp' });
         ['png', 'jpeg', 'pdf', 'svg'].forEach(function (f) {
           var b = D.el('button', { type: 'button', class: 'dt-dl__format', role: 'radio', 'data-fmt': f, 'aria-checked': 'false' }, [D.icon(f === 'pdf' ? 'file-text' : (f === 'svg' ? 'shapes' : 'file-image')), D.el('strong', { text: FORMAT_INFO[f].label })]);
-          b.addEventListener('click', function () {
-            opts.format = f;
-            if (f === 'pdf') { window.DtPdf.preload(); } // the font reader is loaded while the person looks at the choices
-            sync();
-          });
+          b.addEventListener('click', function () { opts.format = f; preload(); sync(); });
           refs.formats.appendChild(b);
         });
+        preload();
         refs.hint = D.el('p', { class: 'dt-hint dt-dl__hint' });
         body.appendChild(D.ui.field('Dateityp', refs.formats));
         body.appendChild(refs.hint);
@@ -336,6 +342,7 @@
     var doc = app.doc;
     var button = api.button('go');
     button.disabled = true;
+    try { localStorage.setItem(FORMAT_MEMORY, opts.format); } catch (e) { /* no storage */ }
     var values = app.computeValues();
     var common = { assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body };
     var info = FORMAT_INFO[opts.format];

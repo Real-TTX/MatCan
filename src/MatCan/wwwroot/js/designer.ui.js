@@ -194,7 +194,7 @@
 
   /**
    * A colour field: a button with a swatch and the hex value that opens the colour picker. options: label (aria and title), get() -> '#rrggbb' | gradient | null, apply(value, final),
-   * allowNone, noneLabel, allowGradient, disabled. Handle: el, set() (draws the swatch from get()).
+   * allowNone, noneLabel, allowGradient, disabled, open() (instead of the picker at this button). Handle: el, set() (draws the swatch from get()).
    */
   ui.colour = function (o) {
     var b = D.el('button', { type: 'button', class: 'dt-colourfield', title: o.label, 'aria-label': o.label, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', disabled: o.disabled });
@@ -212,6 +212,7 @@
     };
     set();
     b.addEventListener('click', function () {
+      if (o.open) { o.open(); return; }
       D.colors.open(b, { title: o.label, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, allowGradient: o.allowGradient, onChange: function (v, final) { o.apply(v, final); set(); } });
     });
     return { el: b, set: set };
@@ -224,6 +225,38 @@
 
   /** Shows `text` as a one-line error/hint element that can be hidden. */
   ui.message = function (cls) { return D.el('p', { class: cls || 'dt-field__error', role: 'alert', hidden: true }); };
+
+  /**
+   * The keyboard of a toolbar: one stop of the Tab key, the arrows (and Pos1, Ende) walk through items() (the controls that can be used now, in their order). In a text field the arrows move the
+   * caret first and leave the field only at its end. Handle: sync() after the items changed.
+   */
+  ui.roving = function (bar, items) {
+    var current = null;
+    var sync = function () {
+      var list = items();
+      if (list.indexOf(current) < 0) { current = list[0] || null; }
+      list.forEach(function (el) { el.tabIndex = el === current ? 0 : -1; });
+    };
+    bar.addEventListener('focusin', function (ev) { if (items().indexOf(ev.target) >= 0) { current = ev.target; sync(); } });
+    bar.addEventListener('keydown', function (ev) {
+      if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) { return; }
+      var list = items();
+      var i = list.indexOf(ev.target);
+      if (i < 0) { return; }
+      var to = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: list.length - 1 }[ev.key];
+      if (to === undefined) { return; }
+      if (ev.target.tagName === 'INPUT') {
+        var end = ev.key === 'ArrowRight' ? ev.target.value.length : 0;
+        if (ev.key === 'Home' || ev.key === 'End' || ev.target.selectionStart !== end || ev.target.selectionEnd !== end) { return; }
+      }
+      ev.preventDefault();
+      ev.stopPropagation();
+      var next = list[(to + list.length) % list.length];
+      next.focus({ preventScroll: true });
+      if (next.scrollIntoView) { next.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
+    }, true);   // before the number field, which keeps its keys to itself
+    return { sync: sync };
+  };
 
   /** Runs fn when Enter is pressed in an input. */
   ui.onEnter = function (input, fn) { input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); fn(); } }); };

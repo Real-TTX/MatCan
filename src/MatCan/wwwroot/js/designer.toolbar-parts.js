@@ -56,7 +56,7 @@
 
   P.mask = function (c) {
     return c.popoverButton({
-      icon: 'frame', text: 'Maske', label: 'Maske', title: 'Form des Bildes', width: 300,
+      icon: 'frame', text: 'Form', label: 'Form', title: 'Form des Bildes', width: 300,
       build: function (el) {
         var read = function () { var e = c.first(); return e ? e.mask : 'none'; };
         var grid = D.el('div', { class: 'dt-masks', role: 'group', 'aria-label': 'Masken' });
@@ -75,14 +75,14 @@
         });
         var sync = function () { var v = read(); buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mask') === v)); }); };
         sync();
-        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Maske' }), grid, D.el('p', { class: 'dt-hint', text: 'Das Bild wird in diese Form geschnitten. Mit „Zuschneiden“ bestimmst du den Ausschnitt.' })]));
+        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Form' }), grid]));
       },
     });
   };
 
   P.corners = function (c) {
     return c.popoverButton({
-      icon: 'square-round-corner', label: 'Ecken', title: 'Eckenradius', width: 260,
+      icon: 'square-round-corner', text: 'Ecken', label: 'Ecken', title: 'Eckenradius', width: 260,
       build: function (el) {
         var e0 = c.first();
         var max = Math.max(1, D.round(Math.min(e0.w, e0.h) / 2, 2));
@@ -92,32 +92,28 @@
     });
   };
 
-  P.borderColour = function (c) {
-    return c.colourButton({
-      icon: 'square-dashed', label: 'Randfarbe', allowNone: true, noneLabel: 'Kein Rand',
+  /** "Rand" of an image or a strip: the colour and the width in one popover. */
+  P.border = function (c) {
+    return c.borderButton({
+      text: 'Rand', label: 'Rand', colourLabel: 'Randfarbe', allowNone: true, noneLabel: 'Kein Rand',
       get: function () { var e = c.first(); return e && e.border ? e.border.color : null; },
       apply: function (v, final) {
         if (v !== null && typeof v !== 'string') { return; }
         ap(c.ids, function (e) { return v === null ? { border: null } : { border: { color: v, width: e.border ? e.border.width : 1 } }; }, final ? false : 'bordercolour', 1500);
       },
-    });
-  };
-
-  P.borderWidth = function (c) {
-    return c.popoverButton({
-      icon: 'minus', text: 'Rand', label: 'Randstärke', width: 260,
-      build: function (el) {
+      kids: function (colour) {
         var e0 = c.first();
         var slider = D.ui.slider({ min: 0, max: 24, step: 0.5, digits: 1, value: e0.border ? e0.border.width : 0, suffix: 'pt', label: 'Randstärke', onInput: function (v) {
           ap(c.ids, function (e) { return v <= 0 ? { border: null } : { border: { color: e.border ? e.border.color : '#000000', width: D.round(v, 2) } }; }, 'borderwidth');
+          colour.set();   // the first stroke gets a colour, 0 takes it away
         } });
-        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Rand' }), slider.el, D.el('p', { class: 'dt-hint', text: '0 nimmt den Rand weg. Die Farbe stellst du daneben ein.' })]));
+        return [D.ui.field('Stärke', slider.el)];
       },
     });
   };
 
   P.flip = function (c) {
-    return c.button({ icon: 'arrow-left-right', text: 'Spiegeln', label: 'Spiegeln', title: 'Spiegeln', chevron: true, onClick: function (b) {
+    return c.button({ icon: 'arrow-left-right', text: 'Spiegeln', label: 'Spiegeln', chevron: true, onClick: function (b) {
       D.menu.open([
         { label: 'Horizontal spiegeln', icon: 'arrow-left-right', run: function () { app().flip('x'); } },
         { label: 'Vertikal spiegeln', icon: 'arrow-up-down', run: function () { app().flip('y'); } },
@@ -171,7 +167,7 @@
         var start = D.ui.segmented({ label: 'Anfang der Linie', value: e0.startCap, options: CAPS, onChange: function (v) { ap(c.ids, { startCap: v }, false); start.set(v); } });
         var end = D.ui.segmented({ label: 'Ende der Linie', value: e0.endCap, options: CAPS, onChange: function (v) { ap(c.ids, { endCap: v }, false); end.set(v); } });
         el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Linienenden' }), D.ui.field('Anfang', start.el), D.ui.field('Ende', end.el),
-          D.el('p', { class: 'dt-hint', text: 'Pfeil, Kreis oder Quadrat am Anfang und am Ende der Linie.' })]));
+        ]));
       },
     });
   };
@@ -180,7 +176,7 @@
 
   P.list = function (c) {
     var names = { none: 'Keine Liste', bullet: 'Aufzählung', number: 'Nummerierung' };
-    var b = c.button({ icon: 'list', label: 'Liste', title: 'Liste: Aufzählung oder Nummerierung', pressed: function () { var e = c.first(); return e && e.list !== 'none'; }, onClick: function (btn) {
+    var b = c.button({ icon: 'list', label: 'Liste', title: 'Liste: Aufzählung oder Nummerierung', chevron: true, pressed: function () { var e = c.first(); return e && e.list !== 'none'; }, onClick: function (btn) {
       var cur = c.first().list;
       D.menu.open(['none', 'bullet', 'number'].map(function (k) {
         return { label: names[k], icon: k === 'number' ? 'list-ordered' : (k === 'bullet' ? 'list' : 'minus'), checked: cur === k, run: function () { app().setProps(c.ids, function (e) { return D.canvas.textPatch(e, { list: k }); }, { merge: false }); } };
@@ -190,17 +186,17 @@
   };
 
   P.effects = function (c) {
-    return c.button({ icon: 'wand-sparkles', text: 'Effekte', label: 'Effekte', cls: 'dt-tb--keeptext', title: 'Schatten, Kontur, Hintergrund, Krümmung', onClick: function () { D.panels.openPage('effects'); } });
+    return c.button({ icon: 'wand-sparkles', text: 'Effekte', label: 'Effekte', title: 'Schatten, Kontur, Hintergrund, Krümmung', onClick: function () { D.panels.openPage('effects'); } });
   };
 
   P.adjust = function (c) {
-    return c.button({ icon: 'sliders-horizontal', text: 'Anpassen', label: 'Anpassen', cls: 'dt-tb--keeptext', title: 'Helligkeit, Kontrast, Sättigung, Unschärfe', onClick: function () { D.panels.openPage('adjust'); } });
+    return c.button({ icon: 'sliders-horizontal', text: 'Anpassen', label: 'Anpassen', title: 'Helligkeit, Kontrast, Sättigung, Unschärfe', onClick: function () { D.panels.openPage('adjust'); } });
   };
 
   // ================================================================================================ icon
 
   P.iconReplace = function (c) {
-    return c.button({ icon: 'replace', text: 'Icon ersetzen', label: 'Icon ersetzen', cls: 'dt-tb--keeptext', title: 'Ein anderes Icon wählen', onClick: function (b) {
+    return c.button({ icon: 'replace', text: 'Ersetzen', label: 'Icon ersetzen', title: 'Ein anderes Icon wählen', onClick: function (b) {
       D.iconPicker.open(b, { current: c.first().icon, onPick: function (name) { ap(c.ids, { icon: name }, false); } });
     } });
   };

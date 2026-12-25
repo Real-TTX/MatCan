@@ -320,11 +320,11 @@ const IMPORT_TEXT = 'Lieferschein Käse Herbst\nGouda jung, 2,50 € pro 100 g, 
   check('nothing selected: no AI button', await page.locator('.dt-aibtn').count() === 0);
   await page.evaluate(() => window.DtDesigner.app.select(['e8']));
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
-  // "Mit KI formulieren" is an entry of the ⋯ menu of the text toolbar (and of the context menu)
-  await page.click('#dt-ctx button[aria-label="Mehr"]');
+  // "Mit KI formulieren" is an entry of the context menu; "⋯" of the small bar at the element opens that
+  await page.click('#dt-quick button[aria-label="Weitere Befehle"]');
   await page.waitForSelector('.dt-menu');
   const aiButton = page.locator('.dt-menu .dt-aibtn');
-  check('the text toolbar has "Mit KI formulieren" in its ⋯ menu', await aiButton.count() === 1 && /Mit KI formulieren/.test(await aiButton.textContent()));
+  check('"⋯" at a text has "Mit KI formulieren"', await aiButton.count() === 1 && /Mit KI formulieren/.test(await aiButton.textContent()));
   const undoBefore = await page.evaluate(() => window.DtDesigner.app.undoStack.length);
   await aiButton.click();
   await page.waitForSelector('dialog.dt-ai[open]');

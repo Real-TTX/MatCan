@@ -212,7 +212,7 @@
     return items;
   };
 
-  /** "Feld zuweisen" (Zusatz): bind an image / a strip slot to a field of the design, or insert a placeholder into a QR code / barcode. */
+  /** "Feld zuweisen" (Zusatz): bind an image / a strip slot to a field of the design, or insert a placeholder into a text, a QR code or a barcode. */
   function fieldBindingMenu(e) {
     var a = app();
     if (e.type === 'image') {
@@ -222,11 +222,12 @@
       list.push({ label: 'Neues Bildfeld …', icon: 'plus', run: function () { cmd.bindField(e.id, null); } });
       return { label: 'Feld zuweisen (Zusatz)', icon: 'braces', submenu: list, disabled: e.locked ? 'Entsperre das Element zuerst.' : false };
     }
-    if (e.type === 'qr' || e.type === 'barcode') {
+    if (e.type === 'text' || e.type === 'qr' || e.type === 'barcode') {
       var textFields = a.doc.fields.filter(function (f) { return f.type !== 'image'; });
       var items = textFields.map(function (f) { return { label: f.label && f.label !== f.key ? f.key + ' – ' + f.label : f.key, icon: 'braces', run: function () { a.insertPlaceholder(f.key); } }; });
-      if (!items.length) { items.push({ label: 'Noch kein Feld', disabled: 'Lege im Reiter „Daten“ ein Feld an.' }); }
-      return { label: 'Feld einfügen (Zusatz)', icon: 'braces', submenu: items };
+      if (items.length) { items.push({ type: 'separator' }); }
+      items.push({ label: 'Neues Feld …', icon: 'plus', run: function () { D.panels.open('data'); } });
+      return { label: 'Feld einfügen (Zusatz)', icon: 'braces', submenu: items, disabled: e.locked ? 'Entsperre das Element zuerst.' : false };
     }
     return null;
   }

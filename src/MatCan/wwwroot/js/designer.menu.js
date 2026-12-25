@@ -70,7 +70,13 @@
     } else if (anchorRect) {
       left = Math.min(Math.max(8, anchorRect.left), vw - w - 8);
       top = anchorRect.bottom + 8;
-      if (top + h > vh - 8) { top = Math.max(8, anchorRect.top - h - 8); }
+      if (top + h > vh - 8) {
+        top = anchorRect.top - h - 8;
+        if (top < 8) {   // too high for either side: beside the button, or it would lie on it and on what it belongs to
+          top = Math.max(8, vh - h - 8);
+          left = anchorRect.right + 8 + w <= vw - 8 ? anchorRect.right + 8 : (anchorRect.left - w - 8 >= 8 ? anchorRect.left - w - 8 : left);
+        }
+      }
     } else {
       left = x;
       top = y;

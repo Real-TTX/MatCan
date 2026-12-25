@@ -3,7 +3,9 @@
    Framework: D.toolbar.register(kind, build) where build(ctx) returns the list of controls (elements or the string 'sep'); a control is made with the helpers of ctx (ctx.button,
    ctx.popoverButton, ctx.colourButton ...) which register a refresh function: while the selection stays the same only the refreshers run (the toolbar never rebuilds under a
    finger that is typing). The toolbar is rebuilt when its signature (selection, types, locked, sources ...) changes. Kinds: page, text, image, strip, shape, line, icon, qr, barcode,
-   group, multi. Later phases add controls to a kind with D.toolbar.extend(kind, fn(ctx, controls)). */
+   group, multi. Later phases add controls to a kind with D.toolbar.extend(kind, fn(ctx, controls)).
+   A builder only MAKES the controls; where they stand says the table PLACES by their labels: on the bar, or behind "Mehr". What does not fit goes into "Mehr" by itself (fit), so "Mehr" is always in
+   sight. A phone gets one swiped row with words under the icons instead. Duplizieren, Löschen, Sperren, Gruppieren stand in the small bar at the element: designer.quickbar.js. */
 (function () {
   'use strict';
 
@@ -11,12 +13,51 @@
   var app;
   var host;
   var inner;
+  var row = null;           // the controls on the bar: a flex row, on a phone the one that is swiped
+  var more = null;          // the panel of "Mehr"; its button is moreButton
+  var moreButton = null;
+  var parts = null;         // { bar: [elements in their order, separators too], leave: [who gives way first], fixed: [who always stands in "Mehr"] }
+  var refit = false;        // a control became wider or narrower while the refreshers ran
+  var phone = window.matchMedia('(max-width: 767px)');
   var ctx = null;
   var signature = '';
   var builders = {};
   var extensions = {};
   var override = null;      // a function (ctx) -> controls that replaces the toolbar (crop mode)
   var SIZES = [6, 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 120, 144, 200];
+
+  // ================================================================================================ where the controls stand
+
+  /**
+   * By the label of the control. bar = the order on the bar ('|' = a thin line); leave = who goes into "Mehr" when the bar is too narrow, the least important first (who is not named stays);
+   * phone = the order of the swiped row, when it differs. A control that no list names always stands in "Mehr". A name without a control is skipped: "Ausrichten" is only there for several.
+   */
+  var PLACES = {
+    page: {
+      bar: ['Hintergrundfarbe', 'Hintergrundbild', 'Hintergrundbild entfernen', 'Einpassen', '|', 'Falz (Klappkarte)', 'Größe ändern'],
+      leave: ['Einpassen', 'Hintergrundbild entfernen', 'Falz (Klappkarte)', 'Hintergrundbild', 'Größe ändern'],
+      phone: ['Hintergrundfarbe', 'Größe ändern', 'Seite hinzufügen', 'Hintergrundbild', 'Einpassen', 'Hintergrundbild entfernen', 'Falz (Klappkarte)'],
+    },
+    text: {
+      bar: ['Schrift', 'Schriftgröße', 'Textfarbe', 'Fett', 'Kursiv', 'Ausrichtung', '|', 'Ausrichten', 'Abstand', 'Effekte', 'Position'],
+      leave: ['Abstand', 'Effekte', 'Position', 'Ausrichten', 'Ausrichtung', 'Kursiv', 'Fett'],
+      phone: ['Text bearbeiten', 'Schrift', 'Schriftgröße', 'Textfarbe', 'Fett', 'Kursiv', 'Ausrichtung', 'Ausrichten', 'Effekte', 'Abstand', 'Position'],
+    },
+    image: { bar: ['Bild wählen', 'Bild ersetzen', 'Zuschneiden', 'Anpassen', 'Form', 'Rand', '|', 'Ausrichten', 'Position'], leave: ['Rand', 'Form', 'Position', 'Ausrichten', 'Anpassen', 'Zuschneiden'] },
+    strip: { bar: ['Plätze der Bildleiste', 'Platz hinzufügen', '|', 'Abstand und Ausrichtung', 'Form', 'Rand', 'Position'], leave: ['Rand', 'Form', 'Abstand und Ausrichtung', 'Position', 'Platz hinzufügen'] },
+    shape: { bar: ['Füllung', 'Rand', 'Form', 'Ecken', '|', 'Ausrichten', 'Position'], leave: ['Ecken', 'Position', 'Ausrichten', 'Form', 'Rand'] },
+    line: { bar: ['Linienfarbe', 'Linienstärke und -art', 'Linienenden', '|', 'Ausrichten', 'Position'], leave: ['Position', 'Ausrichten', 'Linienenden', 'Linienstärke und -art'] },
+    icon: { bar: ['Icon ersetzen', 'Iconfarbe', 'Strichstärke', '|', 'Ausrichten', 'Position'], leave: ['Strichstärke', 'Position', 'Ausrichten', 'Icon ersetzen'] },
+    qr: { bar: ['Inhalt des QR-Codes', 'Meldung', 'Farbe', 'Hintergrund des Codes', '|', 'Position'], leave: ['Hintergrund des Codes', 'Position', 'Farbe'] },
+    barcode: { bar: ['Wert des Barcodes', 'Meldung', 'Format', 'Farbe', 'Hintergrund des Codes', '|', 'Position'], leave: ['Hintergrund des Codes', 'Position', 'Farbe', 'Format'] },
+    multi: { bar: ['Ausrichten', 'Verteilen', '|', 'Position'], leave: ['Position', 'Verteilen'] },
+  };
+  PLACES.group = PLACES.multi;
+
+  /** The short word of a control whose label is longer, or that has no word on the bar: it stands under the icon on a phone and beside it in "Mehr". */
+  var WORDS = { 'Schriftgröße': 'Größe', 'Textfarbe': 'Farbe', 'Text bearbeiten': 'Bearbeiten', 'Platz hinzufügen': 'Neuer Platz', 'Zahlen unter dem Code': 'Zahlen zeigen' };
+
+  function keyOf(el) { return el.getAttribute('data-tool') || el.getAttribute('aria-label') || ''; }
 
   // ================================================================================================ the context of one build
 
@@ -44,20 +85,23 @@
       refresh: function (fn) { c.refreshers.push(fn); return fn; },
     };
 
-    /** A toolbar button: options { icon, label, text, title, onClick(button, event), pressed() , disabled, cls, always (works when locked) }. */
+    /**
+     * A toolbar button: options { icon, label, text (the word on the bar; without it the bar shows the icon only), title, onClick(anchor, event), pressed(), disabled, cls, always (works when locked),
+     * chevron (it opens something) }. What it opens belongs to the anchor: the button, or "Mehr" when the button stands in there.
+     */
     c.button = function (o) {
       var b = D.el('button', { type: 'button', class: 'dt-tb' + (o.text ? ' dt-tb--text' : '') + (o.cls ? ' ' + o.cls : ''), title: o.title || o.label, 'aria-label': o.label || o.text, disabled: o.disabled || (c.disabled && !o.always) });
       if (o.icon) { b.appendChild(D.icon(o.icon)); }
-      if (o.text) { b.appendChild(D.el('span', { class: 'dt-tb__text', text: o.text })); }
-      if (o.chevron) { b.appendChild(D.icon('chevron-down', 'dt-tb__chev')); }
-      b.addEventListener('click', function (ev) { o.onClick(b, ev); });
+      b.appendChild(D.el('span', { class: 'dt-tb__text', text: o.text || WORDS[o.label] || o.label }));
+      if (o.chevron || o.build) { b.appendChild(D.icon('chevron-down', 'dt-tb__chev' + (o.chevron ? '' : ' is-quiet'))); }   // is-quiet: only "Mehr" shows that a panel opens, the bar has no room for it
+      b.addEventListener('click', function (ev) { o.onClick(leaveMore(b, !!o.pressed && !o.chevron), ev); });
       if (o.pressed) { var sync = function () { b.setAttribute('aria-pressed', String(!!o.pressed())); }; sync(); c.refresh(sync); }
       return b;
     };
 
     /** A button that opens a popover: build(el, api) fills it. */
     c.popoverButton = function (o) {
-      var b = c.button(Object.assign({}, o, { chevron: o.chevron === undefined ? false : o.chevron, onClick: function (btn) {
+      var b = c.button(Object.assign({}, o, { onClick: function (btn) {
         D.popover.open(btn, o.build, { title: o.label, width: o.width, align: o.align });
       } }));
       b.setAttribute('aria-haspopup', 'dialog');
@@ -65,7 +109,7 @@
       return b;
     };
 
-    /** A colour button: the swatch shows the value; get(el) and set(el...) are by the caller. options: label, get(), apply(value, final), allowNone, glyph ('A' for text), icon. */
+    /** A colour button: the swatch shows the value. options: label, text, get(), apply(value, final), allowNone, glyph ('A' for text), icon; open(anchor) = something else than the colour picker opens. */
     c.colourButton = function (o) {
       var b = D.el('button', { type: 'button', class: 'dt-tb dt-tb--colour' + (o.text ? ' dt-tb--text' : '') + (o.cls ? ' ' + o.cls : ''), title: o.label, 'aria-label': o.label, 'aria-haspopup': 'dialog', 'aria-expanded': 'false', disabled: c.disabled });
       var chip = D.el('span', { class: 'dt-tb__swatch' });
@@ -74,7 +118,7 @@
       if (o.glyph) { iconWrap.appendChild(D.el('span', { class: 'dt-tb__glyph', text: o.glyph })); }
       iconWrap.appendChild(chip);
       b.appendChild(iconWrap);
-      if (o.text) { b.appendChild(D.el('span', { class: 'dt-tb__text', text: o.text })); }
+      b.appendChild(D.el('span', { class: 'dt-tb__text', text: o.text || WORDS[o.label] || o.label }));
       var sync = function () {
         var v = o.get();
         var none = v === null || v === undefined;
@@ -86,9 +130,31 @@
       sync();
       c.refresh(sync);
       b.addEventListener('click', function () {
-        D.colors.open(b, { title: o.label, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, allowGradient: o.allowGradient, onChange: function (v, final) { o.apply(v, final); } });
+        var anchor = leaveMore(b, false);
+        if (o.open) { o.open(anchor); return; }
+        D.colors.open(anchor, { title: o.label, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, allowGradient: o.allowGradient, onChange: function (v, final) { o.apply(v, final); } });
       });
       return b;
+    };
+
+    /**
+     * "Rand": colour, width and more in one place. options: label, get(), apply(value, final), allowNone, noneLabel (the colour), colourLabel, title, kids(el) -> the controls below the colour.
+     * The colour opens the picker in the place of the popover: there is one popover at a time.
+     */
+    c.borderButton = function (o) {
+      var picker = null;
+      return c.colourButton({ icon: 'square-dashed', text: o.text, label: o.label, get: o.get, open: function (anchor) {
+        if (picker && D.popover.element() === picker) { D.popover.close(); }   // from the colour a press on "Rand" leads back to the width, it does not just close
+        picker = null;
+        D.popover.open(anchor, function (el) {
+          var colour = D.ui.colour({ label: o.colourLabel, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, open: function () {
+            D.popover.close();
+            D.colors.open(anchor, { title: o.colourLabel, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, onChange: o.apply });
+            picker = D.popover.element();
+          } });
+          el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: o.label }), D.ui.field('Farbe', colour.el)].concat(o.kids(colour))));
+        }, { title: o.label, width: 300 });
+      } });
     };
 
     return c;
@@ -121,7 +187,7 @@
 
   function opacityPopover(ctx0) {
     return ctx0.popoverButton({
-      icon: 'blend', label: 'Transparenz', width: 260,
+      icon: 'blend', text: 'Transparenz', label: 'Transparenz', width: 260,
       build: function (el) {
         var read = function () { var e = ctx0.first(); return e ? Math.round((e.opacity === undefined ? 1 : e.opacity) * 100) : 100; };
         var slider = D.ui.slider({ min: 0, max: 100, step: 1, value: read(), suffix: '%', label: 'Transparenz', onInput: function (v) { applyProps(ctx0.ids, { opacity: D.round(v / 100, 2) }, 'opacity'); } });
@@ -133,26 +199,9 @@
     });
   }
 
-  function positionButton(ctx0) {
-    return ctx0.button({ icon: 'move', text: 'Position', label: 'Position', title: 'Position, Ausrichtung und Ebenen', cls: 'dt-tb--keeptext', always: false, onClick: function () { D.panels.openPage('position'); } });
-  }
-
-  function moreButton(ctx0) {
-    return ctx0.button({ icon: 'ellipsis', label: 'Mehr', title: 'Mehr', always: true, onClick: function (b) { D.menu.open(D.contextItems(ctx0.first()), { anchor: b }); } });
-  }
-
-  /** The end of every toolbar of an element: Transparenz, Position | Sperren, Duplizieren, Löschen, Mehr. */
-  function tail(ctx0, parts) {
-    var out = [];
-    if (parts && parts.indexOf('opacity') < 0) { /* skipped */ } else { out.push(opacityPopover(ctx0)); }
-    out.push(positionButton(ctx0));
-    out.push('sep');
-    var locked = ctx0.locked;
-    out.push(ctx0.button({ icon: locked ? 'lock' : 'lock-open', label: locked ? 'Entsperren' : 'Sperren', always: true, disabled: ctx0.ro, pressed: function () { return ctx0.els.every(function (e) { return e.locked; }); }, onClick: function () { app.toggleLock(ctx0.ids); } }));
-    out.push(ctx0.button({ icon: 'copy-plus', label: 'Duplizieren', title: 'Duplizieren (' + D.modKey + '+D)', onClick: function () { D.cmd.duplicate(); } }));
-    out.push(ctx0.button({ icon: 'trash', label: 'Löschen', title: 'Löschen (Entf)', onClick: function () { D.cmd.remove(); } }));
-    out.push(moreButton(ctx0));
-    return out;
+  /** What every element has: Transparenz and Position. (Sperren, Duplizieren, Löschen and the context menu stand in the bar at the element, designer.quickbar.js.) */
+  function tail(ctx0) {
+    return [opacityPopover(ctx0), ctx0.button({ icon: 'move', text: 'Position', label: 'Position', title: 'Position, Ausrichtung und Ebenen', onClick: function () { D.panels.openPage('position'); } })];
   }
 
   // ================================================================================================ text
@@ -277,7 +326,7 @@
 
   function textSpacingPopover(ctx0) {
     return ctx0.popoverButton({
-      icon: 'text-wrap', text: 'Abstand', label: 'Abstand und Textfeld', title: 'Zeilenhöhe, Zeichenabstand, Textfeld', width: 300,
+      icon: 'text-wrap', text: 'Abstand', label: 'Abstand', title: 'Zeilenhöhe und Zeichenabstand', width: 300,
       build: function (el) {
         var e0 = ctx0.first();
         var one = function (key, label, o) {
@@ -285,6 +334,20 @@
             onInput: function (v) { app.setProps(ctx0.ids, textPatch(function () { var p = {}; p[key] = D.round(v, o.digits); return p; }), { merge: 'tb:' + key + ':' + ctx0.ids.join(','), mergeMs: 1200 }); } });
           return D.ui.field(label, h.el);
         };
+        el.appendChild(D.el('div', { class: 'dt-pop' }, [
+          D.el('h4', { class: 'dt-pop__title', text: 'Abstand' }),
+          D.el('div', { class: 'dt-grid2' }, [one('lineHeight', 'Zeilenhöhe', { min: 0.5, max: 3, step: 0.05, digits: 2 }), one('letterSpacing', 'Zeichenabstand', { min: -0.5, max: 2, step: 0.01, digits: 3, suffix: 'em' })]),
+        ]));
+      },
+    });
+  }
+
+  /** How the words sit in their box: the vertical alignment, wrapping, and shrinking for the long names of a data list. */
+  function textBoxPopover(ctx0) {
+    return ctx0.popoverButton({
+      icon: 'text-cursor-input', text: 'Textfeld', label: 'Textfeld', title: 'Senkrechte Ausrichtung, Umbruch, Passend machen', width: 300,
+      build: function (el) {
+        var e0 = ctx0.first();
         var valign = D.ui.segmented({ label: 'Senkrechte Ausrichtung', value: e0.valign, options: [{ value: 'top', icon: 'align-start-horizontal', title: 'Oben' }, { value: 'middle', icon: 'align-center-horizontal', title: 'Mitte' }, { value: 'bottom', icon: 'align-end-horizontal', title: 'Unten' }], onChange: function (v) { applyProps(ctx0.ids, { valign: v }, false); valign.set(v); } });
         var wrap = D.ui.switchBox({ label: 'Zeilenumbruch', value: e0.wrap, onChange: function (v) { app.setProps(ctx0.ids, textPatch(function () { return { wrap: v }; }), { merge: false }); } });
         var fitSel = D.ui.select({ label: 'Passend machen', value: e0.fit, items: [['none', 'Nicht verkleinern'], ['shrink', 'Verkleinern, bis es passt']], onChange: function (v) { applyProps(ctx0.ids, { fit: v }, false); minField.hidden = v !== 'shrink'; } });
@@ -292,11 +355,10 @@
         var minField = D.ui.field('Kleinste Größe', minInput.el);
         minField.hidden = e0.fit !== 'shrink';
         el.appendChild(D.el('div', { class: 'dt-pop' }, [
-          D.el('h4', { class: 'dt-pop__title', text: 'Abstand und Textfeld' }),
-          D.el('div', { class: 'dt-grid2' }, [one('lineHeight', 'Zeilenhöhe', { min: 0.5, max: 3, step: 0.05, digits: 2 }), one('letterSpacing', 'Zeichenabstand', { min: -0.5, max: 2, step: 0.01, digits: 3, suffix: 'em' })]),
+          D.el('h4', { class: 'dt-pop__title', text: 'Textfeld' }),
           D.ui.field('Senkrecht im Textfeld', valign.el), wrap.el,
           D.ui.field('Passend machen', fitSel.el), minField,
-          D.el('p', { class: 'dt-hint', text: '„Verkleinern, bis es passt“ ist für Felder aus Datenlisten gedacht: ein langer Name wird kleiner statt abgeschnitten.' }),
+          D.el('p', { class: 'dt-hint', text: 'Verkleinern hält lange Namen einer Datenliste im Feld.' }),
         ]));
       },
     });
@@ -351,12 +413,13 @@
       alignBtn.title = alignNames[e.align] + ' (klicken zum Wechseln)';
     });
     out.push(alignBtn);
+    if (phone.matches && c.els.length === 1) { out.push(c.button({ icon: 'pencil', label: 'Text bearbeiten', onClick: function () { D.canvas.startTextEdit(c.ids[0]); } })); }
     out.push(c.button({ icon: 'case-upper', label: 'Großbuchstaben', title: 'Großbuchstaben (aA)', pressed: function () { var e = c.first(); return e && e.uppercase; }, onClick: function () { var on = !c.first().uppercase; app.setProps(c.ids, textPatch(function () { return { uppercase: on }; }), { merge: false }); } }));
     out.push(D.tbp.list(c));
     out.push(textSpacingPopover(c));
-    out.push('sep');
+    out.push(textBoxPopover(c));
     out.push(D.tbp.effects(c));
-    out.push('sep');
+    if (c.els.length === 1) { out.push(c.button({ icon: 'braces', label: 'Feld einfügen', title: 'Einen Wert aus den Daten in den Text setzen (Zusatz)', chevron: true, onClick: function (b) { D.menu.open(D.fieldBindingMenu(c.first()).submenu, { anchor: b }); } })); }
     return out.concat(tail(c));
   };
 
@@ -379,21 +442,17 @@
     var multi = c.els.length > 1;
     if (!multi) {
       out.push(c.button({ icon: 'replace', text: e0.source ? 'Ersetzen' : 'Bild wählen', label: e0.source ? 'Bild ersetzen' : 'Bild wählen', title: e0.source ? 'Bild ersetzen' : 'Ein Bild aus den Uploads wählen', cls: e0.source ? '' : 'dt-tb--accent', always: true, disabled: c.ro, onClick: function () { D.cmd.replaceImage(); } }));
-      if (D.cmd.canCrop() && e0.source) { out.push(c.button({ icon: 'crop', text: 'Zuschneiden', label: 'Zuschneiden', title: 'Zuschneiden (Doppelklick)', cls: 'dt-tb--keeptext', onClick: function () { D.cmd.crop(); } })); }
-      out.push('sep');
+      if (D.cmd.canCrop() && e0.source) { out.push(c.button({ icon: 'crop', text: 'Zuschneiden', label: 'Zuschneiden', title: 'Zuschneiden (Doppelklick)', onClick: function () { D.cmd.crop(); } })); }
     }
-    out.push(D.tbp.flip(c));
     if (c.els.every(function (e) { return !!e.source; })) { out.push(D.tbp.adjust(c)); }
     out.push(D.tbp.mask(c));
-    out.push(fitPopover(c));
-    out.push('sep');
-    out.push(D.tbp.borderColour(c));
-    out.push(D.tbp.borderWidth(c));
+    out.push(D.tbp.border(c));
     out.push(D.tbp.corners(c));
+    out.push(fitPopover(c));
+    out.push(D.tbp.flip(c));
     if (!multi && e0.source && e0.source.asset) {
       out.push(c.button({ icon: 'image-down', text: 'Als Hintergrund', label: 'Als Hintergrund festlegen', title: 'Das Bild wird der Hintergrund der Seite', onClick: function () { D.cmd.setAsBackground(); } }));
     }
-    out.push('sep');
     return out.concat(tail(c));
   };
 
@@ -436,14 +495,15 @@
         thumb.appendChild(D.icon('braces'));
         thumb.classList.add('is-field');
       } else { thumb.appendChild(D.icon('plus')); }
-      thumb.addEventListener('click', function () { D.cmd.replaceImage(index); });
       var more = D.el('button', { type: 'button', class: 'dt-slotchip__more', title: 'Platz ' + (index + 1) + ': mehr', 'aria-label': 'Platz ' + (index + 1) + ': mehr', disabled: c.ro }, D.icon('ellipsis'));
-      more.addEventListener('click', function () { D.menu.open(slotMenu(c, app.element(e0.id), index), { anchor: more }); });
+      var menu = function (anchor) { D.menu.open(slotMenu(c, app.element(e0.id), index), { anchor: anchor }); };
+      more.addEventListener('click', function () { menu(more); });
+      // under a finger there is no room for a second button on the picture (the style sheet takes it away there): a tap opens the same menu, "Bild wählen" stands first
+      thumb.addEventListener('click', function () { if (more.offsetWidth) { D.cmd.replaceImage(index); } else { menu(thumb); } });
       chips.appendChild(D.el('span', { class: 'dt-slot' }, [thumb, more]));
     });
     out.push(chips);
-    out.push(c.button({ icon: 'plus', label: 'Platz hinzufügen', title: 'Platz hinzufügen', disabled: e0.items.length >= 12, onClick: function () { var list = app.element(e0.id).items.slice(); list.push(null); app.setProps([e0.id], { items: list }, { merge: false }); } }));
-    out.push('sep');
+    out.push(c.button({ icon: 'plus', label: 'Platz hinzufügen', disabled: e0.items.length >= 12, onClick: function () { var list = app.element(e0.id).items.slice(); list.push(null); app.setProps([e0.id], { items: list }, { merge: false }); } }));
     out.push(c.popoverButton({
       icon: 'move-horizontal', text: 'Abstand', label: 'Abstand und Ausrichtung', width: 280,
       build: function (el) {
@@ -453,34 +513,28 @@
       },
     }));
     out.push(D.tbp.mask(c));
-    out.push(D.tbp.borderColour(c));
-    out.push(D.tbp.borderWidth(c));
-    out.push('sep');
+    out.push(D.tbp.border(c));
     return out.concat(tail(c));
   };
 
   // ================================================================================================ shapes, lines, icons
 
-  function strokePopover(c, isLine) {
-    return c.popoverButton({
-      icon: 'minus', text: isLine ? 'Linie' : 'Rand', label: isLine ? 'Linienstärke und -art' : 'Randstärke und -art', width: 280,
-      build: function (el) {
-        var e0 = c.first();
-        var width = D.ui.number({ value: e0.strokeWidth, min: 0, max: 1000, step: 0.25, digits: 2, suffix: 'pt', label: 'Stärke', onInput: function (v) { applyProps(c.ids, { strokeWidth: D.round(v, 2) }, 'sw'); } });
-        var dash = D.ui.segmented({ label: 'Linienart', value: e0.dash, options: [{ value: 'solid', label: 'Durchgezogen' }, { value: 'dashed', label: 'Gestrichelt' }, { value: 'dotted', label: 'Gepunktet' }], onChange: function (v) { applyProps(c.ids, { dash: v }, false); dash.set(v); } });
-        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: isLine ? 'Linie' : 'Rand' }), D.ui.field('Stärke', width.el), D.ui.field('Art', dash.el)]));
-      },
-    });
+  /** The width and the kind of a stroke: the popover of a line, and the lower half of "Rand" of a shape. */
+  function strokeFields(c) {
+    var e0 = c.first();
+    var width = D.ui.number({ value: e0.strokeWidth, min: 0, max: 1000, step: 0.25, digits: 2, suffix: 'pt', label: 'Stärke', onInput: function (v) { applyProps(c.ids, { strokeWidth: D.round(v, 2) }, 'sw'); } });
+    var dash = D.ui.segmented({ label: 'Linienart', value: e0.dash, options: [{ value: 'solid', label: 'Durchgezogen' }, { value: 'dashed', label: 'Gestrichelt' }, { value: 'dotted', label: 'Gepunktet' }], onChange: function (v) { applyProps(c.ids, { dash: v }, false); dash.set(v); } });
+    return [D.ui.field('Stärke', width.el), D.ui.field('Art', dash.el)];
   }
 
   builders.shape = function (c) {
     var out = [];
-    out.push(c.colourButton({ icon: 'paint-bucket', text: 'Füllung', label: 'Füllung', cls: 'dt-tb--keeptext', allowNone: true, allowGradient: true, noneLabel: 'Keine Füllung', get: function () { var e = c.first(); return e ? e.fill : null; }, apply: function (v, final) { applyProps(c.ids, { fill: v }, final ? false : 'fill', 1500); } }));
-    out.push(c.colourButton({ icon: 'square-dashed', label: 'Randfarbe', allowNone: true, noneLabel: 'Kein Rand', get: function () { var e = c.first(); return e ? e.stroke : null; }, apply: function (v, final) { if (v === null || typeof v === 'string') { applyProps(c.ids, v === null ? { stroke: null } : { stroke: v, strokeWidth: Math.max(c.first().strokeWidth, 0.5) }, final ? false : 'stroke', 1500); } } }));
-    out.push(strokePopover(c, false));
+    out.push(c.colourButton({ icon: 'paint-bucket', text: 'Füllung', label: 'Füllung', allowNone: true, allowGradient: true, noneLabel: 'Keine Füllung', get: function () { var e = c.first(); return e ? e.fill : null; }, apply: function (v, final) { applyProps(c.ids, { fill: v }, final ? false : 'fill', 1500); } }));
+    out.push(c.borderButton({ text: 'Rand', label: 'Rand', colourLabel: 'Randfarbe', allowNone: true, noneLabel: 'Kein Rand', get: function () { var e = c.first(); return e ? e.stroke : null; }, apply: function (v, final) { if (v === null || typeof v === 'string') { applyProps(c.ids, v === null ? { stroke: null } : { stroke: v, strokeWidth: Math.max(c.first().strokeWidth, 0.5) }, final ? false : 'stroke', 1500); } }, kids: function () { return strokeFields(c); } }));
+    out.push(D.tbp.shapeKind(c));
     if (c.els.every(function (e) { return e.shape === 'rect'; })) {
       out.push(c.popoverButton({
-        icon: 'square-round-corner', label: 'Ecken', title: 'Eckenradius', width: 260,
+        icon: 'square-round-corner', text: 'Ecken', label: 'Ecken', title: 'Eckenradius', width: 260,
         build: function (el) {
           var max = D.round(Math.min(c.first().w, c.first().h) / 2, 2);
           var slider = D.ui.slider({ min: 0, max: Math.max(max, 1), step: 0.5, digits: 1, value: c.first().radius, suffix: D.unitLabel(app.unit()), label: 'Eckenradius', onInput: function (v) { applyProps(c.ids, { radius: D.round(v, 2) }, 'radius'); } });
@@ -488,24 +542,22 @@
         },
       }));
     }
-    out.push(D.tbp.shapeKind(c));
-    out.push(c.button({ icon: 'arrow-left-right', label: 'Spiegeln', title: 'Horizontal spiegeln', onClick: function () { app.flip('x'); } }));
-    out.push('sep');
+    out.push(D.tbp.flip(c));
     return out.concat(tail(c));
   };
 
   builders.line = function (c) {
     var out = [];
-    out.push(c.colourButton({ icon: 'paintbrush', label: 'Linienfarbe', get: function () { var e = c.first(); return e ? e.stroke : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { stroke: v }, final ? false : 'stroke', 1500); } } }));
-    out.push(strokePopover(c, true));
+    out.push(c.colourButton({ icon: 'paintbrush', text: 'Farbe', label: 'Linienfarbe', get: function () { var e = c.first(); return e ? e.stroke : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { stroke: v }, final ? false : 'stroke', 1500); } } }));
+    out.push(c.popoverButton({ icon: 'minus', text: 'Linie', label: 'Linienstärke und -art', width: 280, build: function (el) { el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Linie' })].concat(strokeFields(c)))); } }));
     out.push(D.tbp.lineEnds(c));
-    out.push('sep');
-    return out.concat(tail(c, ['opacity']));
+    return out.concat(tail(c));
   };
 
   builders.icon = function (c) {
     var out = [];
-    out.push(c.colourButton({ icon: 'paintbrush', label: 'Iconfarbe', get: function () { var e = c.first(); return e ? e.color : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { color: v }, final ? false : 'colour', 1500); } } }));
+    if (c.els.length === 1) { out.push(D.tbp.iconReplace(c)); }
+    out.push(c.colourButton({ icon: 'paintbrush', text: 'Farbe', label: 'Iconfarbe', get: function () { var e = c.first(); return e ? e.color : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { color: v }, final ? false : 'colour', 1500); } } }));
     out.push(c.popoverButton({
       icon: 'minus', text: 'Strichstärke', label: 'Strichstärke', width: 260,
       build: function (el) {
@@ -513,8 +565,7 @@
         el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Strichstärke' }), slider.el]));
       },
     }));
-    if (c.els.length === 1) { out.push(D.tbp.iconReplace(c)); }
-    out.push('sep');
+    out.push(D.tbp.flip(c));
     return out.concat(tail(c));
   };
 
@@ -540,20 +591,20 @@
     input.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { input.blur(); } });
     c.refresh(function () { var e = c.first(); if (e && document.activeElement !== input && input.value !== e.value) { input.value = e.value; } });
     out.push(input);
-    var status = D.el('span', { class: 'dt-tb__status', role: 'status' });
-    var sync = function () { var e = c.first(); var msg = e ? codeStatus(e) : ''; status.textContent = msg; status.hidden = !msg; input.classList.toggle('is-invalid', !!msg); input.title = msg || ''; };
+    var status = D.el('span', { class: 'dt-tb__status', role: 'status', 'data-tool': 'Meldung' });
+    var sync = function () { var e = c.first(); var msg = e ? codeStatus(e) : ''; if (msg !== status.textContent) { status.textContent = msg; status.hidden = !msg; refit = true; } input.classList.toggle('is-invalid', !!msg); input.title = msg || ''; };
+    status.hidden = true;
     sync();
     c.refresh(sync);
     out.push(status);
     var fieldItems = D.fieldBindingMenu(e0);
-    if (fieldItems) { out.push(c.button({ icon: 'braces', label: 'Feld einfügen', title: 'Platzhalter eines Feldes einfügen (Zusatz)', onClick: function (b) { D.menu.open(fieldItems.submenu, { anchor: b }); } })); }
-    out.push('sep');
+    if (fieldItems) { out.push(c.button({ icon: 'braces', label: 'Feld einfügen', title: 'Platzhalter eines Feldes einfügen (Zusatz)', chevron: true, onClick: function (b) { D.menu.open(fieldItems.submenu, { anchor: b }); } })); }
     if (e0.type === 'barcode') {
       var formats = [['ean13', 'EAN-13'], ['ean8', 'EAN-8'], ['code128', 'Code 128']];
       var fb = c.button({ icon: 'barcode', text: 'EAN-13', label: 'Format', chevron: true, onClick: function (b) {
         D.menu.open(formats.map(function (f) { return { label: f[1], checked: c.first().format === f[0], run: function () { applyProps(c.ids, { format: f[0] }, false); } }; }), { anchor: b });
       } });
-      c.refresh(function () { var e = c.first(); if (e) { fb.querySelector('.dt-tb__text').textContent = formats.find(function (f) { return f[0] === e.format; })[1]; } });
+      c.refresh(function () { var e = c.first(); if (e) { fb.querySelector('.dt-tb__text').textContent = formats.find(function (f) { return f[0] === e.format; })[1]; refit = true; } });
       fb.querySelector('.dt-tb__text').textContent = formats.find(function (f) { return f[0] === e0.format; })[1];
       out.push(fb);
       out.push(c.button({ icon: 'type', label: 'Zahlen unter dem Code', title: 'Zahlen unter dem Code zeigen', pressed: function () { var e = c.first(); return e && e.showText; }, onClick: function () { applyProps(c.ids, { showText: !c.first().showText }, false); } }));
@@ -564,9 +615,8 @@
       } }));
       out.push(c.button({ icon: 'square-dashed', text: 'Rand', label: 'Freier Rand um den Code', title: 'Ruhezone: ein freier Rand um den Code (macht ihn besser lesbar)', pressed: function () { var e = c.first(); return e && e.quiet; }, onClick: function () { applyProps(c.ids, { quiet: !c.first().quiet }, false); } }));
     }
-    out.push(c.colourButton({ icon: 'paintbrush', label: 'Farbe', get: function () { var e = c.first(); return e ? e.color : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { color: v }, final ? false : 'colour', 1500); } } }));
-    out.push(c.colourButton({ icon: 'paint-bucket', label: 'Hintergrund des Codes', allowNone: true, noneLabel: 'Transparent', get: function () { var e = c.first(); return e ? e.background : '#ffffff'; }, apply: function (v, final) { if (v === null || typeof v === 'string') { applyProps(c.ids, { background: v }, final ? false : 'codebg', 1500); } } }));
-    out.push('sep');
+    out.push(c.colourButton({ icon: 'paintbrush', text: 'Farbe', label: 'Farbe', get: function () { var e = c.first(); return e ? e.color : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { color: v }, final ? false : 'colour', 1500); } } }));
+    out.push(c.colourButton({ icon: 'paint-bucket', text: 'Hintergrund', label: 'Hintergrund des Codes', allowNone: true, noneLabel: 'Transparent', get: function () { var e = c.first(); return e ? e.background : '#ffffff'; }, apply: function (v, final) { if (v === null || typeof v === 'string') { applyProps(c.ids, { background: v }, final ? false : 'codebg', 1500); } } }));
     return out;
   }
 
@@ -577,19 +627,10 @@
 
   builders.group = function (c) { return builders.multi(c); };
 
-  /** Gruppieren / aufheben, Ausrichten, Verteilen: for several nodes of any kind (the head of the toolbar of two texts or two shapes, the whole toolbar of mixed nodes). */
-  function multiControls(c, compact) {
+  /** Ausrichten and Verteilen: for several nodes of any kind and for a group (Gruppieren stands in the bar at the element). */
+  function multiControls(c) {
     var out = [];
-    var canGroup = app.canGroup();
-    var hasGroup = app.canUngroup();
-    if (hasGroup && c.els.length === 1) {
-      out.push(c.button({ icon: 'ungroup', text: 'Gruppierung aufheben', label: 'Gruppierung aufheben', title: 'Gruppierung aufheben (' + D.modKey + '+⇧+G)', onClick: function () { D.cmd.ungroup(); } }));
-    } else {
-      out.push(c.button({ icon: 'group', text: compact ? null : 'Gruppieren', label: 'Gruppieren', title: 'Gruppieren (' + D.modKey + '+G)', disabled: !canGroup, onClick: function () { D.cmd.group(); } }));
-      if (hasGroup) { out.push(c.button({ icon: 'ungroup', label: 'Gruppierung aufheben', title: 'Gruppierung aufheben (' + D.modKey + '+⇧+G)', onClick: function () { D.cmd.ungroup(); } })); }
-    }
-    out.push('sep');
-    out.push(c.button({ icon: 'align-center-vertical', text: compact ? null : 'Ausrichten', label: 'Ausrichten', chevron: true, onClick: function (b) {
+    out.push(c.button({ icon: 'align-center-vertical', text: 'Ausrichten', label: 'Ausrichten', chevron: true, onClick: function (b) {
       var alignAt = function (mode) { return function () { app.align(mode, c.els.length === 1); }; };
       var items = [
         { label: c.els.length > 1 ? 'Links (aneinander)' : 'Links', icon: 'align-start-vertical', run: alignAt('left') },
@@ -607,7 +648,7 @@
       D.menu.open(items, { anchor: b });
     } }));
     if (c.els.length > 1) {
-      out.push(c.button({ icon: 'align-horizontal-space-between', text: compact ? null : 'Verteilen', label: 'Verteilen', chevron: true, disabled: c.els.length < 3, title: c.els.length < 3 ? 'Verteilen geht ab drei Elementen.' : 'Gleiche Abstände', onClick: function (b) {
+      out.push(c.button({ icon: 'align-horizontal-space-between', text: 'Verteilen', label: 'Verteilen', chevron: true, disabled: c.els.length < 3, title: c.els.length < 3 ? 'Verteilen geht ab drei Elementen.' : 'Gleiche Abstände', onClick: function (b) {
         D.menu.open([
           { label: 'Horizontal verteilen', icon: 'align-horizontal-space-between', run: function () { app.distribute('x'); } },
           { label: 'Vertikal verteilen', icon: 'align-vertical-space-between', run: function () { app.distribute('y'); } },
@@ -617,7 +658,7 @@
     return out;
   }
 
-  builders.multi = function (c) { return multiControls(c, false).concat(['sep'], tail(c)); };
+  builders.multi = function (c) { return multiControls(c).concat(tail(c)); };
 
   // ================================================================================================ the page
 
@@ -632,8 +673,8 @@
     } });
     out.push(pageBgButton);
     out.push(c.button({ icon: 'image', text: 'Bild', label: 'Hintergrundbild', title: 'Hintergrundbild wählen', onClick: function () { D.cmd.pickBackgroundImage(); } }));
-    var remove = c.button({ icon: 'x', label: 'Hintergrundbild entfernen', onClick: function () { D.cmd.removeBackgroundImage(); } });
-    var fitSel = c.popoverButton({ icon: 'expand', label: 'Einpassen', title: 'Hintergrundbild einpassen', width: 260, build: function (el) {
+    var remove = c.button({ icon: 'x', text: 'Bild entfernen', label: 'Hintergrundbild entfernen', onClick: function () { D.cmd.removeBackgroundImage(); } });
+    var fitSel = c.popoverButton({ icon: 'expand', text: 'Einpassen', label: 'Einpassen', title: 'Hintergrundbild einpassen', width: 260, build: function (el) {
       var fit = D.ui.segmented({ label: 'Bild einpassen', value: app.page().background.fit, options: [{ value: 'cover', label: 'Füllen' }, { value: 'contain', label: 'Ganz zeigen' }, { value: 'fill', label: 'Strecken' }], onChange: function (v) { app.setBackground({ fit: v }, { merge: false }); fit.set(v); } });
       el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Hintergrundbild einpassen' }), fit.el]));
     } });
@@ -642,7 +683,7 @@
     c.refresh(syncBg);
     out.push(remove);
     out.push(fitSel);
-    out.push('sep');
+    if (phone.matches) { out.push(c.button({ icon: 'file-plus', text: 'Seite hinzufügen', label: 'Seite hinzufügen', onClick: function () { D.cmd.addPage(); } })); }   // elsewhere the page strip has room for it
     out.push(c.button({ icon: 'scaling', text: 'Größe ändern', label: 'Größe ändern', title: 'Format der Seite ändern', always: true, onClick: function () { D.file.resizeDialog(); } }));
     return out;
   };
@@ -659,38 +700,184 @@
     var els = app.selected();
     signature = sigOf(els);
     if (keepPopover !== true) { D.popover.close(); }
+    closeMore(false);
+    var focused = row && host.contains(document.activeElement) && document.activeElement.tagName === 'BUTTON' ? keyOf(document.activeElement) : null;
     ctx = makeContext(els);
-    D.empty(inner);
     var controls;
     if (override) { controls = override(ctx); }
     else {
       controls = (builders[ctx.kind] || builders.multi)(ctx);
       (extensions[ctx.kind] || []).forEach(function (fn) { controls = fn(ctx, controls) || controls; });
-      // several nodes of one kind (two texts, three shapes) keep the controls of the kind and get Gruppieren, Ausrichten, Verteilen in front
-      if (ctx.els.length > 1 && ctx.kind !== 'multi' && ctx.kind !== 'group') { controls = multiControls(ctx, true).concat(['sep'], controls); }
+      // several nodes of one kind (two texts, three shapes) keep the controls of the kind and get Ausrichten and Verteilen
+      if (ctx.els.length > 1 && ctx.kind !== 'multi' && ctx.kind !== 'group') { controls = controls.concat(multiControls(ctx)); }
     }
-    var group = D.el('div', { class: 'dt-ctx__group' });
-    controls.forEach(function (c) {
-      if (c === 'sep') { if (group.lastChild && !group.lastChild.classList.contains('dt-ctx__sep')) { group.appendChild(D.el('span', { class: 'dt-ctx__sep', role: 'separator' })); } return; }
-      if (c) { group.appendChild(c); }
-    });
-    while (group.lastChild && group.lastChild.classList && group.lastChild.classList.contains('dt-ctx__sep')) { group.removeChild(group.lastChild); }
-    inner.appendChild(group);
+    place(controls);
     host.setAttribute('data-kind', ctx.kind);
+    host.classList.toggle('is-mode', !!override);
     ctx.refreshers.forEach(function (fn) { fn(); });
-    fitCompact();
+    fit();
+    row.scrollLeft = 0;
+    if (focused) { focusOn(focused); }
   }
 
-  /** Words next to the icons only while all controls fit into the width of the toolbar. */
-  function fitCompact() {
-    host.classList.remove('is-compact', 'is-tight');
-    if (inner.scrollWidth > inner.clientWidth + 1) { host.classList.add('is-compact'); }
-    if (inner.scrollWidth > inner.clientWidth + 1) { host.classList.add('is-tight'); }
+  function separator() { return D.el('span', { class: 'dt-ctx__sep', role: 'separator' }); }
+
+  /** Sorts the controls into the bar and "Mehr" (PLACES). The controls of a mode (cropping) stand all in the bar, in the order they came. */
+  function place(controls) {
+    var plan = override || (ctx.ro && ctx.kind === 'page') ? null : PLACES[ctx.kind];
+    var byKey = {};
+    var rest = [];
+    controls.forEach(function (el) { if (el && el !== 'sep') { byKey[keyOf(el)] = el; rest.push(el); } });
+    var take = function (key) { var el = byKey[key]; if (el) { delete byKey[key]; rest.splice(rest.indexOf(el), 1); } return el || null; };
+    D.empty(row);
+    D.empty(more);
+    parts = { bar: [], leave: [], fixed: [] };
+    if (plan) {
+      ((phone.matches && plan.phone) || plan.bar).forEach(function (key) { var el = key === '|' ? separator() : take(key); if (el) { parts.bar.push(el); } });
+      parts.fixed = rest;
+      parts.leave = plan.leave.map(function (key) { return parts.bar.find(function (el) { return keyOf(el) === key; }); }).filter(Boolean);
+    } else {
+      parts.bar = controls.filter(Boolean).map(function (el) { return el === 'sep' ? separator() : el; });
+      if (!override) { parts.leave = parts.bar.filter(function (el) { return el.tagName === 'BUTTON'; }).reverse(); }   // a kind of its own (D.toolbar.register) without a place in the table
+    }
+    // what is no button (the size of the letters) has its word too, for the row of a phone
+    parts.bar.forEach(function (el) { if (WORDS[keyOf(el)] && !D.$('.dt-tb__text', el)) { el.appendChild(D.el('span', { class: 'dt-tb__text', 'aria-hidden': 'true', text: WORDS[keyOf(el)] })); } row.appendChild(el); });
+    parts.fixed.forEach(function (el) { more.appendChild(el); });
+  }
+
+  /**
+   * What does not fit moves into "Mehr", one control after the other, and comes back as soon as there is room. Only what has to move is touched: a field somebody types in keeps its focus.
+   * On a phone the row is swiped, nothing has to leave it.
+   */
+  function fit() {
+    refit = false;
+    if (!parts) { return; }
+    var active = document.activeElement;
+    var next = null;
+    parts.bar.slice().reverse().forEach(function (el) { if (el.parentNode !== row) { row.insertBefore(el, next); } next = el; });
+    var foldAway = D.$('.dt-more__line', more);
+    if (foldAway) { more.removeChild(foldAway); }
+    moreButton.hidden = !!override || !parts.fixed.length;
+    host.classList.remove('is-compact');
+    tidyLines();
+    if (override) { if (inner.scrollWidth > inner.clientWidth + 1) { host.classList.add('is-compact'); } edges(); return; }
+    var gone = [];
+    while (!phone.matches && inner.scrollWidth > inner.clientWidth + 1 && gone.length < parts.leave.length) {
+      var el = parts.leave[gone.length];
+      gone.push(el);
+      row.removeChild(el);
+      moreButton.hidden = false;
+      tidyLines();
+    }
+    parts.bar.filter(function (el) { return gone.indexOf(el) >= 0; }).reverse().forEach(function (el) { more.insertBefore(el, more.firstChild); });
+    if (gone.length && parts.fixed.length) { more.insertBefore(D.el('div', { class: 'dt-more__line', role: 'separator' }), parts.fixed[0]); }
+    if (active && active !== document.activeElement && row.contains(active)) { active.focus({ preventScroll: true }); }
+    edges();
+    roving.sync();
+  }
+
+  /** A thin line stands between two groups, never at an end and never beside another one. */
+  function tidyLines() {
+    var open = null;      // a line that waits for a control behind it
+    var any = false;
+    Array.prototype.forEach.call(row.children, function (el) {
+      if (el.classList.contains('dt-ctx__sep')) { el.hidden = true; if (any && !open) { open = el; } return; }
+      if (el.hidden) { return; }
+      if (open) { open.hidden = false; open = null; }
+      any = true;
+    });
+  }
+
+  /** The swiped row of a phone fades out at the end that has more. */
+  function edges() {
+    host.classList.toggle('has-before', row.scrollLeft > 4);
+    host.classList.toggle('has-after', row.scrollLeft < row.scrollWidth - row.clientWidth - 4);
   }
 
   function refresh() {
     if (!ctx) { return; }
     ctx.refreshers.forEach(function (fn) { fn(); });
+    if (refit) { fit(); }
+  }
+
+  // ================================================================================================ "Mehr"
+
+  function moreOpen() { return !!more && !more.hidden; }
+
+  /**
+   * The rest of the controls, with their words. The panel is a part of the toolbar, so its controls are alive like those on the bar. When there is no room for the small bar at the element (it fills
+   * the view), its commands stand here too: they must never be out of reach.
+   */
+  function openMore(byKeyboard) {
+    D.popover.close();
+    D.menu.close();
+    D.$$('[data-homeless]', more).forEach(function (el) { el.remove(); });
+    if (D.quickbar && D.quickbar.homeless()) {
+      var add = function (el) { el.setAttribute('data-homeless', ''); more.appendChild(el); };
+      add(D.el('div', { class: 'dt-more__line', role: 'separator' }));
+      D.quickbar.commands().forEach(function (o) { add(ctx.button({ icon: o.icon, label: o.label, title: o.title, always: o.always, chevron: o.menu, onClick: o.run })); });
+    }
+    more.hidden = false;
+    host.classList.add('is-more');
+    moreButton.setAttribute('aria-expanded', 'true');
+    var room = host.getBoundingClientRect();
+    var at = moreButton.getBoundingClientRect();
+    more.style.setProperty('--dt-more-x', Math.round(D.clamp(at.left - room.left, 8, Math.max(8, room.width - more.offsetWidth - 8))) + 'px');
+    more.style.setProperty('--dt-more-top', Math.round(room.bottom) + 'px');
+    document.addEventListener('pointerdown', onOutside, true);
+    document.addEventListener('keydown', onMoreKey, true);
+    if (byKeyboard) { var first = moreItems()[0]; if (first) { first.focus({ preventScroll: true }); } }
+  }
+
+  function closeMore(focusBack) {
+    if (!moreOpen()) { return; }
+    var had = more.contains(document.activeElement);
+    more.hidden = true;
+    host.classList.remove('is-more');
+    moreButton.setAttribute('aria-expanded', 'false');
+    document.removeEventListener('pointerdown', onOutside, true);
+    document.removeEventListener('keydown', onMoreKey, true);
+    if (had || focusBack) { moreButton.focus({ preventScroll: true }); }
+  }
+
+  /** A button of "Mehr" was pressed. A switch (underlined) leaves the panel open: often a second one follows. Everything else closes it, and what opens now belongs to the button "Mehr". */
+  function leaveMore(button, stay) {
+    if (!more || !more.contains(button)) { return button; }
+    if (stay) { return button; }
+    closeMore(false);
+    return moreButton;
+  }
+
+  function moreItems() { return D.$$('button:not(:disabled)', more).filter(function (b) { return b.offsetParent !== null; }); }
+
+  function onOutside(ev) {
+    if (more.contains(ev.target) || moreButton.contains(ev.target)) { return; }
+    closeMore(false);
+  }
+
+  function onMoreKey(ev) {
+    if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); closeMore(more.contains(document.activeElement)); return; }
+    var inside = more.contains(document.activeElement);
+    if (!inside && document.activeElement !== moreButton) { return; }
+    var items = moreItems();
+    var i = items.indexOf(document.activeElement);
+    var to = { ArrowDown: i + 1, ArrowRight: i + 1, ArrowUp: i < 0 ? -1 : i - 1, ArrowLeft: i < 0 ? -1 : i - 1, Home: 0, End: -1 }[ev.key];
+    if (ev.key === 'Tab') { closeMore(true); return; }
+    if (to === undefined || !items.length) { return; }
+    ev.preventDefault();
+    ev.stopPropagation();
+    items[(to + items.length) % items.length].focus({ preventScroll: false });
+  }
+
+  // ================================================================================================ the keyboard
+
+  var roving = { sync: function () {} };
+
+  /** After the toolbar was built anew the focus goes back to the button it was on (a slot was added, a picture changed). */
+  function focusOn(key) {
+    var el = parts.bar.concat(parts.fixed).find(function (x) { return keyOf(x) === key && !x.disabled; });
+    if (el && !row.contains(el)) { el = moreButton; }
+    if (el) { el.focus({ preventScroll: true }); }
   }
 
   function update(ev) {
@@ -705,16 +892,30 @@
   function init(theApp, container) {
     app = theApp;
     host = container;
-    inner = D.el('div', { class: 'dt-ctx__inner', role: 'toolbar', 'aria-label': 'Werkzeuge für die Auswahl' });
+    row = D.el('div', { class: 'dt-ctx__row' });
+    moreButton = D.el('button', { type: 'button', class: 'dt-tb dt-tb--text dt-ctx__more', 'aria-label': 'Mehr', title: 'Mehr Werkzeuge', 'aria-haspopup': 'true', 'aria-expanded': 'false', 'aria-controls': 'dt-more' }, [D.icon('ellipsis'), D.el('span', { class: 'dt-tb__text', text: 'Mehr' })]);
+    inner = D.el('div', { class: 'dt-ctx__inner', role: 'toolbar', 'aria-label': 'Werkzeuge für die Auswahl' }, [row, moreButton]);
+    more = D.el('div', { class: 'dt-more', id: 'dt-more', role: 'group', 'aria-label': 'Mehr Werkzeuge', hidden: true });
     host.appendChild(inner);
+    host.appendChild(more);
+    moreButton.addEventListener('click', function (ev) { if (moreOpen()) { closeMore(false); } else { openMore(ev.detail === 0); } });
+    row.addEventListener('scroll', edges, { passive: true });
+    roving = D.ui.roving(inner, function () { return override ? [] : D.$$('button:not(:disabled), input:not(:disabled)', inner).filter(function (x) { return x.offsetParent !== null; }); });
+    // Escape in the toolbar gives the keys back to the canvas; the next one takes the selection away
+    inner.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape' || override || D.popover.isOpen() || D.canvas.isEditing() || ev.target.tagName !== 'BUTTON') { return; }
+      ev.preventDefault();
+      ev.stopPropagation();
+      document.getElementById('dt-viewport').focus({ preventScroll: true });
+    });
+    phone.addEventListener('change', function () { if (app.doc) { build(); } });
     // the toolbar does not take the focus from a text that is being edited
     host.setAttribute('data-keep-edit', '');
     host.addEventListener('mousedown', function (ev) { if (!/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName) && !ev.target.closest('input, select, textarea')) { ev.preventDefault(); } });
     var sizes = D.el('datalist', { id: 'dt-sizes' });
     SIZES.forEach(function (s) { sizes.appendChild(D.el('option', { value: String(s) })); });
     document.body.appendChild(sizes);
-    if (window.ResizeObserver) { var last = 0; new ResizeObserver(function () { var w = host.clientWidth; if (w !== last) { last = w; fitCompact(); } }).observe(host); }
-    app.on('panel', fitCompact);
+    if (window.ResizeObserver) { var last = 0; new ResizeObserver(function () { var w = host.clientWidth; if (w !== last) { last = w; closeMore(false); fit(); } }).observe(host); }
     app.on('selection', function () { if (!override) { build(); } });
     app.on('page', function () { if (!override) { build(); } });
     app.on('readonly', build);
@@ -746,6 +947,6 @@
     setOverride: function (fn) { override = fn || null; if (app && app.doc) { build(); } },
     openBackgroundColour: function () { if (pageBgButton && document.contains(pageBgButton)) { pageBgButton.click(); } else { app.select([]); setTimeout(function () { if (pageBgButton) { pageBgButton.click(); } }, 30); } },
     kindOf: kindOf,
-    helpers: { applyProps: applyProps, textPatch: textPatch, toggleBold: toggleBold, opacityPopover: opacityPopover, tail: tail },
+    helpers: { applyProps: applyProps, textPatch: textPatch, toggleBold: toggleBold, opacityPopover: opacityPopover },
   };
 })();

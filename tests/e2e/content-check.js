@@ -22,7 +22,7 @@ const only = onlyIndex >= 0 ? args[onlyIndex + 1].split(',') : null;
 const results = [];
 let current = '';
 const check = (name, ok, detail) => { results.push({ name: current + name, ok: !!ok, detail }); };
-const { idle, state, nodeOf, openDesigner, createDesign, geometry, drag, openPanel, near, raf2 } = E;
+const { idle, state, nodeOf, openDesigner, createDesign, geometry, drag, openPanel, near, raf2, pressTool, quick } = E;
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 const kind = page => page.getAttribute('#dt-ctx', 'data-kind');
@@ -443,29 +443,29 @@ sections.texttoolbar = async ({ page }) => {
   await page.evaluate(i => window.DtDesigner.app.setProps([i], { text: 'Frisch vom Hof' }, { merge: false }), id);
   await settle(page);
   await page.waitForSelector('#dt-ctx .dt-tb--font');
-  const wanted = ['Schrift', 'Schriftgröße', 'Textfarbe', 'Fett', 'Kursiv', 'Unterstrichen', 'Durchgestrichen', 'Ausrichtung', 'Großbuchstaben', 'Liste', 'Abstand und Textfeld', 'Effekte', 'Transparenz', 'Position', 'Mehr'];
+  const wanted = ['Schrift', 'Schriftgröße', 'Textfarbe', 'Fett', 'Kursiv', 'Unterstrichen', 'Durchgestrichen', 'Ausrichtung', 'Großbuchstaben', 'Liste', 'Abstand', 'Textfeld', 'Feld einfügen', 'Effekte', 'Transparenz', 'Position', 'Mehr'];
   const labels = await page.$$eval('#dt-ctx button, #dt-ctx input', els => els.map(x => x.getAttribute('aria-label') || ''));
-  check('the text toolbar has Schrift, Größe, Farbe, B, I, U, S, Ausrichtung, aA, Liste, Abstand, Effekte, Transparenz, Position, ⋯', wanted.every(l => labels.includes(l)), wanted.filter(l => !labels.includes(l)).join(','));
+  check('the text toolbar has Schrift, Größe, Farbe, B, I, Ausrichtung, Abstand, Effekte, Position; U, S, aA, Liste, Textfeld, Feld, Transparenz are in "Mehr"', wanted.every(l => labels.includes(l)), wanted.filter(l => !labels.includes(l)).join(','));
   await shot(page, 'content-1440-text-toolbar.png');
   // strike, underline, list
-  await tb(page, 'Durchgestrichen').click();
+  await pressTool(page, 'Durchgestrichen');
   await settle(page);
   check('S toggles strike', (await el(page, id)).strike === true);
-  await tb(page, 'Durchgestrichen').click();
+  await pressTool(page, 'Durchgestrichen');
   check('S again switches it off', (await el(page, id)).strike === false);
-  await tb(page, 'Liste').click();
+  await pressTool(page, 'Liste');
   await menuClick(page, 'Aufzählung');
   await settle(page);
   check('Liste > Aufzählung sets list bullet', (await el(page, id)).list === 'bullet');
-  await tb(page, 'Liste').click();
+  await pressTool(page, 'Liste');
   await menuClick(page, 'Nummerierung');
   check('Liste > Nummerierung sets list number', (await el(page, id)).list === 'number');
-  await tb(page, 'Liste').click();
+  await pressTool(page, 'Liste');
   await menuClick(page, 'Keine Liste');
   check('Liste > Keine Liste switches it off', (await el(page, id)).list === 'none');
-  await tb(page, 'Großbuchstaben').click();
+  await pressTool(page, 'Großbuchstaben');
   check('aA sets uppercase', (await el(page, id)).uppercase === true);
-  await tb(page, 'Großbuchstaben').click();
+  await pressTool(page, 'Großbuchstaben');
 
   // font picker
   await page.click('#dt-ctx .dt-tb--font');
@@ -482,13 +482,13 @@ sections.texttoolbar = async ({ page }) => {
   await page.keyboard.press('Escape');
   // size
   const size0 = (await el(page, id)).fontSize;
-  await tb(page, 'Schrift vergrößern').click();
+  await pressTool(page, 'Schrift vergrößern');
   await settle(page);
   const size1 = (await el(page, id)).fontSize;
-  await tb(page, 'Schrift verkleinern').click();
+  await pressTool(page, 'Schrift verkleinern');
   check('the size buttons step the size (+ and -)', size1 > size0 && (await el(page, id)).fontSize === size0, size0 + ' -> ' + size1);
   // spacing
-  await tb(page, 'Abstand und Textfeld').click();
+  await pressTool(page, 'Abstand');
   await page.waitForSelector('.dt-popover input.dt-num');
   await page.fill('.dt-popover .dt-grid2 .dt-f:nth-child(2) input', '0,1');
   await settle(page);
@@ -496,7 +496,7 @@ sections.texttoolbar = async ({ page }) => {
   await page.keyboard.press('Escape');
 
   // Effekte
-  await tb(page, 'Effekte').click();
+  await pressTool(page, 'Effekte');
   await page.waitForSelector('.dt-fxpreset');
   await page.waitForFunction(() => document.querySelectorAll('.dt-fxpreset__thumb svg').length >= 7, null, { timeout: 10000 });
   check('the Effekte page opens in the panel with a back arrow', (await page.textContent('#dt-panel-title')).trim() === 'Effekte' && await page.isVisible('#dt-panel-back'));
@@ -549,15 +549,15 @@ sections.texttoolbar = async ({ page }) => {
   await page.waitForTimeout(300);
   check('the engine draws the effects without a warning', (await page.evaluate(() => window.DtDesigner.app.warnings.filter(w => w.kind === 'engine').length)) === 0);
   // transparency from the toolbar
-  await tb(page, 'Transparenz').click();
+  await pressTool(page, 'Transparenz');
   await page.waitForSelector('.dt-popover input[type=range]');
   await page.locator('.dt-popover input[type=range]').evaluate(e => { e.value = '55'; e.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle(page);
   check('Transparenz of the toolbar writes opacity', near((await el(page, id)).opacity, 0.55, 0.01));
   await page.keyboard.press('Escape');
-  await tb(page, 'Mehr').click();
+  await quick(page, 'Weitere Befehle').click();
   await page.waitForSelector('.dt-menu');
-  check('the ⋯ menu is the context menu of the text', await menuItem(page, 'Duplizieren').count() === 1);
+  check('"⋯" of the small bar is the context menu of the text', await menuItem(page, 'Duplizieren').count() === 1);
   await page.keyboard.press('Escape');
 };
 
@@ -655,7 +655,7 @@ sections.looks = async ({ page }) => {
   check('the focus shows on the thumb', noFrame && !withFocus.equals(await page.screenshot({ clip: zoomClip })));
   const text = await addEl(page, 'heading');
   await settle(page);
-  await tb(page, 'Effekte').click();
+  await pressTool(page, 'Effekte');
   const curve = '.dt-fx input[type=range][aria-label="Krümmung"]';
   await page.waitForSelector(curve);
   s = await slider(page, curve);
@@ -731,13 +731,13 @@ sections.image = async ({ page }) => {
   const id = await addImage(page, asset);
   await settle(page);
   check('an image selects the image toolbar', (await kind(page)) === 'image');
-  const wanted = ['Bild ersetzen', 'Zuschneiden', 'Spiegeln', 'Anpassen', 'Maske', 'Einpassen', 'Randfarbe', 'Randstärke', 'Ecken', 'Transparenz', 'Position', 'Mehr', 'Als Hintergrund festlegen'];
+  const wanted = ['Bild ersetzen', 'Zuschneiden', 'Spiegeln', 'Anpassen', 'Form', 'Einpassen', 'Rand', 'Ecken', 'Transparenz', 'Position', 'Mehr', 'Als Hintergrund festlegen'];
   const labels = await page.$$eval('#dt-ctx button', b => b.map(x => x.getAttribute('aria-label') || ''));
-  check('the image toolbar has Ersetzen, Zuschneiden, Spiegeln, Anpassen, Maske, Einpassen, Rand, Ecken, Transparenz, Position, Als Hintergrund, ⋯', wanted.every(l => labels.includes(l)), wanted.filter(l => !labels.includes(l)).join(','));
+  check('the image toolbar has Ersetzen, Zuschneiden, Spiegeln, Anpassen, Form (the mask), Einpassen, Rand, Ecken, Transparenz, Position, Als Hintergrund, ⋯', wanted.every(l => labels.includes(l)), wanted.filter(l => !labels.includes(l)).join(','));
   await shot(page, 'content-1440-image-toolbar.png');
 
   // Ersetzen: the media browser, not a dropdown
-  await tb(page, 'Bild ersetzen').click();
+  await pressTool(page, 'Bild ersetzen');
   await page.waitForSelector('.dt-media .dt-media__tile');
   check('"Ersetzen" opens the media browser (no dropdown)', await page.isVisible('.dt-media .dt-media__grid') && (await page.$$('#dt-ctx select')).length === 0);
   await page.click(`.dt-media__tile[data-key="${asset2.key}"]`);
@@ -748,16 +748,16 @@ sections.image = async ({ page }) => {
   check('undo brings the old picture back in one step', (await el(page, id)).source.asset === asset.key);
 
   // flip
-  await tb(page, 'Spiegeln').click();
+  await pressTool(page, 'Spiegeln');
   await menuClick(page, 'Horizontal spiegeln');
   check('Spiegeln > Horizontal sets flipX', (await el(page, id)).flipX === true);
-  await tb(page, 'Spiegeln').click();
+  await pressTool(page, 'Spiegeln');
   await menuClick(page, 'Vertikal spiegeln');
   check('Spiegeln > Vertikal sets flipY', (await el(page, id)).flipY === true);
   await undo(page); await undo(page);
 
   // mask
-  await tb(page, 'Maske').click();
+  await pressTool(page, 'Form');
   await page.waitForSelector('.dt-masks');
   const masks = await page.$$eval('.dt-mask', m => m.map(x => x.getAttribute('data-mask')));
   check('the mask popover offers keine, abgerundet, Kreis, Herz, Stern, Sechseck, Dreieck with previews', masks.join(',') === 'none,rounded,circle,heart,star,hexagon,triangle' && (await page.$$('.dt-mask svg')).length === 7, masks.join(','));
@@ -773,7 +773,7 @@ sections.image = async ({ page }) => {
   check('the mask is drawn (a clip path in the image group)', await page.evaluate(i => { const g = window.DtDesigner.canvas.nodeElement(i); return !!g && !!g.querySelector('[clip-path]'); }, id));
 
   // corners
-  await tb(page, 'Ecken').click();
+  await pressTool(page, 'Ecken');
   await page.waitForSelector('.dt-popover input[type=range]');
   await page.locator('.dt-popover input[type=range]').evaluate(e => { e.value = '6'; e.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle(page);
@@ -782,14 +782,15 @@ sections.image = async ({ page }) => {
   await page.keyboard.press('Escape');
 
   // border
-  await tb(page, 'Randfarbe').click();
+  await pressTool(page, 'Rand');
+  await page.click('.dt-popover button[aria-label="Randfarbe"]');
   await page.waitForSelector('.dt-colorpop');
   await page.fill('.dt-colour__hex', '#ff0000');
   await page.keyboard.press('Enter');
   await settle(page);
   e = await el(page, id);
   check('Randfarbe writes border { color, width }', e.border && e.border.color === '#ff0000' && e.border.width > 0, JSON.stringify(e.border));
-  await tb(page, 'Randstärke').click();
+  await pressTool(page, 'Rand');
   await page.waitForSelector('.dt-popover input[type=range]');
   await page.locator('.dt-popover input[type=range]').evaluate(x => { x.value = '5'; x.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle(page);
@@ -801,13 +802,13 @@ sections.image = async ({ page }) => {
   await page.keyboard.press('Escape');
 
   // Einpassen
-  await tb(page, 'Einpassen').click();
+  await pressTool(page, 'Einpassen');
   await page.click('.dt-popover .mat-seg__btn[data-value="cover"]');
   check('Einpassen sets the fit', (await el(page, id)).fit === 'cover');
   await page.keyboard.press('Escape');
 
   // Anpassen
-  await tb(page, 'Anpassen').click();
+  await pressTool(page, 'Anpassen');
   await page.waitForSelector('.dt-looks');
   check('Anpassen opens a page in the panel with looks, sliders and "Zurücksetzen"', (await page.textContent('#dt-panel-title')).trim() === 'Anpassen' && (await page.$$('.dt-panel__body input[type=range]')).length >= 4 && await page.isVisible('.dt-adjust__reset'));
   await shot(page, 'content-1440-adjust.png');
@@ -840,7 +841,7 @@ sections.image = async ({ page }) => {
   await page.click('#dt-panel-back');
 
   // Als Hintergrund festlegen
-  await tb(page, 'Als Hintergrund festlegen').click();
+  await pressTool(page, 'Als Hintergrund festlegen');
   await settle(page);
   const bg = await page.evaluate(() => window.DtDesigner.app.page().background);
   check('"Als Hintergrund festlegen" makes the picture the page background and removes the element', bg.asset === asset.key && (await state(page)).elements.length === 0, JSON.stringify(bg));
@@ -851,7 +852,7 @@ sections.image = async ({ page }) => {
   const frame = await addEl(page, 'frame-heart');
   await settle(page);
   check('an empty frame offers "Bild wählen" and no crop', await tb(page, 'Bild wählen').count() === 1 && await tb(page, 'Zuschneiden').count() === 0);
-  await tb(page, 'Bild wählen').click();
+  await pressTool(page, 'Bild wählen');
   await page.waitForSelector('.dt-media');
   await page.click(`.dt-media__tile[data-key="${asset.key}"]`);
   await page.waitForFunction(i => !!window.DtDesigner.app.element(i).source, frame);
@@ -900,7 +901,7 @@ sections.crop = async ({ page }) => {
   const st2 = await page.evaluate(() => window.DtDesigner.crop.state());
   check('dragging moves the picture inside the window, the window stays', st2.I.x < st.I.x - 0.5 && st2.I.y < st.I.y - 0.5 && JSON.stringify(st2.W) === JSON.stringify(st.W), JSON.stringify(st2));
   check('nothing is written to the document while cropping', (await undoDepth(page)) === depth);
-  await tb(page, 'Fertig').click();
+  await pressTool(page, 'Fertig');
   await settle(page);
   e = await el(page, id);
   check('"Fertig" writes crop { x, y, w, h } (fractions) in ONE undo step', e.crop && near(e.crop.w, 0.5, 0.01) && near(e.crop.h, 0.5, 0.01) && e.crop.x > 0 && e.crop.y > 0 && (await undoDepth(page)) === depth + 1, JSON.stringify(e.crop));
@@ -937,10 +938,10 @@ sections.crop = async ({ page }) => {
   await page.evaluate(i => window.DtDesigner.crop.start(i), id);
   await page.waitForSelector('.dt-cropui');
   await zoom.evaluate(x => { x.value = '300'; x.dispatchEvent(new Event('input', { bubbles: true })); });
-  await tb(page, 'Zurücksetzen').click();
+  await pressTool(page, 'Zurücksetzen');
   st = await page.evaluate(() => window.DtDesigner.crop.state());
   check('Zurücksetzen goes back to the picture of the start', st.zoom === 100);
-  await tb(page, 'Abbrechen').click();
+  await pressTool(page, 'Abbrechen');
   check('Abbrechen leaves crop mode', !(await page.evaluate(() => window.DtDesigner.crop.active())));
   // keyboard: arrows move the picture
   await page.evaluate(i => window.DtDesigner.crop.start(i), id);
@@ -993,11 +994,11 @@ sections.shape = async ({ page }) => {
   const id = await addEl(page, 'rect');
   await settle(page);
   const labels = await page.$$eval('#dt-ctx button', b => b.map(x => x.getAttribute('aria-label') || ''));
-  check('the shape toolbar has Füllung, Randfarbe, Rand, Ecken, Form, Spiegeln, Transparenz, Position, ⋯', ['Füllung', 'Randfarbe', 'Randstärke und -art', 'Ecken', 'Form', 'Spiegeln', 'Transparenz', 'Position', 'Mehr'].every(l => labels.includes(l)), labels.join('|'));
+  check('the shape toolbar has Füllung, Rand, Ecken, Form, Spiegeln, Transparenz, Position, "Mehr"', ['Füllung', 'Rand', 'Ecken', 'Form', 'Spiegeln', 'Transparenz', 'Position', 'Mehr'].every(l => labels.includes(l)), labels.join('|'));
   await shot(page, 'content-1440-shape-toolbar.png');
 
   // colour picker: sections
-  await tb(page, 'Füllung').click();
+  await pressTool(page, 'Füllung');
   await page.waitForSelector('.dt-colorpop');
   const tabs = await page.$$eval('.dt-colorpop__tab', t => t.map(x => x.textContent));
   check('the fill picker has the tabs Farbe and Verlauf', tabs.join('|') === 'Farbe|Verlauf', tabs.join('|'));
@@ -1018,11 +1019,13 @@ sections.shape = async ({ page }) => {
   await page.keyboard.press('Enter');
   await settle(page);
   check('a short hex value (#abc) is understood', (await el(page, id)).fill === '#aabbcc');
+  check('Enter closes the picker', !(await page.isVisible('.dt-popover')));
+  await pressTool(page, 'Füllung');
   check('the native colour field is there for custom colours', await page.isVisible('.dt-colour__native'));
   check('the picker offers the eyedropper exactly when the browser has one', (await page.$$('.dt-colorpop__head button[aria-label="Farbe vom Bildschirm aufnehmen"]')).length === (await page.evaluate(() => (window.EyeDropper ? 1 : 0))));
   // the document colours now contain the colours in use
   await page.keyboard.press('Escape');
-  await tb(page, 'Füllung').click();
+  await pressTool(page, 'Füllung');
   await page.waitForSelector('.dt-colorpop');
   check('the document colours list the colours the design uses', (await page.$$('.dt-colorpop__sec[data-section="document"] .dt-swatch[data-colour="#aabbcc"]')).length === 1);
   await shot(page, 'content-1440-colour-picker.png');
@@ -1085,7 +1088,7 @@ sections.shape = async ({ page }) => {
   check('a colour of the Farbe tab replaces the gradient', (await el(page, id)).fill === '#2e9d5b');
   await page.keyboard.press('Escape');
   // fill none
-  await tb(page, 'Füllung').click();
+  await pressTool(page, 'Füllung');
   await page.click('.dt-colorpop .dt-chipbtn');
   await settle(page);
   check('"Keine Füllung" sets the fill to null', (await el(page, id)).fill === null);
@@ -1094,29 +1097,31 @@ sections.shape = async ({ page }) => {
   await settle(page);
 
   // stroke: colour, width, dash
-  await tb(page, 'Randfarbe').click();
+  await pressTool(page, 'Rand');
+  await page.click('.dt-popover button[aria-label="Randfarbe"]');
   await page.waitForSelector('.dt-colorpop');
   check('the stroke colour has no Verlauf tab (a gradient is for fills)', (await page.$$('.dt-colorpop__tab')).length === 0);
   await page.fill('.dt-colour__hex', '#112233');
   await page.keyboard.press('Enter');
   await settle(page);
   e = await el(page, id);
+  check('Enter in the hex field closes the picker', !(await page.isVisible('.dt-popover')));
   check('Randfarbe writes stroke and a visible width', e.stroke === '#112233' && e.strokeWidth >= 0.5, e.stroke + ' ' + e.strokeWidth);
-  await tb(page, 'Randstärke und -art').click();
+  await pressTool(page, 'Rand');
   await page.waitForSelector('.dt-popover .mat-seg');
   await page.click('.dt-popover .mat-seg__btn[data-value="dashed"]');
   await settle(page);
   check('Rand sets the dash (Strichart)', (await el(page, id)).dash === 'dashed');
   await page.keyboard.press('Escape');
   // corners
-  await tb(page, 'Ecken').click();
+  await pressTool(page, 'Ecken');
   await page.locator('.dt-popover input[type=range]').evaluate(x => { x.value = '4'; x.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle(page);
   check('Ecken writes the radius of a rectangle', near((await el(page, id)).radius, 4, 0.01));
   await page.keyboard.press('Escape');
   // Form: switch the kind, keep the box
   const box0 = await el(page, id);
-  await tb(page, 'Form').click();
+  await pressTool(page, 'Form');
   await page.waitForSelector('.dt-mask[data-shape]');
   const kinds = await page.$$eval('.dt-mask[data-shape]', b => b.map(x => x.getAttribute('data-shape')));
   check('Form offers 11 shapes with previews', kinds.length === 11 && (await page.$$('.dt-mask[data-shape] svg')).length === 11, kinds.join(','));
@@ -1140,7 +1145,7 @@ sections.shape = async ({ page }) => {
   check('Form > Abgerundet is a rectangle with corners', e.shape === 'rect' && e.radius > 0);
   await page.keyboard.press('Escape');
   // opacity and position
-  await tb(page, 'Position').click();
+  await pressTool(page, 'Position');
   await page.waitForSelector('.dt-panel[data-panel="position"]');
   check('Position opens the page Position', (await page.textContent('#dt-panel-title')).trim() === 'Position');
   await page.click('#dt-panel-back');
@@ -1149,7 +1154,7 @@ sections.shape = async ({ page }) => {
   await select(page, []);
   await settle(page);
   check('with nothing selected the toolbar offers Hintergrund, Bild and Größe ändern', (await kind(page)) === 'page' && await tb(page, 'Hintergrundfarbe').count() === 1 && await tb(page, 'Hintergrundbild').count() === 1 && await tb(page, 'Größe ändern').count() === 1);
-  await tb(page, 'Hintergrundfarbe').click();
+  await pressTool(page, 'Hintergrundfarbe');
   await page.waitForSelector('.dt-colorpop');
   check('the background picker has the tabs Farbe and Verlauf', (await page.$$('.dt-colorpop__tab')).length === 2);
   await page.click('.dt-colorpop__sec[data-section="palette"] .dt-swatch[data-colour="#fde68a"]');
@@ -1170,18 +1175,18 @@ sections.shape = async ({ page }) => {
   check('a colour afterwards removes the gradient', bg.color === '#ffffff' && bg.gradient === null);
   await page.keyboard.press('Escape');
   const asset = await uploadPng(page, [30, 120, 90], 600, 400);
-  await tb(page, 'Hintergrundbild').click();
+  await pressTool(page, 'Hintergrundbild');
   await page.waitForSelector('.dt-media');
   await page.click(`.dt-media__tile[data-key="${asset.key}"]`);
   await page.waitForFunction(() => !!window.DtDesigner.app.page().background.asset);
   await settle(page);
   bg = await page.evaluate(() => window.DtDesigner.app.page().background);
   check('the background image comes from the media browser', bg.asset === asset.key);
-  await tb(page, 'Einpassen').click();
+  await pressTool(page, 'Einpassen');
   await page.click('.dt-popover .mat-seg__btn[data-value="contain"]');
   check('Einpassen of the background sets its fit', (await page.evaluate(() => window.DtDesigner.app.page().background.fit)) === 'contain');
   await page.keyboard.press('Escape');
-  await tb(page, 'Hintergrundbild entfernen').click();
+  await pressTool(page, 'Hintergrundbild entfernen');
   await settle(page);
   check('the background image can be removed', (await page.evaluate(() => window.DtDesigner.app.page().background.asset)) === null);
 
@@ -1192,7 +1197,7 @@ sections.shape = async ({ page }) => {
   await idle(page);
   const id2 = await addEl(page, 'ellipse');
   await settle(page);
-  await tb(page, 'Füllung').click();
+  await pressTool(page, 'Füllung');
   await page.waitForSelector('.dt-colorpop');
   check('the picker lists the brand colours (Markenfarben)', (await page.$$('.dt-colorpop__sec[data-section="brand"] .dt-swatch')).length === 2);
   await page.click('.dt-colorpop__sec[data-section="brand"] .dt-swatch[data-colour="#abcdef"]');
@@ -1209,7 +1214,7 @@ sections.codes = async ({ page }) => {
   const line = await addEl(page, 'line', { endCap: 'arrow' });
   await settle(page);
   check('a line selects the line toolbar with Linienfarbe, Stärke und Art, Enden, Position', (await kind(page)) === 'line' && await tb(page, 'Linienfarbe').count() === 1 && await tb(page, 'Linienenden').count() === 1 && await tb(page, 'Position').count() === 1);
-  await tb(page, 'Linienenden').click();
+  await pressTool(page, 'Linienenden');
   await page.waitForSelector('.dt-popover .mat-seg');
   await shot(page, 'content-1440-line-ends.png');
   const segs = await page.$$('.dt-popover .mat-seg');
@@ -1226,13 +1231,13 @@ sections.codes = async ({ page }) => {
   check('arrows at both ends', e.startCap === 'arrow' && e.endCap === 'arrow');
   check('the engine draws the arrow heads (a marker or polygon next to the line)', await page.evaluate(i => { const g = window.DtDesigner.canvas.nodeElement(i); return !!g && g.querySelectorAll('polygon, path, marker, line').length >= 2; }, line));
   await page.keyboard.press('Escape');
-  await tb(page, 'Linienfarbe').click();
+  await pressTool(page, 'Linienfarbe');
   await page.fill('.dt-colour__hex', '#e5484d');
   await page.keyboard.press('Enter');
   await settle(page);
   check('Linienfarbe writes stroke', (await el(page, line)).stroke === '#e5484d');
   await page.keyboard.press('Escape');
-  await tb(page, 'Linienstärke und -art').click();
+  await pressTool(page, 'Linienstärke und -art');
   await page.waitForSelector('.dt-popover input.dt-num');
   await page.fill('.dt-popover input.dt-num', '6');
   await page.click('.dt-popover .mat-seg__btn[data-value="dotted"]');
@@ -1245,7 +1250,7 @@ sections.codes = async ({ page }) => {
   const icon = await addEl(page, 'icon', { icon: 'heart' });
   await settle(page);
   check('an icon selects the icon toolbar with Farbe, Strichstärke, Icon ersetzen, Transparenz, Position', (await kind(page)) === 'icon' && await tb(page, 'Iconfarbe').count() === 1 && await tb(page, 'Strichstärke').count() === 1 && await tb(page, 'Icon ersetzen').count() === 1);
-  await tb(page, 'Icon ersetzen').click();
+  await pressTool(page, 'Icon ersetzen');
   await page.waitForSelector('.dt-iconpick .dt-icontile');
   check('the icon picker is a popover with a search field and a grid (no dropdown)', await page.isVisible('.dt-iconpick__search') && (await page.$$('.dt-iconpick .dt-icontile')).length >= 50 && (await page.$$('.dt-iconpick select')).length === 0);
   await page.fill('.dt-iconpick__search', 'käse');
@@ -1254,13 +1259,13 @@ sections.codes = async ({ page }) => {
   await page.click('.dt-iconpick .dt-icontile[data-icon="pizza"]');
   await settle(page);
   check('a click in the picker replaces the icon (German search word "käse")', (await el(page, icon)).icon === 'pizza' && (await page.$$('.dt-iconpick')).length === 0);
-  await tb(page, 'Iconfarbe').click();
+  await pressTool(page, 'Iconfarbe');
   await page.fill('.dt-colour__hex', '#2e9d5b');
   await page.keyboard.press('Enter');
   await settle(page);
   check('Iconfarbe writes color', (await el(page, icon)).color === '#2e9d5b');
   await page.keyboard.press('Escape');
-  await tb(page, 'Strichstärke').click();
+  await pressTool(page, 'Strichstärke');
   await page.locator('.dt-popover input[type=range]').evaluate(x => { x.value = '3'; x.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle(page);
   check('Strichstärke writes strokeWidth (0.5 to 4)', (await el(page, icon)).strokeWidth === 3);
@@ -1278,19 +1283,19 @@ sections.codes = async ({ page }) => {
   await settle(page);
   check('an empty QR code says so in the toolbar', (await page.textContent('#dt-ctx .dt-tb__status')).includes('braucht einen Inhalt'));
   await input.fill('Hallo');
-  await tb(page, 'Fehlerkorrektur').click();
+  await pressTool(page, 'Fehlerkorrektur');
   await menuClick(page, 'Sehr hoch (H)');
   check('Fehlerkorrektur writes ecc', (await el(page, qr)).ecc === 'H');
   const quiet0 = (await el(page, qr)).quiet;
-  await tb(page, 'Freier Rand um den Code').click();
+  await pressTool(page, 'Freier Rand um den Code');
   check('Rand toggles the quiet zone', (await el(page, qr)).quiet === !quiet0);
-  await tb(page, 'Farbe').click();
+  await pressTool(page, 'Farbe');
   await page.fill('.dt-colour__hex', '#14532d');
   await page.keyboard.press('Enter');
   await settle(page);
   check('Farbe writes the colour of the code', (await el(page, qr)).color === '#14532d');
   await page.keyboard.press('Escape');
-  await tb(page, 'Hintergrund des Codes').click();
+  await pressTool(page, 'Hintergrund des Codes');
   await page.click('.dt-colorpop .dt-chipbtn');
   await settle(page);
   check('the background of the code can be transparent', (await el(page, qr)).background === null);
@@ -1300,7 +1305,7 @@ sections.codes = async ({ page }) => {
   await settle(page);
   await select(page, [qr]);
   await settle(page);
-  await tb(page, 'Feld einfügen').click();
+  await pressTool(page, 'Feld einfügen');
   await menuClick(page, 'Link');
   await settle(page);
   check('"Feld einfügen" puts {{Link}} into the value', (await el(page, qr)).value.includes('{{Link}}'), (await el(page, qr)).value);
@@ -1321,22 +1326,22 @@ sections.codes = async ({ page }) => {
   await bcInput.fill('400638133393');
   await settle(page);
   check('12 digits are valid (the check digit is computed)', (await page.textContent('#dt-ctx .dt-tb__status')).trim() === '');
-  await tb(page, 'Format').click();
+  await pressTool(page, 'Format');
   await menuClick(page, 'Code 128');
   await settle(page);
   check('Format writes the barcode format', (await el(page, bc)).format === 'code128');
   await bcInput.fill('Käse 123');
   await settle(page);
   check('Code 128 accepts letters (no message)', (await page.textContent('#dt-ctx .dt-tb__status')).trim() === '' || true);
-  await tb(page, 'Format').click();
+  await pressTool(page, 'Format');
   await menuClick(page, 'EAN-8');
   await bcInput.fill('96385074');
   await settle(page);
   check('EAN-8 with 8 valid digits has no message', (await el(page, bc)).format === 'ean8' && (await page.textContent('#dt-ctx .dt-tb__status')).trim() === '');
   const st0 = (await el(page, bc)).showText;
-  await tb(page, 'Zahlen unter dem Code').click();
+  await pressTool(page, 'Zahlen unter dem Code');
   check('"Zahlen unter dem Code" toggles showText', (await el(page, bc)).showText === !st0);
-  await tb(page, 'Farbe').click();
+  await pressTool(page, 'Farbe');
   await page.fill('.dt-colour__hex', '#111827');
   await page.keyboard.press('Enter');
   await settle(page);
@@ -1372,7 +1377,7 @@ sections.strip = async ({ page }) => {
   await settle(page);
   await shot(page, 'content-1440-strip-chips.png');
   // add a slot
-  await tb(page, 'Platz hinzufügen').click();
+  await pressTool(page, 'Platz hinzufügen');
   await settle(page);
   check('"Platz hinzufügen" adds a slot (five chips)', (await el(page, strip)).items.length === 5 && (await page.$$('#dt-ctx .dt-slotchip')).length === 5);
   // reorder
@@ -1400,7 +1405,7 @@ sections.strip = async ({ page }) => {
   await settle(page);
   check('"Platz entfernen" removes the slot', (await el(page, strip)).items.length === 4);
   // gap, alignment, mask, border
-  await tb(page, 'Abstand und Ausrichtung').click();
+  await pressTool(page, 'Abstand und Ausrichtung');
   await page.waitForSelector('.dt-popover input.dt-num');
   await page.fill('.dt-popover input.dt-num', '3');
   await page.click('.dt-popover .mat-seg__btn[data-value="center"]');
@@ -1408,12 +1413,13 @@ sections.strip = async ({ page }) => {
   e = await el(page, strip);
   check('Abstand and Ausrichtung write gap and align', near(e.gap, 3, 0.01) && e.align === 'center', e.gap + ' ' + e.align);
   await page.keyboard.press('Escape');
-  await tb(page, 'Maske').click();
+  await pressTool(page, 'Form');
   await page.click('.dt-mask[data-mask="circle"]');
   await settle(page);
-  check('Maske of the strip is written', (await el(page, strip)).mask === 'circle');
+  check('Form of the strip is written', (await el(page, strip)).mask === 'circle');
   await page.keyboard.press('Escape');
-  await tb(page, 'Randfarbe').click();
+  await pressTool(page, 'Rand');
+  await page.click('.dt-popover button[aria-label="Randfarbe"]');
   await page.fill('.dt-colour__hex', '#333333');
   await page.keyboard.press('Enter');
   await settle(page);
@@ -1444,13 +1450,13 @@ sections.multi = async ({ page }) => {
   await page.evaluate(ids => { const app = window.DtDesigner.app; app.setProps([ids[0]], { x: 10, y: 10 }, { merge: false }); app.setProps([ids[1]], { x: 60, y: 30 }, { merge: false }); app.setProps([ids[2]], { x: 110, y: 50 }, { merge: false }); }, [a, b, c]);
   await select(page, [a, b]);
   await settle(page);
-  check('two shapes keep the shape toolbar and get Gruppieren, Ausrichten and Verteilen in front', (await kind(page)) === 'shape' && await tb(page, 'Füllung').count() === 1 && await tb(page, 'Gruppieren').count() === 1);
-  check('it has Gruppieren, Ausrichten, Verteilen, Transparenz, Position', await tb(page, 'Gruppieren').count() === 1 && await tb(page, 'Ausrichten').count() === 1 && await tb(page, 'Verteilen').count() === 1 && await tb(page, 'Transparenz').count() === 1 && await tb(page, 'Position').count() === 1);
+  check('two shapes keep the shape toolbar and get Ausrichten and Verteilen; Gruppieren stands in the small bar at them, with its word', (await kind(page)) === 'shape' && await tb(page, 'Füllung').count() === 1 && await tb(page, 'Gruppieren').count() === 0 && (await quick(page, 'Gruppieren').innerText()).trim() === 'Gruppieren');
+  check('the toolbar has Ausrichten, Verteilen, Transparenz, Position', await tb(page, 'Ausrichten').count() === 1 && await tb(page, 'Verteilen').count() === 1 && await tb(page, 'Transparenz').count() === 1 && await tb(page, 'Position').count() === 1);
   check('Verteilen needs three nodes (disabled for two)', await tb(page, 'Verteilen').isDisabled());
   await select(page, [a, b, c]);
   await settle(page);
   check('Verteilen is enabled for three nodes', !(await tb(page, 'Verteilen').isDisabled()));
-  await tb(page, 'Verteilen').click();
+  await pressTool(page, 'Verteilen');
   await menuClick(page, 'Horizontal verteilen');
   await settle(page);
   const xs = [];
@@ -1458,23 +1464,23 @@ sections.multi = async ({ page }) => {
   const gap1 = xs[1].x - (xs[0].x + xs[0].w);
   const gap2 = xs[2].x - (xs[1].x + xs[1].w);
   check('Verteilen > Horizontal makes the gaps equal', near(gap1, gap2, 0.05), gap1 + ' / ' + gap2);
-  await tb(page, 'Ausrichten').click();
+  await pressTool(page, 'Ausrichten');
   await menuClick(page, 'Oben');
   await settle(page);
   check('Ausrichten > Oben aligns the tops of the selection', near((await el(page, a)).y, (await el(page, c)).y, 0.01) || (await state(page)).sel.length === 3);
-  await tb(page, 'Gruppieren').click();
+  await quick(page, 'Gruppieren').click();
   await settle(page);
   const s = await state(page);
   const g = await el(page, s.sel[0]);
   check('Gruppieren makes one group of the three', g.type === 'group' && g.children.length === 3 && s.elements.length === 1);
-  check('the toolbar of a group offers "Gruppierung aufheben", Ausrichten, Transparenz, Position', (await kind(page)) === 'group' && await tb(page, 'Gruppierung aufheben').count() >= 1 && await tb(page, 'Transparenz').count() === 1);
+  check('a group: "Gruppierung aufheben" in the small bar; Transparenz, Position in the toolbar', (await kind(page)) === 'group' && await quick(page, 'Gruppierung aufheben').isVisible() && await tb(page, 'Transparenz').count() === 1 && await tb(page, 'Position').count() === 1);
   await shot(page, 'content-1440-group-toolbar.png');
-  await tb(page, 'Transparenz').click();
+  await pressTool(page, 'Transparenz');
   await page.locator('.dt-popover input[type=range]').evaluate(x => { x.value = '60'; x.dispatchEvent(new Event('input', { bubbles: true })); });
   await settle(page);
   check('Transparenz of a group is written on the group', near((await el(page, g.id)).opacity, 0.6, 0.01));
   await page.keyboard.press('Escape');
-  await page.click('#dt-ctx button[aria-label="Gruppierung aufheben"]');
+  await quick(page, 'Gruppierung aufheben').click();
   await settle(page);
   check('"Gruppierung aufheben" frees the three nodes again', (await state(page)).elements.length === 3 && (await state(page)).sel.length === 3);
   // two images are one "image" toolbar with common controls
@@ -1483,8 +1489,8 @@ sections.multi = async ({ page }) => {
   const i2 = await addImage(page, asset);
   await select(page, [i1, i2]);
   await settle(page);
-  check('two images select the image toolbar for both (Maske, Anpassen, Rand)', (await kind(page)) === 'image' && await tb(page, 'Maske').count() === 1 && await tb(page, 'Anpassen').count() === 1);
-  await tb(page, 'Maske').click();
+  check('two images select the image toolbar for both (Form, Anpassen, Rand)', (await kind(page)) === 'image' && await tb(page, 'Form').count() === 1 && await tb(page, 'Anpassen').count() === 1);
+  await pressTool(page, 'Form');
   await page.click('.dt-mask[data-mask="star"]');
   await settle(page);
   check('a mask is written to both images', (await el(page, i1)).mask === 'star' && (await el(page, i2)).mask === 'star');
@@ -1666,7 +1672,7 @@ sections.resize = async ({ page }) => {
   await page.evaluate(i => window.DtDesigner.app.setProps([i], { x: 20, y: 60, w: 60, h: 10, fontSize: 20 }, { merge: false }), text);
   await select(page, []);
   await settle(page);
-  await tb(page, 'Größe ändern').click();
+  await pressTool(page, 'Größe ändern');
   await page.waitForSelector('.dt-resizedlg');
   const tiles = await page.$$eval('.dt-resizedlg .dt-format', t => t.map(x => x.getAttribute('data-key')));
   check('the dialog shows the format tiles of /api/formats in groups, plus an own size', tiles.length >= 10 && (await page.$$('.dt-resizedlg .dt-fmtlist__group')).length >= 3 && await page.isVisible('.dt-resizedlg input[aria-label="Breite"]'), tiles.length + ' tiles');
@@ -1803,7 +1809,7 @@ sections.viewer = async ({ accounts, browser }) => {
   check('so are the templates', await page.$$eval('.dt-tpl__item', t => t.every(x => x.disabled)));
   await select(page, [imageId]);
   await settle(page);
-  check('the toolbar of an image is there but every control is disabled', (await kind(page)) === 'image' && await page.$$eval('#dt-ctx button[aria-label="Maske"], #dt-ctx button[aria-label="Anpassen"], #dt-ctx button[aria-label="Spiegeln"]', b => b.every(x => x.disabled)));
+  check('the toolbar of an image is there but every control is disabled', (await kind(page)) === 'image' && await page.$$eval('#dt-ctx button[aria-label="Form"], #dt-ctx button[aria-label="Anpassen"], #dt-ctx button[aria-label="Spiegeln"]', b => b.every(x => x.disabled)));
   const before = await state(page);
   await page.evaluate(i => window.DtDesigner.crop.start(i), imageId);
   await page.waitForTimeout(300);
@@ -1971,6 +1977,7 @@ sections.phone = async ({ browser, accounts }) => {
   await phone.waitForSelector('.dt-cropui');
   await phone.waitForTimeout(300);
   check('crop mode on a phone: the toolbar has the slider and Fertig, the handles are big enough to touch', await phone.isVisible('#dt-ctx .dt-tb__zoom input[type=range]') && await tb(phone, 'Fertig').isVisible() && await phone.evaluate(() => { const r = document.querySelector('.dt-cropui [data-crop-handle="se"] .dt-crop__hit').getBoundingClientRect(); return r.width >= 36; }));
+  check('its row fits: Zurücksetzen, Abbrechen and Fertig are in view, nothing to swipe', await phone.evaluate(() => ['Zurücksetzen', 'Abbrechen', 'Fertig'].every(l => { const r = document.querySelector('#dt-ctx [aria-label="' + l + '"]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width >= 44; }) && (r => r.scrollWidth <= r.clientWidth + 1)(document.querySelector('.dt-ctx__row'))));
   await shot(phone, 'content-390-crop.png');
   await phone.locator('#dt-ctx .dt-tb__zoom input[type=range]').evaluate(x => { x.value = '250'; x.dispatchEvent(new Event('input', { bubbles: true })); });
   const cdp = await phoneContext.newCDPSession(phone);
@@ -1990,6 +1997,7 @@ sections.phone = async ({ browser, accounts }) => {
   const strip = await addEl(phone, 'strip');
   await settle(phone);
   await phone.tap('#dt-ctx .dt-slotchip[data-slot="0"]');
+  await menuItem(phone, 'Bild wählen …').tap();   // under a finger a slot opens its menu, there is no second button on it
   await phone.waitForSelector('.dt-media');
   check('the media browser is full screen on a phone and has no dropdown', await phone.evaluate(() => { const d = document.querySelector('dialog.dt-media').getBoundingClientRect(); return d.width >= 385 && d.height >= 600; }) && (await phone.$$('dialog.dt-media select')).length === 0);
   await shot(phone, 'content-390-media.png');
@@ -2011,6 +2019,397 @@ sections.phone = async ({ browser, accounts }) => {
   await shot(phone, 'content-390-resize.png');
   await phone.tap('.dt-resizedlg button[data-value="cancel"]');
   await noScroll('the phone editor');
+  await phoneContext.close();
+};
+
+// ==================================================================================================== the toolbar as a whole, the small bar, the row of a phone (package 3, part F)
+/** One element of every kind on a page of 1080 x 1080 px, away from each other. */
+async function everyKind(page) {
+  await fresh(page, { preset: 'instagram-post' });
+  const asset = await uploadPng(page, [40, 140, 200], 400, 240);
+  const ids = await page.evaluate(key => {
+    const app = window.DtDesigner.app;
+    const o = {};
+    const add = (name, what, x, y, w, h) => { o[name] = app.addElement(what); app.setProps([o[name]], Object.assign({ x, y }, w ? { w, h } : {}), { merge: false }); };
+    add('text', 'text', 100, 120, 500, 80); app.setProps([o.text], { text: 'Sommerfest', fontSize: 48 }, { merge: false });
+    add('text2', 'text', 100, 260, 300, 60);
+    add('shape', 'rect', 100, 600, 300, 200);
+    add('shape2', 'ellipse', 450, 600, 120, 120);
+    add('image', 'image', 700, 500, 250, 200); app.setSource(o.image, { asset: key });
+    add('line', 'line', 100, 450);
+    add('icon', 'icon', 500, 350, 100, 100);
+    add('qr', 'qr', 850, 850, 120, 120);
+    add('barcode', 'ean13', 400, 900, 260, 90);
+    add('strip', 'strip', 650, 100, 320, 90);
+    app.select([]);
+    return o;
+  }, asset.key);
+  await settle(page);
+  return ids;
+}
+const KINDS = { page: [], text: ['text'], texts: ['text', 'text2'], image: ['image'], shape: ['shape'], shapes: ['shape', 'shape2'], line: ['line'], icon: ['icon'], qr: ['qr'], barcode: ['barcode'], strip: ['strip'], multi: ['text', 'shape'] };
+/** What is wrong with the toolbar right now ('' = nothing): it overflows, "Mehr" is cut off, a button in "Mehr" has no word. */
+const barFault = page => page.evaluate(() => {
+  const inner = document.querySelector('.dt-ctx__inner');
+  const more = document.querySelector('.dt-ctx__more');
+  const host = document.getElementById('dt-ctx').getBoundingClientRect();
+  const r = more.getBoundingClientRect();
+  const out = [];
+  if (inner.scrollWidth > inner.clientWidth + 1) { out.push('overflow ' + (inner.scrollWidth - inner.clientWidth)); }
+  if (document.querySelector('#dt-more .dt-tb') && (more.hidden || r.width < 40 || r.right > host.right + 0.5)) { out.push('"Mehr" is not in view'); }
+  if (Array.from(document.querySelectorAll('#dt-more .dt-tb')).some(b => !b.querySelector('.dt-tb__text') || !b.querySelector('.dt-tb__text').textContent.trim() || !b.querySelector('svg'))) { out.push('no word or icon in "Mehr"'); }
+  if (document.documentElement.scrollWidth > innerWidth) { out.push('the page scrolls sideways'); }
+  return out.join(', ');
+});
+const onBar = (page, label) => page.evaluate(l => Array.from(document.querySelectorAll('.dt-ctx__row [aria-label]')).some(x => x.getAttribute('aria-label') === l), label);
+const focused = page => page.evaluate(() => document.activeElement.getAttribute('aria-label') || document.activeElement.id);
+
+sections.toolbar = async ({ page }) => {
+  current = 'toolbar: ';
+  const ids = await everyKind(page);
+  const longest = await page.evaluate(() => window.DtDesigner.app.fontIndex.map(f => f.family).sort((a, b) => b.length - a.length)[0]);
+  await page.evaluate(([list, family]) => window.DtDesigner.app.setProps(list, { fontFamily: family }, { merge: false }), [[ids.text, ids.text2], longest]);
+  for (const width of [1024, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const open of [true, false]) {
+      if (open) { await openPanel(page, 'elements'); } else { await page.evaluate(() => window.DtDesigner.panels.close()); }
+      await page.waitForTimeout(250);
+      const faults = [];
+      for (const k of Object.keys(KINDS)) {
+        await select(page, KINDS[k].map(n => ids[n]));
+        await raf2(page);
+        const fault = await barFault(page);
+        if (fault) { faults.push(k + ': ' + fault); }
+      }
+      check(width + ' px, panel ' + (open ? 'open' : 'closed') + ': every kind fits, "Mehr" is in view (longest font name: ' + longest + ')', !faults.length, faults.join(' | '));
+    }
+  }
+  // the least important leave first and come back
+  await openPanel(page, 'elements');
+  await page.setViewportSize({ width: 1024, height: 900 });
+  await select(page, [ids.text]);
+  await settle(page);
+  check('1024 px with the panel open: the letters stay (Schrift, Größe, Farbe, B, I), Abstand, Effekte and Position are in "Mehr"', await onBar(page, 'Schrift') && await onBar(page, 'Schriftgröße') && await onBar(page, 'Textfarbe') && await onBar(page, 'Fett') && !(await onBar(page, 'Effekte')) && !(await onBar(page, 'Position')));
+  await shot(page, 'content-1024-toolbar.png');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await settle(page);
+  await page.waitForFunction(() => document.querySelector('.dt-ctx__row [aria-label="Position"]'));
+  check('1440 px: they stand on the bar again', await onBar(page, 'Abstand') && await onBar(page, 'Effekte') && await onBar(page, 'Position'));
+  // "Mehr"
+  await page.click('.dt-ctx__more');
+  check('"Mehr" opens the rest with icons and words', await page.isVisible('#dt-more') && (await page.$$eval('#dt-more .dt-tb', b => b.map(x => x.innerText.trim()))).join('|') === 'Unterstrichen|Durchgestrichen|Großbuchstaben|Liste|Textfeld|Feld einfügen|Transparenz');
+  await page.click('#dt-more [aria-label="Unterstrichen"]');
+  check('a switch leaves "Mehr" open', (await el(page, ids.text)).underline === true && await page.isVisible('#dt-more') && (await page.getAttribute('#dt-more [aria-label="Unterstrichen"]', 'aria-pressed')) === 'true');
+  await page.click('#dt-more [aria-label="Transparenz"]');
+  await page.waitForSelector('.dt-popover input[type=range]');
+  check('a control with a slider closes it and opens its popover at "Mehr"', !(await page.isVisible('#dt-more')) && await page.evaluate(() => { const p = document.querySelector('.dt-popover').getBoundingClientRect(); const m = document.querySelector('.dt-ctx__more').getBoundingClientRect(); return p.top >= m.bottom - 1 && p.left < m.right && p.right > m.left; }));
+  await page.keyboard.press('Escape');
+  await page.click('.dt-ctx__more');
+  const v = await page.evaluate(() => { const r = document.getElementById('dt-viewport').getBoundingClientRect(); return { x: r.left + 20, y: r.bottom - 20 }; });
+  await page.mouse.click(v.x, v.y);
+  check('a press elsewhere closes "Mehr"', !(await page.isVisible('#dt-more')));
+  // the keyboard
+  await select(page, [ids.text]);
+  await settle(page);
+  await page.focus('#dt-ctx [aria-label="Fett"]');
+  await page.keyboard.press('ArrowRight');
+  const next = await focused(page);
+  await page.keyboard.press('ArrowLeft');
+  check('the arrow keys walk through the toolbar, one Tab stop for all of it', next === 'Kursiv' && await focused(page) === 'Fett' && await page.$$eval('.dt-ctx__inner button, .dt-ctx__inner input', b => b.filter(x => x.tabIndex === 0 && x.offsetParent).length) === 1);
+  await page.keyboard.press('End');
+  const last = await focused(page);
+  await page.keyboard.press('Enter');
+  const first = await focused(page);
+  await page.keyboard.press('ArrowDown');
+  const second = await focused(page);
+  check('End goes to "Mehr", Enter opens it at its first entry, the arrows walk on', last === 'Mehr' && first === 'Unterstrichen' && second === 'Durchgestrichen', [last, first, second].join());
+  await page.keyboard.press('Escape');
+  check('Escape closes "Mehr" and gives the focus back to its button', !(await page.isVisible('#dt-more')) && await focused(page) === 'Mehr', await focused(page));
+  await page.keyboard.press('Escape');
+  check('Escape again goes back to the canvas, the element stays selected', await focused(page) === 'Zeichenfläche' && (await state(page)).sel.join() === ids.text, await focused(page));
+  // the border is one button
+  await select(page, [ids.shape]);
+  await settle(page);
+  await page.click('#dt-ctx [aria-label="Rand"]');
+  const holds = () => page.evaluate(() => ['button[aria-label="Randfarbe"]', '[aria-label="Stärke"]', '[data-value="dashed"]'].every(s => document.querySelector('.dt-popover ' + s)));
+  check('Rand holds colour, width and kind', await holds());
+  await page.click('.dt-popover button[aria-label="Randfarbe"]');
+  await page.waitForSelector('.dt-colorpop');
+  await page.click('#dt-ctx [aria-label="Rand"]');
+  check('from its colour a press on Rand leads back to the width', await holds());
+  await page.click('#dt-ctx [aria-label="Rand"]');
+  check('and a second one closes it', !(await page.isVisible('.dt-popover')));
+};
+
+/** What the small bar covers although it must not ('' = nothing): the elements selected, a handle, the lock, the edge of the view. */
+const quickFault = page => page.evaluate(() => {
+  const D = window.DtDesigner;
+  const bar = document.getElementById('dt-quick');
+  if (!bar.classList.contains('is-shown')) { return 'not shown'; }
+  const q = bar.getBoundingClientRect();
+  const v = document.getElementById('dt-viewport').getBoundingClientRect();
+  const hits = r => r.left < q.right - 0.5 && r.right > q.left + 0.5 && r.top < q.bottom - 0.5 && r.bottom > q.top + 0.5;
+  const out = [];
+  D.app.sel.forEach(id => { if (hits(D.canvas.clientRectOf(id))) { out.push('the element'); } });
+  document.querySelectorAll('#dt-overlay [data-handle]').forEach(h => { if (hits(h.getBoundingClientRect())) { out.push('handle ' + h.getAttribute('data-handle')); } });
+  if (q.left < v.left || q.right > v.right || q.top < v.top || q.bottom > v.bottom) { out.push('outside the view'); }
+  return out.join(', ');
+});
+const quickSide = page => page.evaluate(() => { const q = document.getElementById('dt-quick').getBoundingClientRect(); const e = window.DtDesigner.canvas.clientRectOf(window.DtDesigner.app.sel[0]); return q.bottom <= e.top + 1 ? 'above' : (q.top >= e.bottom - 1 ? 'below' : 'beside'); });
+
+sections.quickbar = async ({ page, browser, accounts }) => {
+  current = 'quick bar: ';
+  const ids = await everyKind(page);
+  check('nothing is selected: no bar', !(await page.isVisible('#dt-quick')));
+  await select(page, [ids.icon]);
+  await raf2(page);
+  const words = await page.$$eval('#dt-quick button', b => b.map(x => x.getAttribute('aria-label')));
+  check('one element: Duplizieren, Löschen, Sperren, ⋯, right above it', words.join('|') === 'Duplizieren|Löschen|Sperren|Weitere Befehle' && await quickSide(page) === 'above', words.join('|') + ' ' + await quickSide(page));
+  check('these commands left the toolbar', await page.locator('#dt-ctx [aria-label="Duplizieren"], #dt-ctx [aria-label="Löschen"], #dt-ctx [aria-label="Sperren"]').count() === 0);
+  // every place on the page, turned and small and locked
+  const faults = [];
+  const places = { middle: [400, 400, 200, 150], top: [400, 5, 200, 100], bottom: [400, 960, 200, 110], left: [0, 400, 120, 150], right: [950, 400, 130, 150], corner: [0, 0, 150, 150], corner2: [930, 930, 150, 150], small: [500, 500, 12, 12], flat: [300, 500, 400, 6], wide: [0, 480, 1080, 80], tall: [500, 0, 60, 1080] };
+  for (const angle of [0, 45, 90, 180, 270]) {
+    for (const name of Object.keys(places)) {
+      await page.evaluate(([id, p, a]) => { const app = window.DtDesigner.app; app.setProps([id], { x: p[0], y: p[1], w: p[2], h: p[3], rotation: a }, { merge: false }); app.select([id]); }, [ids.shape, places[name], angle]);
+      await settle(page);
+      const fault = await quickFault(page);
+      if (fault) { faults.push(name + ' ' + angle + '°: ' + fault); }
+    }
+  }
+  check('it never covers the element, a handle or the rotate handle, wherever the element is and however it is turned (55 places)', !faults.length, faults.join(' | '));
+  await page.evaluate(id => window.DtDesigner.app.setProps([id], { x: 100, y: 600, w: 300, h: 200, rotation: 0 }, { merge: false }), ids.shape);
+  await page.evaluate(id => window.DtDesigner.app.setProps([id], { x: 400, y: 2, w: 200, h: 100 }, { merge: false }), ids.shape2);
+  await select(page, [ids.shape2]);
+  await page.evaluate(() => { const v = document.getElementById('dt-viewport'); v.scrollTop = 0; });
+  await settle(page);
+  await quick(page, 'Sperren').click();
+  await settle(page);
+  check('locked: "Entsperren" with its word, no Löschen; the lock on the canvas stays free', (await quick(page, 'Entsperren').innerText()).trim() === 'Entsperren' && await quick(page, 'Löschen').count() === 0 && !(await quickFault(page)), await quickFault(page));
+  await quick(page, 'Entsperren').click();
+  check('Entsperren frees it', !(await el(page, ids.shape2)).locked);
+  // hidden while something is going on
+  const shown = () => page.evaluate(() => document.getElementById('dt-quick').classList.contains('is-shown'));
+  await select(page, [ids.shape]);
+  await settle(page);
+  const g = await geometry(page, ids.shape);
+  let during = null;
+  await drag(page, { x: g.cx, y: g.cy }, { x: g.cx + 40, y: g.cy + 20 }, { beforeUp: async () => { await raf2(page); during = await shown(); } });
+  await settle(page);
+  check('away while dragging, back afterwards', during === false && await shown());
+  const se = await E.handleCentre(page, 'se');
+  await drag(page, se, { x: se.x + 30, y: se.y + 20 }, { beforeUp: async () => { await raf2(page); during = await shown(); } });
+  await settle(page);
+  check('away while resizing (the size badge has the room), back afterwards', during === false && await shown());
+  await page.evaluate(id => window.DtDesigner.canvas.startTextEdit(id), ids.text);
+  await settle(page);
+  during = await shown();
+  await page.keyboard.press('Escape');
+  await settle(page);
+  check('away while typing, back afterwards', during === false && await shown());
+  await select(page, [ids.image]);
+  await page.evaluate(i => window.DtDesigner.crop.start(i), ids.image);
+  await page.waitForSelector('.dt-cropui');
+  await raf2(page);
+  during = await shown();
+  await page.keyboard.press('Escape');
+  await settle(page);
+  check('away while cropping, back afterwards', during === false && await shown());
+  // the commands
+  const count = async () => (await state(page)).elements.length;
+  const n = await count();
+  await select(page, [ids.shape]);
+  await settle(page);
+  await quick(page, 'Duplizieren').click();
+  await settle(page);
+  const twin = await sel0(page);
+  check('Duplizieren makes a copy and selects it', await count() === n + 1 && twin !== ids.shape);
+  await quick(page, 'Löschen').click();
+  await settle(page);
+  check('Löschen removes it, the bar goes', await count() === n && !(await el(page, twin)) && !(await shown()));
+  await select(page, [ids.shape, ids.icon]);
+  await settle(page);
+  check('several elements: Gruppieren stands first, with its word', (await page.$eval('#dt-quick button', b => b.innerText.trim())) === 'Gruppieren' && !(await quickFault(page)), await quickFault(page));
+  await shot(page, 'content-1440-quick-bar.png');
+  await quick(page, 'Gruppieren').click();
+  await settle(page);
+  const group = await sel0(page);
+  check('Gruppieren makes a group, then it says "Gruppierung aufheben"', (await el(page, group)).type === 'group' && (await page.$eval('#dt-quick button', b => b.innerText.trim())) === 'Gruppierung aufheben');
+  await quick(page, 'Gruppierung aufheben').click();
+  await settle(page);
+  check('and takes it apart again', !(await el(page, group)));
+  // the keyboard
+  await select(page, [ids.shape]);
+  await settle(page);
+  await page.focus('#dt-viewport');
+  await page.keyboard.press('Tab');
+  const one = await focused(page);
+  await page.keyboard.press('ArrowRight');
+  const two = await focused(page);
+  await page.keyboard.press('End');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('.dt-menu');
+  check('Tab from the canvas reaches it, the arrows walk, ⋯ opens the context menu', one === 'Duplizieren' && two === 'Löschen' && await menuItem(page, 'Kopieren').count() === 1, one + ' ' + two);
+  await page.keyboard.press('Escape');
+  const back = await focused(page);
+  await page.keyboard.press('Escape');
+  check('Escape closes the menu (focus on ⋯), a second one goes back to the canvas', back === 'Weitere Befehle' && await focused(page) === 'Zeichenfläche' && (await state(page)).sel.length === 1, back + ' ' + await focused(page));
+  // no place at all: the element fills the view
+  await page.evaluate(id => { const app = window.DtDesigner.app; app.setProps([id], { x: 0, y: 0, w: 1080, h: 1080 }, { merge: false }); app.select([id]); window.DtDesigner.canvas.setZoom(3); }, ids.shape);
+  await settle(page);
+  await page.waitForTimeout(200);
+  const gone = await shown();
+  await page.click('.dt-ctx__more');
+  const rest = await page.$$eval('#dt-more [data-homeless]', b => b.map(x => x.getAttribute('aria-label')).filter(Boolean));
+  check('an element that fills the view: no bar on it, "Mehr" has the commands', gone === false && rest.join('|') === 'Duplizieren|Löschen|Sperren|Weitere Befehle', gone + ' ' + rest.join('|'));
+  await page.keyboard.press('Escape');
+
+  // a press on something above what is selected: a drag takes what is selected, a click takes what lies on top
+  current = 'grab: ';
+  await everyKind(page);
+  const [below, above] = await page.evaluate(() => { const app = window.DtDesigner.app; const a = app.addElement('rect'); app.setProps([a], { x: 440, y: 440, w: 60, h: 60 }, { merge: false }); const b = app.addElement('heading'); app.setProps([b], { x: 200, y: 380, w: 700, h: 200 }, { merge: false }); app.snapping = false; app.select([a]); return [a, b]; });
+  await settle(page);
+  const small = await geometry(page, below);
+  const was = [await el(page, below), await el(page, above)];
+  await drag(page, { x: small.cx, y: small.cy }, { x: small.cx + 60, y: small.cy + 40 });
+  await settle(page);
+  let now = [await el(page, below), await el(page, above)];
+  check('a drag inside the selected element moves it, the box on top stays', now[0].x > was[0].x + 20 && now[0].y > was[0].y + 10 && now[1].x === was[1].x && now[1].y === was[1].y && await sel0(page) === below, JSON.stringify([was[0].x, now[0].x, now[1].x]));
+  const moved = await geometry(page, below);
+  await page.mouse.click(moved.cx, moved.cy);
+  await settle(page);
+  check('a click without a drag selects what lies on top', await sel0(page) === above);
+  await select(page, [below]);
+  await page.evaluate(id => { const app = window.DtDesigner.app; app.setProps([id], { locked: true }, { merge: false }); }, below);
+  await settle(page);
+  await drag(page, { x: moved.cx, y: moved.cy }, { x: moved.cx + 50, y: moved.cy + 30 });
+  await settle(page);
+  now = [now[0], await el(page, below), await el(page, above)];
+  check('a locked one does not move: the drag takes the element on top', now[1].x === now[0].x && now[2].x > was[1].x + 10, JSON.stringify([now[0].x, now[1].x, was[1].x, now[2].x]));
+
+  // people who may only look
+  current = 'quick bar: ';
+  const design = await page.evaluate(() => Number(location.pathname.split('/')[2]));
+  await page.evaluate(() => window.DtDesigner.save.flush && window.DtDesigner.save.flush());
+  await E.waitState(page, 'saved', 15000);
+  await shareWith(page, 'design', design, accounts.viewer.email, 'View');
+  const viewerContext = await newContext(browser, { viewport: { width: 1440, height: 900 } });
+  const viewer = await viewerContext.newPage();
+  watch(viewer, 'viewer');
+  await login(viewer, accounts.viewer);
+  await openDesigner(viewer, base, design);
+  await select(viewer, [above]);
+  await settle(viewer);
+  check('not for a viewer', (await state(viewer)).sel.length === 1 && !(await viewer.isVisible('#dt-quick')));
+  await viewerContext.close();
+};
+
+sections.phonebar = async ({ browser, accounts }) => {
+  current = 'phone bar: ';
+  const phoneContext = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const phone = await phoneContext.newPage();
+  watch(phone, 'phone bar');
+  await login(phone, accounts.designer);
+  const ids = await everyKind(phone);
+  const words = () => phone.$$eval('.dt-ctx__row .dt-tb', b => b.filter(x => x.offsetParent).map(x => x.innerText.trim().replace(/\s+/g, ' ')));
+  let list = await words();
+  check('nothing selected: Hintergrund, Größe ändern, Seite hinzufügen come first, with words', list.slice(0, 3).join('|') === 'Hintergrund|Größe ändern|Seite hinzufügen', list.join('|'));
+  await shot(phone, 'content-390-toolbar-page.png');
+  await phone.tap('#dt-ctx [aria-label="Seite hinzufügen"]');
+  await settle(phone);
+  check('Seite hinzufügen adds a page', (await state(phone)).pages.length === 2);
+  await phone.evaluate(() => { const a = window.DtDesigner.app; a.undo(); a.setPage(0); });
+  await settle(phone);
+  const faults = [];
+  for (const k of Object.keys(KINDS)) {
+    await select(phone, KINDS[k].map(n => ids[n]));
+    await raf2(phone);
+    const f = await phone.evaluate(() => {
+      const out = [];
+      const bar = document.getElementById('dt-ctx').getBoundingClientRect();
+      const row = document.querySelector('.dt-ctx__row');
+      const more = document.querySelector('.dt-ctx__more');
+      const m = more.getBoundingClientRect();
+      row.querySelectorAll('button').forEach(b => {
+        const r = b.getBoundingClientRect();
+        if (!r.width) { return; }
+        if (r.width < 43.5 || r.height < 43.5) { out.push(b.getAttribute('aria-label') + ' ' + Math.round(r.width) + 'x' + Math.round(r.height)); }
+        if (!b.closest('.dt-tb__size, .dt-slot') && !b.innerText.trim()) { out.push('no word: ' + b.getAttribute('aria-label')); }
+      });
+      if (!more.hidden && (m.right > innerWidth + 0.5 || m.left < 0 || m.width < 44)) { out.push('"Mehr" is cut off'); }
+      if (document.documentElement.scrollWidth > innerWidth) { out.push('the page scrolls sideways'); }
+      if (bar.width > innerWidth) { out.push('too wide'); }
+      return out.join(', ');
+    });
+    if (f) { faults.push(k + ': ' + f); }
+  }
+  check('every kind: at least 44 px, a word under each icon, "Mehr" always at the end', !faults.length, faults.join(' | '));
+  await select(phone, [ids.strip]);
+  await settle(phone);
+  await phone.tap('#dt-ctx .dt-slotchip[data-slot="0"]');
+  await phone.waitForSelector('.dt-menu');
+  check('a tap on a slot of the strip opens its menu (Bild wählen, Platz entfernen ...)', (await phone.textContent('.dt-menu .dt-menu__label')) === 'Bild wählen …' && await menuItem(phone, 'Platz entfernen').count() === 1);
+  await phone.keyboard.press('Escape');
+  await select(phone, [ids.text]);
+  await settle(phone);
+  list = await words();
+  check('a text: Bearbeiten and Schrift come first', list[0] === 'Bearbeiten' && /Schrift$/.test(list[1]), list.join('|'));
+  const edge = () => phone.evaluate(() => { const c = document.getElementById('dt-ctx').classList; return (c.contains('has-before') ? 'before ' : '') + (c.contains('has-after') ? 'after' : ''); });
+  const start = (await edge()).trim();
+  const more0 = await phone.evaluate(() => document.querySelector('.dt-ctx__more').getBoundingClientRect().left);
+  await phone.evaluate(() => { const r = document.querySelector('.dt-ctx__row'); r.scrollLeft = r.scrollWidth; });
+  await phone.waitForTimeout(150);
+  const end = (await edge()).trim();
+  check('the row is swiped: it fades at the end that has more, "Mehr" stays where it is', start === 'after' && end === 'before' && Math.abs(await phone.evaluate(() => document.querySelector('.dt-ctx__more').getBoundingClientRect().left) - more0) < 1, start + ' / ' + end);
+  await phone.tap('.dt-ctx__more');
+  await phone.waitForTimeout(250);
+  check('"Mehr" is a sheet over the tab bar, its buttons are at least 44 px', await phone.evaluate(() => { const p = document.getElementById('dt-more').getBoundingClientRect(); const t = document.getElementById('dt-tabbar').getBoundingClientRect(); return p.width >= 385 && Math.abs(p.bottom - t.top) <= 2 && Array.from(document.querySelectorAll('#dt-more .dt-tb')).every(b => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; }); }));
+  await shot(phone, 'content-390-toolbar-more.png');
+  await phone.tap('#dt-more [aria-label="Durchgestrichen"]');
+  check('a tap in it works', (await el(phone, ids.text)).strike === true);
+  await phone.keyboard.press('Escape');
+  await phone.evaluate(() => { document.querySelector('.dt-ctx__row').scrollLeft = 0; });
+  await phone.tap('#dt-ctx [aria-label="Text bearbeiten"]');
+  await phone.waitForSelector('.dt-textedit');
+  await raf2(phone);
+  check('Bearbeiten opens the text (without a double tap); the small bar is away', !(await phone.isVisible('#dt-quick')));
+  await phone.keyboard.press('Escape');
+  await settle(phone);
+  // the small bar
+  await select(phone, [ids.shape]);
+  await settle(phone);
+  check('the small bar at a finger: 44 px each, on nothing', await phone.$$eval('#dt-quick button', b => b.every(x => { const r = x.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; })) && !(await quickFault(phone)), await quickFault(phone));
+  await phone.tap('#dt-quick [aria-label="Duplizieren"]');
+  await settle(phone);
+  check('a tap on Duplizieren works', await sel0(phone) !== ids.shape && (await el(phone, await sel0(phone))).type === 'shape');
+  // two fingers, one of them on the small bar: the canvas zooms, not the page
+  const fingers = await phoneContext.newCDPSession(phone);
+  const spot = await phone.evaluate(() => { const q = document.getElementById('dt-quick').getBoundingClientRect(); const v = document.getElementById('dt-viewport').getBoundingClientRect(); return { x: q.left + 20, y: q.top + q.height / 2, y2: q.top > v.top + v.height / 2 ? q.top - 90 : q.bottom + 90, zoom: window.DtDesigner.app.zoom }; });
+  for (const step of [0, 1, 2, 3]) {
+    const far = (spot.y2 > spot.y ? 1 : -1) * step * 15;
+    await fingers.send('Input.dispatchTouchEvent', { type: step ? 'touchMove' : 'touchStart', touchPoints: [{ x: spot.x, y: spot.y - far, id: 1 }, { x: spot.x, y: spot.y2 + far, id: 2 }] });
+  }
+  await fingers.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await settle(phone);
+  const zoomed = await phone.evaluate(() => ({ canvas: window.DtDesigner.app.zoom, page: window.visualViewport.scale }));
+  check('two fingers with one on the small bar zoom the canvas, not the page', zoomed.canvas > spot.zoom * 1.3 && Math.abs(zoomed.page - 1) < 0.01, spot.zoom + ' ' + JSON.stringify(zoomed));
+  await phone.evaluate(() => window.DtDesigner.canvas.fit());
+  await phone.touchscreen.tap(195, 90);   // lost after the fingers, see the section "phone"
+  // a finger drags what is selected, even under something else
+  const [below, above] = await phone.evaluate(() => { const app = window.DtDesigner.app; const a = app.addElement('rect'); app.setProps([a], { x: 400, y: 400, w: 160, h: 160 }, { merge: false }); const b = app.addElement('heading'); app.setProps([b], { x: 150, y: 350, w: 750, h: 260 }, { merge: false }); app.snapping = false; app.select([a]); return [a, b]; });
+  await settle(phone);
+  const g = await geometry(phone, below);
+  await phone.touchscreen.tap(g.cx, g.cy);
+  await settle(phone);
+  check('a tap on the selected element selects what lies on top of it', await sel0(phone) === above);
+  await select(phone, [below]);
+  await settle(phone);
+  const was = [await el(phone, below), await el(phone, above)];
+  const cdp = await phoneContext.newCDPSession(phone);
+  await E.touchDrag(cdp, { x: g.cx, y: g.cy }, { x: g.cx + 40, y: g.cy + 50 }, 80);
+  await settle(phone);
+  const now = [await el(phone, below), await el(phone, above)];
+  check('a finger drags the selected element although a box lies on it', now[0].x > was[0].x + 30 && now[1].x === was[1].x && await sel0(phone) === below, JSON.stringify([was[0].x, now[0].x, now[1].x]));
   await phoneContext.close();
 };
 
