@@ -56,7 +56,7 @@ public static class AppEndpoints
             var byName = sort == "name";
             var page = await ItemLogic.QueryAsync(biz, new ItemQuery
             {
-                Scope = place, SpaceId = spaceId, FolderId = isSearch ? null : folderId, Recursive = isSearch, Q = q, Sort = byName ? "name" : "updated", Desc = !byName, ExcludeTemplates = place == ItemScope.Recent,
+                Scope = place, SpaceId = spaceId ?? (place == ItemScope.Space && (folderId is null || isSearch) ? await biz.PersonalSpaceIdAsync() : null), FolderId = isSearch ? null : folderId, Recursive = isSearch, Q = q, Sort = byName ? "name" : "updated", Desc = !byName, ExcludeTemplates = place == ItemScope.Recent,
                 // folders lead somewhere only while one looks through an area
                 Kinds = place is ItemScope.Recent or ItemScope.Trash || isSearch ? [ItemKind.Design] : [ItemKind.Folder, ItemKind.Design],
                 Skip = offset ?? 0, Take = limit ?? 60,
@@ -74,6 +74,15 @@ public static class AppEndpoints
             http.Response.Headers.CacheControl = "private, no-cache";
             return Results.Bytes(picture.Bytes, "image/png", entityTag: new($"\"{picture.Hash}\""));
         });
+
+        // The program sends the preview along with a design it brings: without one it would have no picture in the lists until somebody changes it.
+        api.MapPost("/designs/{id:long}/picture", async (long id, HttpContext http, Biz biz) =>
+        {
+            using var picture = new MemoryStream();
+            await http.Request.Body.CopyToAsync(picture, http.RequestAborted);
+            await DesignLogic.SaveThumbnailAsync(biz, id, picture.ToArray());
+            return Results.NoContent();
+        }).WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(DesignLogic.MaxThumbnailBytes + 1024));
 
         // { format | width, height, unit, name?, spaceId?, folderId? } -> { id, name }: an empty design; it is in no list until something is drawn (as after a click on a format in the browser)
         api.MapPost("/designs", async (CreateBody body, Biz biz) =>

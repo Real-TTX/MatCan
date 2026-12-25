@@ -229,7 +229,14 @@ public sealed class DeviceTests(AppTests.AppFactory factory) : PlatformTestBase(
         var import = await designer.PostAsync($"{Api}/designs/import?spaceId={team}&folderId={folder.Id}", new ByteArrayContent(exported));
         Assert.Equal(HttpStatusCode.Created, import.StatusCode);
         var id = (await JsonAsync(import)).GetProperty("id").GetInt64();
-        await As(Role.Designer, biz => DesignLogic.SaveThumbnailAsync(biz, id, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")));
+        var pixel = Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+        Assert.Equal(HttpStatusCode.Forbidden, (await viewer.PostAsync($"{Api}/designs/{id}/picture", new ByteArrayContent(pixel))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await designer.PostAsync($"{Api}/designs/{id}/picture", new ByteArrayContent([1, 2, 3]))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await designer.PostAsync($"{Api}/designs/{id}/picture", new ByteArrayContent(pixel))).StatusCode);
+
+        // no area named: the own one, never everything there is
+        var mine = (await designer.GetFromJsonAsync<JsonElement>($"{Api}/places")).GetProperty("places")[0].GetProperty("id").GetInt64();
+        Assert.All((await designer.GetFromJsonAsync<JsonElement>($"{Api}/designs")).GetProperty("items").EnumerateArray(), row => Assert.Equal(mine, row.GetProperty("spaceId").GetInt64()));
 
         var top = await viewer.GetFromJsonAsync<JsonElement>($"{Api}/designs?spaceId={team}");
         Assert.Equal("folder", top.GetProperty("items")[0].GetProperty("kind").GetString());

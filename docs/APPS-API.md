@@ -29,8 +29,9 @@ shown: 400 (not possible like this), 403 (seen, but not allowed), 404 (not there
 | --- | --- |
 | `GET /capabilities` | `{ product, version, can: [...], accountName, maxImportBytes }`; a program hides what is not in `can` |
 | `GET /places` | `{ places: [{ id, kind: personal\|team, name, color, canCreate }] }`, the personal area first |
-| `GET /designs?scope=space\|shared\|recent\|trash&spaceId&folderId&q&sort=updated\|name&offset&limit` | `{ folder?: { id, name, spaceId, way, canCreate }, items: [...], total }`; with `q` through all folders, designs only |
+| `GET /designs?scope=space\|shared\|recent\|trash&spaceId&folderId&q&sort=updated\|name&offset&limit` | `{ folder?: { id, name, spaceId, way, canCreate }, items: [...], total }`; with `q` through all folders, designs only; without `spaceId` the personal area |
 | `GET /designs/{id}/picture` | the preview (PNG), `ETag` = `picture` of the item; 404 without one |
+| `POST /designs/{id}/picture`, body = a PNG up to 2 MB | 204; for a design that was imported and has no preview yet |
 | `POST /designs` `{ format }` or `{ width, height, unit }`, `name?, spaceId?, folderId?` | 201 `{ id, name }`; an empty design is in no list until something is drawn |
 | `POST /designs/import?spaceId&folderId`, body = the file (`.dtx.json`) | 201 `{ id, name, warnings }` |
 | `GET /designs/{id}/export` | the file with its pictures and fonts |
