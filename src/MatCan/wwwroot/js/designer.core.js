@@ -1300,7 +1300,7 @@
     app.deleteSelection = function () {
       if (!app.editable() || !app.sel.length) { return; }
       var ids = app.sel.filter(function (id) { var r = app.locate(id, false); return r && !r.el.locked; });
-      if (!ids.length) { return; }
+      if (!ids.length) { D.toast('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.'); return; }
       app.deleteIds(ids);
     };
 
@@ -1612,8 +1612,7 @@
       var list = ids || app.sel;
       if (!list.length) { return; }
       var lock = list.some(function (id) { var e = app.element(id); return e && !e.locked; });
-      app.setProps(list, { locked: lock }, { merge: false, structure: true });
-      if (lock) { app.select(app.sel.filter(function (id) { return list.indexOf(id) < 0; })); }
+      app.setProps(list, { locked: lock }, { merge: false, structure: true });   // the selection stays: its frame shows the lock now
     };
     app.toggleHidden = function (ids) {
       var list = ids || app.sel;

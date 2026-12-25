@@ -55,6 +55,32 @@ function formatFile(file) {
   return '{\n' + parts.join(',\n') + '\n}\n';
 }
 
+/** Scattered decoration that is drawn to lie behind everything: over at least half of the page it is ground too, even when it ends above the lower edge. */
+const PATTERN = /^deko-(muster-|sterne-himmel-|konfetti-streuung-|motive-verschleiss-)/;
+
+/**
+ * Locked is only the ground: what covers the page (or one panel of a folded card) almost entirely, a picture, a pattern, a coloured area or the frame around it. The sources write `locked: true` at
+ * whatever is decoration, but a motif, an icon or a small shape is what a person wants to take and move: a click that finds everything locked feels broken. Same measure as isBackground in
+ * designer.canvas.js, a little stricter for pictures (a motif can be as large as four fifths of the page, frames and patterns are larger). Text stays the way the source has it, nothing is ever locked here that was not.
+ */
+function lockOnlyGround(doc) {
+  const pw = doc.fold === 'vertical' ? doc.width / 2 : doc.width;
+  const ph = doc.fold === 'horizontal' ? doc.height / 2 : doc.height;
+  const isGround = e => {
+    const across = (Math.min(e.x + e.w, doc.width) - Math.max(e.x, 0)) / pw;
+    const down = (Math.min(e.y + e.h, doc.height) - Math.max(e.y, 0)) / ph;
+    if (across <= 0 || down <= 0) return false;
+    const most = e.type === 'image' ? 0.85 : 0.8;
+    return (across >= most && down >= most) || (e.type === 'image' && !!e.source && PATTERN.test(e.source.asset || '') && Math.min(across, 1) * Math.min(down, 1) >= 0.5);
+  };
+  const walk = (list, inGroup) => list.forEach(e => {
+    if (e.locked && e.type !== 'text' && (inGroup || !isGround(e))) e.locked = false;
+    if (e.children) walk(e.children, true);
+  });
+  doc.pages.forEach(p => walk(p.elements, false));
+  return doc;
+}
+
 function build(t, number) {
   const raw = {
     schema: 2, unit: t.unit || 'mm', width: t.width, height: t.height, dpi: t.dpi || (t.unit === 'px' ? 96 : 300), locale: 'de-DE',
@@ -62,7 +88,7 @@ function build(t, number) {
     pages: t.pages.map((p, i) => Object.assign({ id: 'p' + (i + 1) }, p)),
   };
   if (t.fold && t.fold !== 'none') raw.fold = t.fold;
-  const document = JSON.parse(JSON.stringify(engine.normalize(raw)));
+  const document = lockOnlyGround(JSON.parse(JSON.stringify(engine.normalize(raw))));
   const result = { name: t.name, category: t.category, description: t.description, document, sampleRows: t.sampleRows || [] };
   if (t.family) Object.assign(result, { family: t.family, familyName: t.familyName, variant: t.variant, occasion: t.occasion, tags: t.tags, formatKey: t.formatKey, number });
   return result;

@@ -1,5 +1,5 @@
 /* MatCan editor, part 2: the canvas. The current page is drawn by DtEngine (mode 'editor') into #dt-page; a separate overlay <svg> (#dt-overlay, screen pixels)
-   carries hover and selection outlines, the 8 resize handles, the rotate handle, the marquee, the snapping guides and the distance markers. All pointer work (mouse, pen,
+   carries hover and selection outlines, the resize handles, the rotate handle, the lock button, the marquee, the snapping guides and the distance markers. All pointer work (mouse, pen,
    touch) happens here: hit testing by element geometry (groups and their children, rotation included, topmost first), move / resize / rotate gestures (Shift = axis,
    Alt = copy), snapping (edges, centres, equal spacing), zoom and pan, inline text editing, a long press that opens the context menu.
    During a drag the document is changed live but the engine is NOT run: the overlay moves and the <g> of the node gets a transform; the engine draws again when the
@@ -18,7 +18,6 @@
     e: { sx: 1, sy: 0 }, se: { sx: 1, sy: 1 }, s: { sx: 0, sy: 1 },
     sw: { sx: -1, sy: 1 }, w: { sx: -1, sy: 0 },
   };
-  var HANDLE_ORDER = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
   var app, viewport, stage, sheet, page, overlay;
   var gMap = new Map();
@@ -44,6 +43,7 @@
   var lastWarnings = '';
   var pageSignature = '';
   var engineWarnings = [];
+  var rotateAt = 0;           // the side of the selection the rotate handle sits on (index of rotateSides); it stays there during a gesture
   var modal = null;           // a mode that owns the pointer (crop mode): { onDown(ev), hideOverlay }
 
   // ================================================================================================ sizes, zoom, pan
@@ -245,17 +245,31 @@
     return outside;
   }
 
-  /** What the finger may mean, topmost first: { node, chain, d } with d = the distance. The search ends at the first node that is hit exactly (d = 0): what lies below is covered. */
+  /** A group around the node that is locked, the outermost first: a click never goes into it, it means the group. */
+  function lockedAround(chain) { return chain.find(function (g) { return g.locked; }) || null; }
+
+  /** What a click on this node takes hold of cannot be moved: it is locked itself or lies in a locked group. (A locked part of a group goes along with the group.) */
+  function isPinned(node, chain) { return !!lockedAround(chain) || (node.locked && pick({ node: node, chain: chain }, false) === node); }
+
+  /** The same for a node by its id (the selection). */
+  function isFixed(id) { var r = app.locate(id, false); return !!r && (r.el.locked || !!lockedAround(r.chain)); }
+
+  /**
+   * What the finger may mean, topmost first: { node, chain, d, z } with d = the distance and z = the place in the pile (0 = on top). Only the pinned or only the other nodes (o.pinned).
+   * The search ends at the first node that is hit exactly (d = 0): what lies below is covered.
+   */
   function collectHits(list, p, tol, o, chain, out) {
     for (var i = list.length - 1; i >= 0; i--) {
       var e = list[i];
-      if (e.hidden || (e.locked && !o.locked) || !gMap.has(e.id)) { continue; }
+      if (e.hidden || !gMap.has(e.id)) { continue; }
       if (e.type === 'group') {
         if (collectHits(e.children, D.groupBackward(e, p), tol, o, chain.concat([e]), out)) { return true; }
         continue;
       }
+      var z = o.z++;
       var d = hitDistance(e, p);
-      if (d <= tol) { out.push({ node: e, chain: chain, d: d }); }
+      if (d > tol || isPinned(e, chain) !== o.pinned) { continue; }
+      out.push({ node: e, chain: chain, d: d, z: z });
       if (d === 0) { return true; }
     }
     return false;
@@ -297,16 +311,39 @@
     return near.d < segmentDistance(l, { x: -along, y: -across }, { x: along, y: across });
   }
 
-  /**
-   * The deepest node under a point (page units): { node, chain } or null. What lies exactly under the point counts first; the tolerance only helps where nothing is hit (then the NEAREST
-   * node counts, not the topmost) or for something small in front of what is hit (meantBeside). Hidden, not drawn and (by default) locked nodes are skipped.
-   */
-  function hitDeep(p, options) {
+  function bestHit(p, pinned) {
     var hits = [];
-    var exact = collectHits(app.elements(), p, pointTolerance(), options || {}, [], hits) ? hits.pop() : null;
+    var exact = collectHits(app.elements(), p, pointTolerance(), { pinned: pinned, z: 0 }, [], hits) ? hits.pop() : null;
     var best = null;
     hits.forEach(function (h) { if ((!best || h.d < best.d) && (!exact || meantBeside(h, exact, p))) { best = h; } });
-    best = best || exact;
+    return best || exact;
+  }
+
+  /** Something locked as large as the page (or as one side of a folded card): the picture behind everything, a pattern, the frame around the page. A click means it only where nothing else lies. */
+  function isBackground(node, chain) {
+    var b = D.boxOfPoints(D.worldCorners(node, chain || nodeChain(node.id)));
+    var doc = app.doc;
+    var pw = doc.fold === 'vertical' ? doc.width / 2 : doc.width;
+    var ph = doc.fold === 'horizontal' ? doc.height / 2 : doc.height;
+    var across = Math.min(b.x + b.w, doc.width) - Math.max(b.x, 0);
+    var down = Math.min(b.y + b.h, doc.height) - Math.max(b.y, 0);
+    return isPinned(node, chain || nodeChain(node.id)) && across >= pw * 0.8 && down >= ph * 0.8;
+  }
+
+  /**
+   * The deepest node under a point (page units): { node, chain } or null. What lies exactly under the point counts first; the tolerance only helps where nothing is hit (then the NEAREST
+   * node counts, not the topmost) or for something small in front of what is hit (meantBeside). Hidden and not drawn nodes are skipped.
+   * What is locked can be hit too, but it never hides what can be moved: a background loses against everything, and in front of something smaller the smaller one counts (the words behind a frame).
+   */
+  function hitDeep(p) {
+    var free = bestHit(p, false);
+    var pinned = bestHit(p, true);
+    var best = free || pinned;
+    if (free && pinned && !isBackground(pinned.node, pinned.chain)) {
+      if (free.d === 0) { best = pinned.d === 0 && pinned.z < free.z && pinned.node.w * pinned.node.h < free.node.w * free.node.h ? pinned : free; }
+      else if (pinned.d === 0) { best = meantBeside(free, pinned, p) ? free : pinned; }
+      else { best = pinned.d < free.d ? pinned : free; }
+    }
     return best ? { node: best.node, chain: best.chain } : null;
   }
 
@@ -316,9 +353,17 @@
     return chain.length ? chain[chain.length - 1] : null;
   }
 
-  /** What a click on a hit selects: the top-level node (a whole group), the child directly in the entered group, or with deep the node itself. */
+  /** A locked thing this large is ground like the page: a drag that starts on it draws the marquee. A smaller one is simply selected, and stays where it is. */
+  function startsMarquee(node) {
+    var b = D.boxOfPoints(D.worldCorners(node, nodeChain(node.id)));
+    return b.w * b.h >= app.doc.width * app.doc.height / 4 || isBackground(node);
+  }
+
+  /** What a click on a hit selects: the top-level node (a whole group), the child directly in the entered group, or with deep the node itself. A locked group stays closed. */
   function pick(h, deep) {
     if (!h) { return null; }
+    var shut = lockedAround(h.chain);
+    if (shut) { return shut; }
     if (deep) { return h.node; }
     var entered = enteredGroup();
     if (entered) {
@@ -330,9 +375,7 @@
 
   /** The topmost node under a point (document units) the way a click would select it. */
   function hitTest(p, options) {
-    var o = options || {};
-    var h = hitDeep(p, o);
-    return pick(h, !!o.deep);
+    return pick(hitDeep(p), !!(options && options.deep));
   }
 
   // ================================================================================================ overlay
@@ -354,6 +397,23 @@
   function polygon(points) { return points.map(function (p) { var s = screen(p); return s.x + ',' + s.y; }).join(' '); }
 
   function nodeChain(id) { var r = app.locate(id, false); return r ? r.chain : []; }
+
+  /** The corners of a frame on the screen, `out` pixels outside of it. */
+  function framePoints(b, chain, out) {
+    var ax = axesOf(box(b), chain);
+    var hw = b.w * app.scale() / 2 + out;
+    var hh = b.h * app.scale() / 2 + out;
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (s) {
+      return D.round(ax.centre.x + ax.u.x * s[0] * hw + ax.v.x * s[1] * hh, 2) + ',' + D.round(ax.centre.y + ax.u.y * s[0] * hw + ax.v.y * s[1] * hh, 2);
+    }).join(' ');
+  }
+
+  /** The outline of a frame with a light line around it: the page below can have any colour, the accent of the app too. A thin frame keeps away from its words: the line runs beside it. */
+  function outline(layer, cls, b, chain) {
+    var off = Math.min(b.w, b.h) * app.scale() < 38 ? 2 : 0;
+    layer.appendChild(D.svg('polygon', { class: 'dt-ov-halo', points: framePoints(b, chain, off + 1.7) }));
+    layer.appendChild(D.svg('polygon', { class: cls, points: framePoints(b, chain, off) }));
+  }
 
   function drawOverlayNow() {
     D.empty(overlay);
@@ -387,20 +447,22 @@
     else if (hover && !app.isSelected(hover.node.id) && !gesture && !textEdit) { hovered = [hover.node.id]; }
     hovered.forEach(function (id) {
       var r = app.locate(id, false);
-      if (r) { layerHover.appendChild(D.svg('polygon', { class: 'dt-ov-hover', points: polygon(D.worldCorners(r.el, r.chain)) })); }
+      if (r) { outline(layerHover, 'dt-ov-hover' + (isFixed(id) ? ' is-locked' : ''), r.el, r.chain); }
     });
 
     // selection
     sel.forEach(function (e) {
-      var cls = 'dt-ov-outline' + (e.locked ? ' is-locked' : '') + (sel.length > 1 ? ' is-multi' : '') + (e.type === 'group' ? ' is-group' : '');
+      var cls = 'dt-ov-outline' + (isFixed(e.id) ? ' is-locked' : '') + (sel.length > 1 ? ' is-multi' : '');
       var wc = D.worldCorners(e, nodeChain(e.id));
       if (e.type === 'shape' && e.shape === 'line') {
         var a = screen(wc[0]);
         var b = screen(wc[2]);
+        layerSel.appendChild(D.svg('line', { class: 'dt-ov-halo is-line', x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
         layerSel.appendChild(D.svg('line', { class: cls, x1: a.x, y1: a.y, x2: b.x, y2: b.y }));
-      } else {
-        layerSel.appendChild(D.svg('polygon', { class: cls, points: polygon(wc) }));
+      } else if (!textEdit || textEdit.id !== e.id) {   // the text field has a ring of its own
+        outline(layerSel, cls, e, nodeChain(e.id));
       }
+      if (editable && e.locked) { drawLock(layerTop, e, wc); }
     });
     // the children of a selected group, faintly
     sel.forEach(function (e) {
@@ -409,14 +471,15 @@
       e.children.forEach(function (child) { layerHints.appendChild(D.svg('polygon', { class: 'dt-ov-child', points: polygon(D.worldCorners(child, c)) })); });
     });
 
-    var movableNodes = sel.filter(function (e) { return !e.locked; });
+    var movableNodes = sel.filter(function (e) { return !isFixed(e.id); });
     var showHandles = editable && movableNodes.length > 0 && !textEdit && !(gesture && gesture.type === 'marquee');
     if (showHandles && sel.length === 1) {
       drawHandles(layerTop, sel[0], chain, true);
     } else if (showHandles && movableNodes.length === sel.length && sel.length > 1) {
       var union = D.unionBox(sel.map(D.aabb));
       var frame = { x: union.x, y: union.y, w: union.w, h: union.h, rotation: 0, type: 'union' };
-      layerSel.appendChild(D.svg('polygon', { class: 'dt-ov-group', points: polygon(D.worldCorners(frame, chain)) }));
+      outline(layerSel, 'dt-ov-group', frame, chain);
+      frame.children = sel;
       drawHandles(layerTop, frame, chain, false);
     }
 
@@ -467,73 +530,232 @@
     }
   }
 
+  /** The part of the page that can be seen, in overlay pixels. */
+  function visibleArea() {
+    var v = viewport.getBoundingClientRect();
+    var s = sheetRect();
+    return { x1: v.left - s.left, y1: v.top - s.top, x2: v.left - s.left + viewport.clientWidth, y2: v.top - s.top + viewport.clientHeight };
+  }
+
+  /** The lock at the upper right corner of a locked element that is selected: a click on it unlocks. */
+  function drawLock(layer, e, corners) {
+    var at = screen(corners[1]);
+    var k = app.scale();
+    var out = Math.min(e.w, e.h) * k < 60 ? 8 : 0;   // beside a small thing, on the corner of a large one
+    var see = visibleArea();
+    at = { x: D.clamp(at.x + out, see.x1 + 18, see.x2 - 18), y: D.clamp(at.y - out, see.y1 + 18, see.y2 - 18) };
+    var g = D.svg('g', { class: 'dt-ov-lock', 'data-lock': e.id });
+    g.appendChild(D.svg('circle', { class: 'dt-handle__halo', cx: at.x, cy: at.y, r: 14 }));
+    g.appendChild(D.svg('circle', { class: 'dt-handle', cx: at.x, cy: at.y, r: 12 }));
+    g.appendChild(glyphAt('lock', at, 13));
+    var hit = D.svg('circle', { class: 'dt-handle__hit dt-cursor-lock', 'data-handle': 'lock', 'data-lock': e.id, cx: at.x, cy: at.y, r: coarse.matches ? 22 : 14 });
+    var title = D.svg('title');
+    title.textContent = 'Entsperren';
+    hit.appendChild(title);
+    g.appendChild(hit);
+    layer.appendChild(g);
+  }
+
+  function glyphAt(icon, at, size) {
+    var glyph = D.icon(icon, 'dt-handle__glyph');
+    glyph.setAttribute('x', D.round(at.x - size / 2, 2));
+    glyph.setAttribute('y', D.round(at.y - size / 2, 2));
+    glyph.setAttribute('width', size);
+    glyph.setAttribute('height', size);
+    return glyph;
+  }
+
+  /** Every text of these nodes, inside groups too. */
+  function textsOf(nodes) {
+    var out = [];
+    D.walk(nodes, function (e) { if (e.type === 'text') { out.push(e); } });
+    return out;
+  }
+
+  /**
+   * Which handles a frame of w x h screen pixels gets and where. Its middle must stay free to be dragged, and nobody drags what he cannot see: a small frame has only its corners, and they
+   * sit outside of it (out = how far); a tiny one has two. The SHORTER side decides (a line of text is long and thin). A text is as high as its words: it has no handle above and below,
+   * and neither has what holds a text, because it grows as a whole.
+   */
+  function handlePlan(b, w, h) {
+    var reach = coarse.matches ? 22 : 11;
+    var thin = Math.min(w, h);
+    var long = Math.max(w, h);
+    if (b.type === 'shape' && b.shape === 'line') { return { names: ['nw', 'se'], out: Math.hypot(w, h) < 2 * reach + 16 ? reach * 0.7 : 0, reach: reach, small: false }; }
+    var small = thin < 2 * reach + 16;
+    var plan = { small: small, out: small ? D.round(reach * 0.72, 1) : 0, reach: reach, edge: reach, names: small && long < reach + 13 ? ['nw', 'se'] : ['nw', 'ne', 'se', 'sw'] };
+    // the hit area of an edge handle never reaches further than a third of the smaller side; beside a thin text it ends before those of the corners
+    plan.edge = D.round(small ? Math.min(reach, (h / 2 + plan.out) * 0.62) : Math.max(9, Math.min(reach, 0.32 * thin)), 1);
+    if (b.type === 'text') {
+      if (!b.curve && w >= 2 * reach && h >= (coarse.matches ? 28 : 10)) { plan.names = ['w', 'e'].concat(plan.names); }
+    } else if (!small && !textsOf(b.children || []).length) {
+      plan.names = ['n', 'e', 's', 'w'].concat(plan.names);
+    }
+    return plan;
+  }
+
+  /** The two directions of a frame on the screen: u along its width, v along its height (its own rotation and the groups around it taken in). */
+  function axesOf(geo, chain) {
+    var c = { x: geo.x + geo.w / 2, y: geo.y + geo.h / 2 };
+    var at = D.toWorld(chain, c);
+    var axis = function (v) {
+      var r = D.rotateVec(v, geo.rotation);
+      var q = D.toWorld(chain, { x: c.x + r.x, y: c.y + r.y });
+      return { x: q.x - at.x, y: q.y - at.y };
+    };
+    return { centre: screen(at), u: axis({ x: 1, y: 0 }), v: axis({ x: 0, y: 1 }) };
+  }
+
   function drawHandles(layer, b, chain, withRotate) {
     var geo = box(b);
     var k = app.scale();
-    var screenW = geo.w * k;
-    var screenH = geo.h * k;
+    var w = geo.w * k;
+    var h = geo.h * k;
     var isLine = b.type === 'shape' && b.shape === 'line';
-    var hit = coarse.matches ? 22 : 11;
-    var names = HANDLE_ORDER.filter(function (name) {
-      if (isLine) { return name === 'nw' || name === 'se'; }
-      var s = HANDLES[name];
-      if (s.sx !== 0 && s.sy !== 0) { return true; }
-      return s.sx !== 0 ? screenH >= 28 : screenW >= 28;
-    });
-    // a small element keeps its middle free: the hit area of an edge handle never reaches further than a third of the smaller side (corners keep the full 44 px)
-    var reach = Math.max(9, Math.min(hit, 0.32 * Math.min(screenW, screenH)));
-    names.forEach(function (name) {
-      var p = screen(D.toWorld(chain, handlePoint(geo, name)));
+    var plan = handlePlan(b, w, h);
+    var ax = axesOf(geo, chain);
+    var place = function (s, out) {
+      return {
+        x: D.round(ax.centre.x + ax.u.x * s.sx * (w / 2 + out) + ax.v.x * s.sy * (h / 2 + out), 2),
+        y: D.round(ax.centre.y + ax.u.y * s.sx * (w / 2 + out) + ax.v.y * s.sy * (h / 2 + out), 2),
+      };
+    };
+    var turn = D.round(Math.atan2(ax.u.y, ax.u.x) * 180 / Math.PI, 2);
+    plan.names.forEach(function (name) {
       var s = HANDLES[name];
       var corner = s.sx !== 0 && s.sy !== 0;
-      layer.appendChild(D.svg('circle', { class: 'dt-handle' + (corner ? '' : ' is-edge'), cx: p.x, cy: p.y, r: corner ? 5.5 : 4.5 }));
-      layer.appendChild(D.svg('circle', { class: 'dt-handle__hit dt-cursor-' + name, 'data-handle': name, cx: p.x, cy: p.y, r: corner ? hit : D.round(reach, 1) }));
+      if (corner) {
+        var p = place(s, plan.out);
+        layer.appendChild(D.svg('circle', { class: 'dt-handle__halo', cx: p.x, cy: p.y, r: plan.small ? 6.5 : 7.5 }));
+        layer.appendChild(D.svg('circle', { class: 'dt-handle', cx: p.x, cy: p.y, r: plan.small ? 4.5 : 5.5 }));
+        layer.appendChild(D.svg('circle', { class: 'dt-handle__hit dt-cursor-' + name, 'data-handle': name, cx: p.x, cy: p.y, r: plan.reach }));
+        return;
+      }
+      // the middle of an edge is a bar along the edge: it stretches, a corner scales
+      var q = place(s, plan.small ? 5 : 0);     // beside the first letter of a small line, not on it
+      var length = D.round(D.clamp((s.sx ? h : w) * 0.5, 8, 18), 1);
+      var bar = function (cls, grow) {
+        var bw = (s.sx ? 6 : length) + grow;
+        var bh = (s.sx ? length : 6) + grow;
+        return D.svg('rect', { class: cls, x: D.round(q.x - bw / 2, 2), y: D.round(q.y - bh / 2, 2), width: bw, height: bh, rx: (6 + grow) / 2, transform: turn ? 'rotate(' + turn + ' ' + q.x + ' ' + q.y + ')' : null });
+      };
+      layer.appendChild(bar('dt-handle__halo', 4));
+      layer.appendChild(bar('dt-handle is-edge', 0));
+      var hit = place(s, plan.small ? plan.edge * 0.7 : 0);
+      layer.appendChild(D.svg('circle', { class: 'dt-handle__hit dt-cursor-' + name, 'data-handle': name, cx: hit.x, cy: hit.y, r: plan.edge }));
     });
     if (withRotate) {
-      // the rotate handle sits below the element, like in Canva
-      var bottom = isLine ? { x: geo.x + geo.w / 2, y: geo.y + geo.h / 2 } : handlePoint(geo, 's');
-      var dir = D.rotateVec({ x: 0, y: 1 }, geo.rotation);
-      var gap = (coarse.matches ? 40 : 30) / k;
-      var anchor = screen(D.toWorld(chain, bottom));
-      var handleAt = screen(D.toWorld(chain, { x: bottom.x + dir.x * gap, y: bottom.y + dir.y * gap }));
-      layer.appendChild(D.svg('line', { class: 'dt-ov-stem', x1: anchor.x, y1: anchor.y, x2: handleAt.x, y2: handleAt.y }));
-      layer.appendChild(D.svg('circle', { class: 'dt-handle is-rotate', cx: handleAt.x, cy: handleAt.y, r: 10 }));
-      var glyph = D.icon('rotate-cw', 'dt-handle__glyph');
-      glyph.setAttribute('x', D.round(handleAt.x - 6, 2));
-      glyph.setAttribute('y', D.round(handleAt.y - 6, 2));
-      glyph.setAttribute('width', 12);
-      glyph.setAttribute('height', 12);
-      layer.appendChild(glyph);
-      layer.appendChild(D.svg('circle', { class: 'dt-handle__hit dt-cursor-rotate', 'data-handle': 'rot', cx: handleAt.x, cy: handleAt.y, r: hit + 4 }));
+      // out of sight while something else is dragged: the size stands in its place then
+      var away = gesture && gesture.started && gesture.type !== 'rotate';
+      var part = D.svg('g', { class: 'dt-ov-rot' + (away ? ' is-away' : '') });
+      layer.appendChild(part);
+      drawRotate(part, b, chain, ax, isLine, w, h, plan);
     }
+  }
+
+  /** The rotate handle: below the element, like in Canva; above or beside it where it would lie on another element that could be clicked there, or outside of the view. */
+  function drawRotate(layer, b, chain, ax, isLine, w, h, plan) {
+    var gap = (coarse.matches ? 40 : 30) + plan.out;
+    var sides;
+    if (isLine) {
+      // beside the line, square to it: along it the handle would lie on the line
+      var length = Math.hypot(w, h) || 1;
+      var n = { x: (-ax.u.x * h + ax.v.x * w) / length, y: (-ax.u.y * h + ax.v.y * w) / length };
+      if (n.y < 0) { n = { x: -n.x, y: -n.y }; }
+      sides = [{ d: n, edge: 0 }, { d: { x: -n.x, y: -n.y }, edge: 0 }];
+    } else {
+      sides = [{ d: ax.v, edge: h / 2 }, { d: { x: -ax.v.x, y: -ax.v.y }, edge: h / 2 }, { d: ax.u, edge: w / 2 }, { d: { x: -ax.u.x, y: -ax.u.y }, edge: w / 2 }];
+    }
+    var spot = function (side, far) { return { x: D.round(ax.centre.x + side.d.x * (side.edge + far), 2), y: D.round(ax.centre.y + side.d.y * (side.edge + far), 2) }; };
+    if (!gesture) {
+      rotateAt = 0;
+      var least = Infinity;
+      sides.forEach(function (side, i) {
+        var cost = rotateCost(spot(side, gap), b, chain);
+        if (cost < least) { least = cost; rotateAt = i; }
+      });
+    }
+    var chosen = sides[rotateAt] || sides[0];
+    var anchor = spot(chosen, 0);
+    var at = spot(chosen, gap);
+    layer.appendChild(D.svg('line', { class: 'dt-ov-stem', x1: anchor.x, y1: anchor.y, x2: at.x, y2: at.y }));
+    layer.appendChild(D.svg('circle', { class: 'dt-handle__halo', cx: at.x, cy: at.y, r: 12 }));
+    layer.appendChild(D.svg('circle', { class: 'dt-handle is-rotate', cx: at.x, cy: at.y, r: 10 }));
+    layer.appendChild(glyphAt('rotate-cw', at, 12));
+    layer.appendChild(D.svg('circle', { class: 'dt-handle__hit dt-cursor-rotate', 'data-handle': 'rot', cx: at.x, cy: at.y, r: (coarse.matches ? 22 : 11) + 4 }));
+  }
+
+  /** How much of a rotate handle at this place (overlay pixels) would cover something else that can be clicked (locked things weigh less); what the element lies on is the ground and does not count. */
+  function rotateCost(at, b, chain) {
+    var see = visibleArea();
+    if (at.x < see.x1 + 14 || at.y < see.y1 + 14 || at.x > see.x2 - 14 || at.y > see.y2 - 14) { return 100; }
+    var k = app.scale();
+    var centre = D.toWorld(chain, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
+    return [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]].reduce(function (sum, d) {
+      var h = hitDeep({ x: (at.x + d[0]) / k, y: (at.y + d[1]) / k });
+      var node = h ? pick(h, false) : null;
+      if (!node || app.isSelected(node.id) || isBackground(node)) { return sum; }
+      var l = D.toLocal(node, D.toFrame(nodeChain(node.id), centre));
+      var ground = Math.abs(l.x) + b.w / 2 <= node.w / 2 && Math.abs(l.y) + b.h / 2 <= node.h / 2;
+      return ground ? sum : sum + (isFixed(node.id) ? 0.5 : 1);
+    }, 0);
   }
 
   // ================================================================================================ snapping
 
   function snapThreshold() { return (coarse.matches ? 10 : 6) / app.scale(); }
 
-  /** Lines of the page and of the other nodes of the list that a moving box can snap to, plus their boxes (for equal spacing). */
+  /** The box that lines up with others: of a text the block of its words (its box is often much wider), of everything else the box around it. */
+  function snapBox(e) {
+    var full = D.aabb(e);
+    if (e.type !== 'text' || e.rotation || e.curve) { return full; }
+    var layout = drawnLayout(e);
+    var width = layout.width + layout.indent;
+    if (!(layout.width > 0)) { return full; }
+    var mirror = function (part, on) { return on ? 1 - part : part; };
+    var h = Math.min(layout.height, e.h);
+    return {
+      x: e.x + (e.w - width) * mirror(e.align === 'center' ? 0.5 : (e.align === 'right' ? 1 : 0), e.flipX), w: width,
+      y: e.y + (e.h - h) * mirror(e.valign === 'middle' ? 0.5 : (e.valign === 'bottom' ? 1 : 0), e.flipY), h: h,
+    };
+  }
+
+  /** Nobody lines up with what he can hardly see: pale decoration, specks. (What is locked counts: a panel or a frame is what the rest is lined up with.) */
+  function isSnapTarget(e, b) { return !e.hidden && gMap.has(e.id) && e.opacity > 0.3 && Math.max(b.w, b.h) * app.scale() >= 6; }
+
+  /**
+   * Lines of the page and of the other nodes of the list that a moving box can snap to, plus their boxes (for equal spacing). An edge beside the page is none, nor is the middle of what the page
+   * cuts off. A line says what it is for: edges line up with edges and middles with middles (`mid`), the middle of the page takes both (`any`).
+   */
   function snapCandidates(excludeIds, list, chain) {
     if (D.chainRotated(chain)) { return { xs: [], ys: [], boxes: [] }; }
     var doc = app.doc;
-    var xs = [{ pos: 0, from: 0, to: doc.height }, { pos: doc.width / 2, from: 0, to: doc.height }, { pos: doc.width, from: 0, to: doc.height }];
-    var ys = [{ pos: 0, from: 0, to: doc.width }, { pos: doc.height / 2, from: 0, to: doc.width }, { pos: doc.height, from: 0, to: doc.width }];
+    var xs = [{ pos: 0, from: 0, to: doc.height }, { pos: doc.width / 2, any: true, from: 0, to: doc.height }, { pos: doc.width, from: 0, to: doc.height }];
+    var ys = [{ pos: 0, from: 0, to: doc.width }, { pos: doc.height / 2, any: true, from: 0, to: doc.width }, { pos: doc.height, from: 0, to: doc.width }];
     var boxes = [];
+    var lines = function (start, size, limit) {
+      var ends = [start, start + size].filter(function (v) { return v >= -0.01 && v <= limit + 0.01; }).map(function (v) { return { pos: v, mid: false }; });
+      return ends.length === 2 ? ends.concat([{ pos: start + size / 2, mid: true }]) : ends;
+    };
     list.forEach(function (e) {
-      if (excludeIds.indexOf(e.id) >= 0 || e.hidden || !gMap.has(e.id)) { return; }
-      var b = D.aabb(e);
+      if (excludeIds.indexOf(e.id) >= 0) { return; }
+      var b = snapBox(e);
+      if (!isSnapTarget(e, b) || b.x + b.w <= 0 || b.y + b.h <= 0 || b.x >= doc.width || b.y >= doc.height) { return; }
       boxes.push(b);
-      [b.x, b.x + b.w / 2, b.x + b.w].forEach(function (x) { xs.push({ pos: x, from: b.y, to: b.y + b.h }); });
-      [b.y, b.y + b.h / 2, b.y + b.h].forEach(function (y) { ys.push({ pos: y, from: b.x, to: b.x + b.w }); });
+      lines(b.x, b.w, doc.width).forEach(function (l) { xs.push({ pos: l.pos, mid: l.mid, from: b.y, to: b.y + b.h }); });
+      lines(b.y, b.h, doc.height).forEach(function (l) { ys.push({ pos: l.pos, mid: l.mid, from: b.x, to: b.x + b.w }); });
     });
     return { xs: xs, ys: ys, boxes: boxes };
   }
 
-  /** The smallest shift that puts one of `lines` onto a candidate (within the threshold), or null. */
+  function fits(c, isMid) { return c.any || !!c.mid === isMid; }
+
+  /** The smallest shift that puts one of `lines` (an edge; or edge, middle, edge) onto a candidate of its kind (within the threshold), or null. */
   function bestShift(lines, cands, threshold) {
     var best = null;
-    lines.forEach(function (line) {
+    lines.forEach(function (line, i) {
       cands.forEach(function (c) {
+        if (!fits(c, i === 1)) { return; }
         var d = c.pos - line;
         if (Math.abs(d) <= threshold && (best === null || Math.abs(d) < Math.abs(best))) { best = d; }
       });
@@ -548,9 +770,10 @@
     var list = axis === 'x' ? cands.xs : cands.ys;
     var lo = axis === 'x' ? b.y : b.x;
     var hi = axis === 'x' ? b.y + b.h : b.x + b.w;
-    lines.forEach(function (line) {
+    var end = axis === 'x' ? app.doc.height : app.doc.width;     // a line beside the page leads nowhere
+    lines.forEach(function (line, i) {
       list.forEach(function (c) {
-        if (Math.abs(c.pos - line) < 0.01) { out.push({ axis: axis, pos: c.pos, from: Math.min(lo, c.from), to: Math.max(hi, c.to) }); }
+        if (fits(c, i === 1) && Math.abs(c.pos - line) < 0.01) { out.push({ axis: axis, pos: c.pos, from: Math.max(0, Math.min(lo, c.from)), to: Math.min(end, Math.max(hi, c.to)) }); }
       });
     });
     return out;
@@ -604,6 +827,9 @@
 
   function snappingOn(ev) { return app.snapping && !ev.altKey; }
 
+  /** One digit after the comma. */
+  function decimal(v) { return String(D.round(v, 1)).replace('.', ','); }
+
   function distanceLabel(v) { return String(D.round(v, app.unit() === 'px' ? 0 : 1)).replace('.', ',') + ' ' + D.unitLabel(app.unit()); }
 
   // ================================================================================================ gestures
@@ -612,8 +838,8 @@
 
   function capture(ev) { try { viewport.setPointerCapture(ev.pointerId); } catch (e) { /* the pointer is already gone */ } }
 
-  function startPan(ev, tap) {
-    gesture = { type: 'pan', pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, moved: false, tap: !!tap };
+  function startPan(ev, tap, click) {
+    gesture = { type: 'pan', pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, left: viewport.scrollLeft, top: viewport.scrollTop, moved: false, tap: !!tap, click: click || null };
     viewport.classList.add('is-panning');
     capture(ev);
   }
@@ -621,7 +847,7 @@
   function frameOf(ev, chain) { return D.toFrame(chain, pointerToDoc(ev)); }
 
   function startMove(ev, hit, extendedSelection) {
-    var ids = app.sel.filter(function (id) { var e = app.element(id); return e && !e.locked; });
+    var ids = app.sel.filter(function (id) { return !isFixed(id); });
     if (!ids.length || !app.editable()) { return; }
     var chain = app.selectionChain();
     var first = app.locate(ids[0], false);
@@ -646,7 +872,7 @@
       var node = gMap.get(id);
       g.transforms.set(id, node ? node.getAttribute('transform') : null);
     });
-    g.box0 = D.unionBox(g.ids.map(function (id) { return D.aabb(app.element(id)); }));
+    g.box0 = D.unionBox(g.ids.map(function (id) { return snapBox(app.element(id)); }));
     g.cands = snapCandidates(g.ids, g.list, g.chain);
   }
 
@@ -656,7 +882,7 @@
   }
 
   function startHandle(ev, name) {
-    var sel = app.selected().filter(function (e) { return !e.locked; });
+    var sel = app.selected().filter(function (e) { return !isFixed(e.id); });
     if (!sel.length || !app.editable()) { return; }
     var chain = app.selectionChain();
     if (name === 'rot') {
@@ -671,22 +897,35 @@
       return;
     }
     var single = sel.length === 1 && app.sel.length === 1;
-    var items = sel.map(function (e2) { return D.clone({ id: e2.id, x: e2.x, y: e2.y, w: e2.w, h: e2.h, rotation: e2.rotation || 0 }); });
+    var items = sel.map(D.clone);
+    var corner = HANDLES[name].sx !== 0 && HANDLES[name].sy !== 0;
     var frame = single ? box(sel[0]) : (function () { var u = D.unionBox(sel.map(D.aabb)); u.rotation = 0; return u; })();
     var grabAt = frameOf(ev, chain);
     var handleAt = handlePoint(frame, name);
     var first = app.locate(sel[0].id, false);
     gesture = {
       type: 'resize', pointerId: ev.pointerId, handle: name, single: single, chain: chain, grab: { x: grabAt.x - handleAt.x, y: grabAt.y - handleAt.y }, items: items, frame: frame,
-      isLine: single && sel[0].type === 'shape' && sel[0].shape === 'line', isText: single && sel[0].type === 'text',
+      isLine: single && sel[0].type === 'shape' && sel[0].shape === 'line',
+      texts: corner ? textsOf(sel).map(textStart) : [],                                   // a corner makes the letters larger with their box ...
+      column: !corner && single && sel[0].type === 'text' ? textStart(sel[0]) : null,     // ... a side only makes the column wider or narrower
       cands: snapCandidates(items.map(function (i) { return i.id; }), first.list, chain), tx: app.tx(), started: false, client0: { x: ev.clientX, y: ev.clientY },
     };
     capture(ev);
   }
 
-  function startMarquee(ev) {
+  /** click = the locked ground under the pointer (startsMarquee): only a press without a drag selects it. */
+  function startMarquee(ev, click) {
     var p = pointerToDoc(ev);
-    gesture = { type: 'marquee', pointerId: ev.pointerId, p0: p, additive: ev.shiftKey || ev.ctrlKey || ev.metaKey, base: app.sel.slice(), client0: { x: ev.clientX, y: ev.clientY }, started: false };
+    gesture = {
+      type: 'marquee', pointerId: ev.pointerId, p0: p, additive: ev.shiftKey || ev.ctrlKey || ev.metaKey, toggle: ev.shiftKey, base: app.sel.slice(), client0: { x: ev.clientX, y: ev.clientY },
+      started: false, click: click || null,
+    };
+    capture(ev);
+  }
+
+  /** A press on the lock of a selected element: it unlocks when the finger leaves it there again. */
+  function startUnlock(ev, id) {
+    gesture = { type: 'unlock', pointerId: ev.pointerId, id: id, x: ev.clientX, y: ev.clientY };
     capture(ev);
   }
 
@@ -732,8 +971,7 @@
   function openContextMenuAt(clientX, clientY, deep, fromTouch) {
     if (fromTouch) { lastMenuAt = Date.now(); }
     var p = toDoc(clientX, clientY);
-    var h = hitDeep(p, {});
-    var node = pick(h, deep);
+    var node = pick(hitDeep(p), deep);
     if (node && !app.isSelected(node.id)) { app.select([node.id]); }
     else if (!node && app.sel.length) { app.select([]); }
     app.emit('contextmenu', { x: clientX, y: clientY, node: node, point: p });
@@ -760,15 +998,20 @@
     if (ev.pointerType === 'mouse' && ev.button !== 0) { return; }
 
     var handle = ev.target.closest ? ev.target.closest('[data-handle]') : null;
-    if (handle && app.editable()) { ev.preventDefault(); startHandle(ev, handle.getAttribute('data-handle')); return; }
+    if (handle && app.editable()) {
+      ev.preventDefault();
+      if (handle.getAttribute('data-handle') === 'lock') { startUnlock(ev, handle.getAttribute('data-lock')); }
+      else { startHandle(ev, handle.getAttribute('data-handle')); }
+      return;
+    }
 
     var p = pointerToDoc(ev);
     var deep = ev.ctrlKey || ev.metaKey;
     var extend = ev.shiftKey;
-    var h = hitDeep(p, {});
-    var hit = pick(h, deep && !extend);
+    var hit = pick(hitDeep(p), deep && !extend);
+    var pinned = hit && isFixed(hit.id) ? hit : null;
     if (ev.pointerType === 'touch') { startLongPress(ev); }
-    if (hit) {
+    if (hit && !pinned) {
       if (extend) {
         var wasSelected = app.isSelected(hit.id);
         app.toggleSelect(hit.id);
@@ -780,8 +1023,14 @@
       if (!gesture) { gesture = { type: 'tap', pointerId: ev.pointerId, hit: hit }; capture(ev); }
       return;
     }
-    if (ev.pointerType === 'touch') { startPan(ev, true); return; }
-    startMarquee(ev);
+    if (ev.pointerType === 'touch') { startPan(ev, true, pinned); return; }
+    if (pinned && !extend && !startsMarquee(pinned)) {
+      app.select([pinned.id]);
+      gesture = { type: 'tap', pointerId: ev.pointerId, hit: pinned };
+      capture(ev);
+      return;
+    }
+    startMarquee(ev, pinned);
   }
 
   function moveGesture(ev) {
@@ -794,6 +1043,7 @@
       viewport.scrollTop = g.top - dy;
       return;
     }
+    if (g.type === 'unlock') { return; }
     if (g.type === 'tap') { if (longPress && Math.hypot(ev.clientX - longPress.x, ev.clientY - longPress.y) > 8) { cancelLongPress(); } return; }
     var dist = Math.hypot(ev.clientX - g.client0.x, ev.clientY - g.client0.y);
     if (!g.started && dist < DRAG_SLOP) { return; }
@@ -920,36 +1170,109 @@
         if (shiftY !== null) { p = { x: p.x, y: p.y + shiftY }; }
       }
     }
-    // a corner keeps the proportions with Shift, and always for a picture or a group (as Canva does); text and shapes stretch freely
-    var item0 = g.single ? app.element(g.items[0].id) : null;
-    var keepRatio = ev.shiftKey || (g.single && item0 && (item0.type === 'image' || item0.type === 'qr' || item0.type === 'icon') && s.sx !== 0 && s.sy !== 0 && !ev.altKey);
-    var nb = resizedBox(frame, handle, p, keepRatio, min, g.isLine);
+    // a corner keeps the proportions with Shift, and always for a picture, for several things and for whatever holds a text (as Canva does); a single shape stretches freely
+    var corner = s.sx !== 0 && s.sy !== 0;
+    var whole = !g.single || ['image', 'qr', 'icon', 'group'].indexOf(g.items[0].type) >= 0;
+    var keepRatio = !g.column && (ev.shiftKey || g.texts.length > 0 || (corner && whole && !ev.altKey));
+    var nb = resizedBox(frame, handle, p, keepRatio, g.column ? Math.min(frame.w, g.column.em) : min, g.isLine);
     if (g.isLine && g.single) { nb.h = Math.max(0, nb.h); nb.w = Math.max(0, nb.w); }
+    if (g.column) { nb = columnBox(g.column, nb); }
+    var f = frame.w > 0 ? nb.w / frame.w : 1;
+    if (g.texts.length) {
+      // letters have a smallest and a largest size: the drag stops there
+      var allowed = g.texts.reduce(function (v, t) { return D.clamp(v, 1 / t.orig.fontSize, 1000 / t.orig.fontSize); }, f);
+      if (allowed !== f) { f = allowed; nb = scaledBox(frame, s, f); }
+    }
     if (snappingOn(ev) && !(frame.rotation % 180)) {
       guides = guidesFor(nb, g.cands, 'x').filter(function () { return s.sx !== 0; }).concat(guidesFor(nb, g.cands, 'y').filter(function () { return s.sy !== 0; }));
     }
     g.tx.apply(function () {
-      if (g.single) {
-        var r = app.locate(g.items[0].id, false);
-        if (r) { D.setBox(r.el, nb); }
-      } else {
-        var fx = frame.w > 0 ? nb.w / frame.w : 1;
-        var fy = frame.h > 0 ? nb.h / frame.h : 1;
-        g.items.forEach(function (it) {
-          var r2 = app.locate(it.id, false);
-          if (!r2) { return; }
-          var cx = nb.x + (it.x + it.w / 2 - frame.x) * fx;
-          var cy = nb.y + (it.y + it.h / 2 - frame.y) * fy;
-          var w = it.w * fx;
-          var h = it.h * fy;
-          D.setBox(r2.el, { x: cx - w / 2, y: cy - h / 2, w: w, h: h });
-        });
-      }
+      var fx = frame.w > 0 ? nb.w / frame.w : 1;
+      var fy = frame.h > 0 ? nb.h / frame.h : 1;
+      g.items.forEach(function (it) {
+        var r = app.locate(it.id, false);
+        if (!r) { return; }
+        layBack(r.el, it);     // always from the start of the drag: else every frame would round what the one before it rounded
+        if (g.single) { D.setBox(r.el, nb); return; }
+        var w = it.w * fx;
+        var h = it.h * fy;
+        D.setBox(r.el, { x: nb.x + (it.x + it.w / 2 - frame.x) * fx - w / 2, y: nb.y + (it.y + it.h / 2 - frame.y) * fy - h / 2, w: w, h: h });
+      });
+      g.texts.forEach(function (t) { var r = app.locate(t.orig.id, false); if (r) { scaleText(r.el, t, f); } });
     }, { render: 'soon', reason: 'resize' });
     var centre = D.toWorld(g.chain, { x: nb.x + nb.w / 2, y: nb.y + nb.h / 2 });
     var bottomWorld = D.boxOfPoints(D.worldCorners({ x: nb.x, y: nb.y, w: nb.w, h: nb.h, rotation: frame.rotation || 0 }, g.chain));
-    badge = { x: centre.x, y: bottomWorld.y + bottomWorld.h, text: D.round(nb.w, 1) + ' × ' + D.round(nb.h, 1) + ' ' + D.unitLabel(app.unit()) };
+    var size = decimal(nb.w) + ' × ' + decimal(nb.h) + ' ' + D.unitLabel(app.unit());
+    if (g.single && g.texts.length === 1 && g.items[0].type === 'text') { size = decimal(drawnLayout(app.element(g.items[0].id)).fontSizePt) + ' pt'; }
+    badge = { x: centre.x, y: bottomWorld.y + bottomWorld.h, text: size };
     drawOverlay();
+  }
+
+  /** Gives a node (and what is in it) back the place and the size it had when the gesture began. */
+  function layBack(node, orig) {
+    node.x = orig.x; node.y = orig.y; node.w = orig.w; node.h = orig.h;
+    if (node.type === 'group') { node.children.forEach(function (c, i) { layBack(c, orig.children[i]); }); }
+  }
+
+  /** The frame times `f`, the corner opposite to the handle stays. */
+  function scaledBox(frame, s, f) {
+    var w = frame.w * f;
+    var h = frame.h * f;
+    var m = D.rotateVec({ x: s.sx * (w - frame.w) / 2, y: s.sy * (h - frame.h) / 2 }, frame.rotation || 0);
+    return { x: frame.x + frame.w / 2 + m.x - w / 2, y: frame.y + frame.h / 2 + m.y - h / 2, w: w, h: h };
+  }
+
+  /** What a text looks like when somebody takes hold of it: its size, its lines and how much higher than its words the box is. */
+  function textStart(e) {
+    var layout = drawnLayout(e);
+    var room = e.h - layout.height;
+    return {
+      orig: D.clone(e), lines: linesOf(layout), pt: layout.fontSizePt, em: layout.fontSize,
+      // a box that only holds its words follows them, one that was made higher keeps its height; one that shrinks its text is a place with a height
+      room: e.fit !== 'shrink' && room < layout.lineHeight * 0.4 ? Math.max(0, room) : null,
+      full: room < -0.01,
+    };
+  }
+
+  function linesOf(layout) { return layout.lines.map(function (l) { return l.text; }).join('\n'); }
+
+  /** A side of a text was dragged to the width of `nb`: the text wraps anew in the size it is seen in and the box takes the height that needs; its upper edge stays. */
+  function columnBox(start, nb) {
+    var e = start.orig;
+    if (!e.wrap || e.curve) { return nb; }
+    var words = window.DtEngine.layoutText(textSpec(Object.assign({}, e, { w: nb.w }), shownText(e), 'none', start.pt)).height;
+    var h = D.round(start.room === null ? Math.max(e.h, words) : words + start.room, 2);
+    var m = D.rotateVec({ x: 0, y: (h - nb.h) / 2 }, e.rotation || 0);
+    return { x: nb.x + m.x, y: nb.y + nb.h / 2 + m.y - h / 2, w: nb.w, h: h };
+  }
+
+  /**
+   * The letters of a text times `f` (its box has its new size already), with everything that is given in lengths. The size is a round number as long as the text breaks as before.
+   */
+  function scaleText(e, start, f) {
+    var o = start.orig;
+    var exact = o.fontSize * f;
+    var digits = exact < 10 ? 2 : 1;
+    var step = Math.pow(10, digits);
+    var shrinks = o.fit === 'shrink';
+    var sizes = [D.round(exact, digits), Math.floor(exact * step) / step, Math.floor(exact * 1000) / 1000].map(function (pt) { return D.clamp(pt, 1, 1000); });
+    var tries = [];
+    if (shrinks) {
+      // the engine tries the sizes from the smallest one on in steps of a quarter point: the second try puts the size that is seen onto one of these steps
+      var smallest = Math.max(0.5, o.minFontSize * f);
+      var seen = Math.floor(start.pt * f * 1000) / 1000;
+      tries = [[sizes[0], D.round(smallest, 2)], [sizes[0], seen - Math.floor(Math.max(0, seen - smallest) / 0.25) * 0.25]];
+    } else { tries = sizes.map(function (pt) { return [pt, o.minFontSize]; }); }
+    for (var i = 0; i < tries.length; i++) {
+      e.fontSize = tries[i][0];
+      e.minFontSize = D.round(Math.min(e.fontSize, tries[i][1]), 3);
+      var layout = drawnLayout(e);
+      if (linesOf(layout) === start.lines && (start.full || layout.height <= e.h + 0.01)) { break; }
+    }
+    var times = function (v) { return D.round(v * f, 3); };
+    if (o.outline) { e.outline = Object.assign({}, o.outline, { width: Math.min(100, times(o.outline.width)) }); }
+    if (o.background) { e.background = Object.assign({}, o.background, { radius: times(o.background.radius), padding: times(o.background.padding) }); }
+    if (o.shadow) { e.shadow = Object.assign({}, o.shadow, { blur: times(o.shadow.blur), x: times(o.shadow.x), y: times(o.shadow.y) }); }
   }
 
   function doRotate(g, p, ev) {
@@ -998,12 +1321,12 @@
     if (gesture || pinch || ev.pointerType !== 'mouse' || !app.doc || textEdit) { return; }
     // hover
     var overHandle = ev.target.closest && ev.target.closest('[data-handle]');
-    var h = overHandle ? null : hitDeep(pointerToDoc(ev), {});
+    var h = overHandle ? null : hitDeep(pointerToDoc(ev));
     var node = h ? pick(h, ev.ctrlKey || ev.metaKey) : null;
     var changed = (node ? node.id : null) !== (hover ? hover.node.id : null);
     hover = node ? { node: node } : null;
     if (changed) { drawOverlay(); }
-    viewport.classList.toggle('is-over-element', !!node && app.isSelected(node.id) && app.editable());
+    viewport.classList.toggle('is-over-element', !!node && app.isSelected(node.id) && !isFixed(node.id) && app.editable());
   }
 
   function endGesture(ev, cancelled) {
@@ -1016,12 +1339,11 @@
     guides = [];
     badge = null;
     if (g.type === 'pan') {
-      if (g.tap && !g.moved && !cancelled && app.sel.length) { app.select([]); }
+      if (g.tap && !g.moved && !cancelled) { app.select(g.click ? [g.click.id] : []); if (g.click) { tapped(ev, g.click); } }
+    } else if (g.type === 'unlock') {
+      if (!cancelled && Math.hypot(ev.clientX - g.x, ev.clientY - g.y) < 22 && app.has(g.id)) { app.toggleLock([g.id]); }
     } else if (g.type === 'move' || g.type === 'resize' || g.type === 'rotate') {
-      if (g.started && g.tx.started()) {
-        if (g.type === 'resize' && g.isText) { growTextBox(g.items[0].id, g.tx); }
-        render();
-      }
+      if (g.started && g.tx.started()) { render(); }
       else if (g.type === 'move' && g.deferSingle && !cancelled && g.hit) { app.select([g.hit.id]); }
       if (g.type === 'move' && !g.started && !cancelled && g.hit) { tapped(ev, g.hit); }
     } else if (g.type === 'tap') {
@@ -1029,6 +1351,7 @@
     } else if (g.type === 'marquee') {
       if (!cancelled) {
         if (g.started && marquee) { app.select(g.additive ? g.base.concat(marquee.hits) : marquee.hits); }
+        else if (g.click) { if (g.toggle) { app.toggleSelect(g.click.id); } else { app.select([g.click.id]); } }
         else if (!g.additive) { app.select([]); }
       }
       marquee = null;
@@ -1052,9 +1375,13 @@
   /** Double click / double tap: text is edited, a group lets you select the child under the pointer, an image goes to crop mode (hook for the crop UI). */
   function editNode(hit, p) {
     if (!app.editable()) { return; }
+    if (isFixed(hit.id) && !(hit.type === 'image' && !hit.source)) {   // an empty picture frame may be filled all the same
+      if (!isBackground(hit)) { D.toast('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.'); }
+      return;
+    }
     if (hit.type === 'text') { startTextEdit(hit.id); return; }
     if (hit.type === 'group') {
-      var h = hitDeep(p, {});
+      var h = hitDeep(p);
       if (h) { var child = pick({ node: h.node, chain: h.chain }, true); app.select([child.id]); }
       return;
     }
@@ -1109,8 +1436,7 @@
 
   function onDblClick(ev) {
     if (!app.doc || modal || !app.editable() || ev.target.closest('.dt-canvas-tools')) { return; }
-    var h = hitDeep(pointerToDoc(ev), {});
-    var node = h ? pick(h, false) : null;
+    var node = pick(hitDeep(pointerToDoc(ev)), false);
     if (node) { editNode(node, pointerToDoc(ev)); }
   }
 
@@ -1131,8 +1457,15 @@
     return {
       text: e.uppercase ? text.toUpperCase() : text, fontFamily: e.fontFamily, fontSize: size, fontWeight: e.fontWeight, italic: e.italic,
       letterSpacing: e.letterSpacing, lineHeight: e.lineHeight, wrap: e.wrap, fit: fit, minFontSize: e.minFontSize, width: e.w, height: e.h, unit: app.unit(),
+      indent: e.list === 'bullet' ? 1.1 : (e.list === 'number' ? 1.7 : 0),
     };
   }
+
+  /** The words of a text as people see them (the placeholders filled in). */
+  function shownText(e) { return window.DtEngine.resolveText(e.text, app.doc.fields, app.values || app.computeValues(), app.doc.locale, 'empty'); }
+
+  /** A text laid out the way the engine draws it: the size that "shrink" gives it, the list, the placeholders. */
+  function drawnLayout(e) { return window.DtEngine.layoutText(textSpec(e, shownText(e), e.fit, e.fontSize)); }
 
   function placeTextEdit() {
     if (!textEdit) { return; }
@@ -1178,8 +1511,7 @@
   /** The height the text of an element needs with some properties overridden (for a change of the font, size, spacing ... that must keep the text inside its box). */
   function neededTextHeight(e, overrides) {
     var t = Object.assign({}, e, overrides || {});
-    var resolved = window.DtEngine.resolveText(t.text, app.doc.fields, app.values || app.computeValues(), app.doc.locale, 'empty');
-    return D.round(window.DtEngine.layoutText(textSpec(t, resolved, 'none', t.fontSize)).height, 2);
+    return D.round(window.DtEngine.layoutText(textSpec(t, shownText(t), 'none', t.fontSize)).height, 2);
   }
 
   /** Adds `h` to a patch of a text element when the new style needs a taller box (a box never shrinks by itself). */
@@ -1190,19 +1522,9 @@
     return patch;
   }
 
-  /** A text box grows to the height its text needs (never shrinks: a box the person made taller stays). tx = the gesture it belongs to: one undo takes both back; without it, it is a step of its own. */
-  function growTextBox(id, tx) {
-    var r = app.locate(id, false);
-    if (!r || r.el.type !== 'text' || !app.editable()) { return; }
-    var h = textPatch(r.el, {}).h;
-    if (!h) { return; }
-    if (tx) { tx.apply(function () { r.el.h = h; }, { render: 'now', reason: 'props' }); }
-    else { app.setProps([id], { h: h }, { merge: false }); }
-  }
-
   function startTextEdit(id, options) {
     var r = app.locate(id, false);
-    if (!r || r.el.type !== 'text' || r.el.locked || !app.editable()) { return; }
+    if (!r || r.el.type !== 'text' || isFixed(id) || !app.editable()) { return; }
     var e = r.el;
     if (textEdit) { endTextEdit(true); }
     app.select([id]);
@@ -1317,7 +1639,8 @@
   /** What is under a client point for a drop: an image/frame, a strip slot, or nothing (the page). */
   function dropTarget(clientX, clientY) {
     var p = toDoc(clientX, clientY);
-    var h = hitDeep(p, {});
+    var h = hitDeep(p);
+    if (h && isBackground(h.node, h.chain)) { h = null; }     // a picture dropped onto the page is a new one, not a new background
     if (h && h.node.type === 'image') { return { kind: 'image', node: h.node, point: p }; }
     if (h && h.node.type === 'imageStrip') { return { kind: 'slot', node: h.node, slot: slotAt(h.node, p, h.chain), point: p }; }
     var inside = p.x >= 0 && p.y >= 0 && p.x <= app.doc.width && p.y <= app.doc.height;
@@ -1426,7 +1749,6 @@
     stepZoom: stepZoom,
     startTextEdit: startTextEdit,
     endTextEdit: endTextEdit,
-    growTextBox: growTextBox,
     textPatch: textPatch,
     neededTextHeight: neededTextHeight,
     isEditing: function () { return !!textEdit; },
@@ -1439,6 +1761,8 @@
     toClient: toClient,
     hitTest: hitTest,
     hitDeep: hitDeep,
+    isFixed: isFixed,
+    isBackground: isBackground,
     reveal: reveal,
     clientRectOf: clientRectOf,
     setSpace: function (down) { spaceDown = down; viewport.classList.toggle('is-space', down); },

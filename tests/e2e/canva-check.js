@@ -313,10 +313,10 @@ async function fresh(page, body) {
   await page.mouse.click((await pageCentre(page)).l + 3, (await pageCentre(page)).t + 3);
   const lockedG = await geometry(page, rectId);
   await page.mouse.click(lockedG.cx, lockedG.cy);
-  check('a locked element cannot be selected on the canvas', !(await state(page)).sel.includes(rectId));
-  await page.evaluate(id => window.DtDesigner.app.select([id]), rectId);
-  await page.evaluate(id => window.DtDesigner.app.toggleLock([id]), rectId);
-  check('and Entsperren (here by command) frees it', (await nodeOf(page, rectId)).locked === false);
+  check('a click selects the locked element', (await state(page)).sel.join() === rectId);
+  await rightClick(page, rectId);
+  await menuClick(page, 'Entsperren');
+  check('and Entsperren in its context menu frees it', (await nodeOf(page, rectId)).locked === false);
   // group through the menu
   await page.evaluate(([a, b]) => window.DtDesigner.app.select([a, b]), [rectId, copyId]);
   await raf2(page);

@@ -378,7 +378,7 @@
     var e0 = c.first();
     var multi = c.els.length > 1;
     if (!multi) {
-      out.push(c.button({ icon: 'replace', text: e0.source ? 'Ersetzen' : 'Bild wählen', label: e0.source ? 'Bild ersetzen' : 'Bild wählen', title: e0.source ? 'Bild ersetzen' : 'Ein Bild aus den Uploads wählen', cls: e0.source ? '' : 'dt-tb--accent', onClick: function () { D.cmd.replaceImage(); } }));
+      out.push(c.button({ icon: 'replace', text: e0.source ? 'Ersetzen' : 'Bild wählen', label: e0.source ? 'Bild ersetzen' : 'Bild wählen', title: e0.source ? 'Bild ersetzen' : 'Ein Bild aus den Uploads wählen', cls: e0.source ? '' : 'dt-tb--accent', always: true, disabled: c.ro, onClick: function () { D.cmd.replaceImage(); } }));
       if (D.cmd.canCrop() && e0.source) { out.push(c.button({ icon: 'crop', text: 'Zuschneiden', label: 'Zuschneiden', title: 'Zuschneiden (Doppelklick)', cls: 'dt-tb--keeptext', onClick: function () { D.cmd.crop(); } })); }
       out.push('sep');
     }

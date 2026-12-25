@@ -167,6 +167,32 @@ public sealed class TemplateTests(AppTests.AppFactory factory) : PlatformTestBas
         Assert.True(differences.Count == 0, slug + ": the file is not normalised: " + string.Join("; ", differences.Take(8)));
     }
 
+    /// <summary>
+    /// Only the ground is locked (<c>lockOnlyGround</c> in <c>tools/templates-build.js</c>): what covers the page, or one panel of a folded card, almost entirely, and scattered patterns over half of it.
+    /// A motif, an icon or a small shape that does not move under the finger feels broken.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(TemplateSlugs))]
+    public void A_template_locks_only_its_ground(string slug)
+    {
+        using var file = JsonDocument.Parse(TemplateSeeder.Read(slug)!);
+        var document = file.RootElement.GetProperty("document");
+        var fold = document.TryGetProperty("fold", out var f) ? f.GetString() : null;
+        double width = document.GetProperty("width").GetDouble(), height = document.GetProperty("height").GetDouble();
+        double panelWidth = fold == "vertical" ? width / 2 : width, panelHeight = fold == "horizontal" ? height / 2 : height;
+
+        foreach (var e in Elements(document).Where(e => e.GetProperty("locked").GetBoolean() && e.GetProperty("type").GetString() != "text"))
+        {
+            double x = e.GetProperty("x").GetDouble(), y = e.GetProperty("y").GetDouble();
+            var across = (Math.Min(x + e.GetProperty("w").GetDouble(), width) - Math.Max(x, 0)) / panelWidth;
+            var down = (Math.Min(y + e.GetProperty("h").GetDouble(), height) - Math.Max(y, 0)) / panelHeight;
+            var image = e.GetProperty("type").GetString() == "image";
+            var most = image ? 0.85 : 0.8;
+            Assert.True((across >= most && down >= most) || (image && Math.Min(across, 1) * Math.Min(down, 1) >= 0.5),
+                $"{slug}: {e.GetProperty("name").GetString()} is locked but covers only {across:P0} x {down:P0}");
+        }
+    }
+
     [Theory]
     [MemberData(nameof(TemplateSlugs))]
     public void A_template_uses_only_fonts_media_and_icons_the_app_ships_and_defines_every_field_it_uses(string slug)

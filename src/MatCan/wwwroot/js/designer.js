@@ -94,13 +94,14 @@
 
   function initMenus() {
     app.on('contextmenu', function (ev) {
-      var items = ev.node ? D.contextItems(ev.node) : D.pageMenuItems(ev.point);
+      var items = ev.node ? D.contextItems(ev.node, ev.point) : D.pageMenuItems(ev.point);
       D.menu.open(items, { x: ev.x, y: ev.y });
     });
     app.on('node:dblclick', function (ev) {
       var node = ev.node;
-      if (!app.editable() || node.locked) { return; }
+      if (!app.editable()) { return; }
       if (node.type === 'image' && !node.source) { D.cmd.replaceImage(); return; }
+      if (node.locked) { return; }
       if (node.type === 'image' && D.cmd.canCrop()) { D.cmd.crop(); }
     });
     var host = rootEl;

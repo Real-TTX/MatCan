@@ -73,7 +73,7 @@
   cmd.replaceImage = function (slot) {
     var a = app();
     var e = a.single();
-    if (!e || (e.type !== 'image' && e.type !== 'imageStrip') || e.locked || !a.editable()) { return; }
+    if (!e || (e.type !== 'image' && (e.type !== 'imageStrip' || e.locked)) || !a.editable()) { return; }   // the lock holds the place of a picture, not the picture
     var id = e.id;
     if (!window.DtMedia) { D.toast('Der Bildbrowser ist nicht verfügbar.', 'danger'); return; }
     window.DtMedia.pick({ title: e.type === 'imageStrip' ? 'Bild für den Platz wählen' : 'Bild wählen' }, function (key, asset) {
@@ -139,8 +139,8 @@
 
   function shortcut(keys) { return keys; }
 
-  /** The entries of the context menu of a node (or of a selection). */
-  D.contextItems = function (node) {
+  /** The entries of the context menu of a node (or of a selection). point = where it was opened: over a locked background the page is meant as often, so its menu is an entry there. */
+  D.contextItems = function (node, point) {
     var a = app();
     var ro = !a.editable();
     var sel = a.selected();
@@ -148,7 +148,8 @@
     var anyUnlocked = selectedEditable().length > 0;
     var single = a.single();
     var dis = function (reason, cond) { return ro ? D.roText() : (cond ? reason : false); };
-    var items = [
+    var lock = { label: locked ? 'Entsperren' : 'Sperren', icon: locked ? 'lock-open' : 'lock', run: cmd.lock, disabled: dis('', false) };
+    var items = (locked ? [lock, { type: 'separator' }] : []).concat([
       { label: 'Kopieren', icon: 'copy', shortcut: shortcut(M + '+C'), run: cmd.copy },
       { label: 'Ausschneiden', icon: 'scissors', shortcut: shortcut(M + '+X'), run: cmd.cut, disabled: dis('Gesperrte Elemente lassen sich nicht ausschneiden.', !anyUnlocked) },
       { label: 'Einfügen', icon: 'clipboard-paste', shortcut: shortcut(M + '+V'), run: cmd.paste, disabled: dis('', false) },
@@ -178,9 +179,10 @@
       },
       { label: 'Gruppieren', icon: 'group', shortcut: shortcut(M + '+G'), run: cmd.group, hidden: a.canUngroup() && sel.length === 1, disabled: dis('Wähle mindestens zwei Elemente aus, die nicht gesperrt sind.', !a.canGroup()) },
       { label: 'Gruppierung aufheben', icon: 'ungroup', shortcut: shortcut(M + '+⇧+G'), run: cmd.ungroup, hidden: !a.canUngroup(), disabled: dis('', false) },
-      { label: locked ? 'Entsperren' : 'Sperren', icon: locked ? 'lock-open' : 'lock', run: cmd.lock, disabled: dis('', false) },
+    ], locked ? [] : [lock], [
       { label: 'Ausblenden', icon: 'eye-off', run: cmd.hide, disabled: dis('', false) },
-    ];
+    ]);
+    if (point && node && D.canvas.isBackground(node)) { items.splice(2, 0, { label: 'Seite', icon: 'file', submenu: D.pageMenuItems(point) }, { type: 'separator' }); }
     // comments are the one thing somebody who may only look can write
     if (D.comments && D.comments.canComment()) {
       items.push({ type: 'separator' }, { label: 'Kommentieren', icon: 'message-square-plus', shortcut: 'K', run: function () { D.comments.compose(single ? { elementId: single.id } : {}); } });
@@ -188,7 +190,7 @@
     if (single && !ro) {
       var extra = [];
       if (single.type === 'image') {
-        extra.push({ label: single.source ? 'Bild ersetzen …' : 'Bild wählen …', icon: 'replace', run: function () { cmd.replaceImage(); }, disabled: single.locked ? 'Entsperre das Element zuerst.' : false });
+        extra.push({ label: single.source ? 'Bild ersetzen …' : 'Bild wählen …', icon: 'replace', run: function () { cmd.replaceImage(); } });
         if (cmd.canCrop() && single.source) { extra.push({ label: 'Zuschneiden', icon: 'crop', run: cmd.crop, disabled: single.locked ? 'Entsperre das Element zuerst.' : false }); }
       }
       if (single.type === 'image' || single.type === 'shape' || single.type === 'icon') {

@@ -194,7 +194,7 @@ Pair one display or script font with one calm sans or serif; a template with mor
 - A hierarchy that reads at arm's length (one clear main line, one supporting line, details smaller); text at least 7 pt (forms 8 pt) at the physical size; safe margin 4 mm (cards, tickets, labels) or 10 mm (A4 and larger) for every text and for what must not be cut; a text box at least as high as its font size (the engine shrinks to fit, so a box that is too small shrinks the text; keep `min` sensible).
 - Measure, do not guess: after a change look at the sheet. A long name ("Maximiliane Schneider-Hohenstein") and an empty value must still look right (`--rows`).
 - Only bundled fonts, built-in media keys, existing Lucide icons (the build checks), no photos, no `px` in a `mm` document.
-- Names of elements in German ("Titel", "Datum", "Rahmen"): they show up in the layers panel of the editor. Lock decoration that a person should not move by accident (`locked: true`), leave texts and fields unlocked.
+- Names of elements in German ("Titel", "Datum", "Rahmen"): they show up in the layers panel of the editor. Write `locked: true` at decoration if you like: `templates-build.js` keeps it only at the ground (`lockOnlyGround`: what covers the page or one panel of a folded card almost entirely, and patterns over half of it), every motif, icon and small shape is unlocked. Leave texts and fields unlocked.
 - Delivery per batch: the built JSON files, the contact sheets of the range (one PNG per 40 templates), the list of what you could not make good.
 
 ---
