@@ -132,6 +132,19 @@ const text = (id, y, words, more) => Object.assign({ id, type: 'text', x: 8, y, 
       await context.setOffline(false);
     } else { check('the service worker controls the editor (needed for the PDF without a connection)', false); }
 
+    // ------------------------------------------------------------------------------------------------ 3b. single words in another style
+    const words = 'Ein fettes, ein kursives und ein rotes Wort';
+    const span = (word, style) => Object.assign({ start: words.indexOf(word), end: words.indexOf(word) + word.length }, style);
+    const spans = [span('fettes', { weight: 700 }), span('kursives', { italic: true }), span('rotes', { color: '#dc2626', underline: true, weight: 700 })];
+    await E.openDesigner(page, base, await design({ preset: 'price-tag' }, 'PDF-Check Worte', [{ id: 'p1', name: '', background: { color: '#ffffff' },
+      elements: [text('a', 10, words, { fontWeight: 400, fontSize: 16, spans }), text('b', 40, words, { fontWeight: 400, fontSize: 16, spans, outline: { color: '#facc15', width: 1 } }), text('c', 60, words, { fontWeight: 400, fontSize: 16, h: 30, curve: 15, spans })] }]));
+    await openDialog(page);
+    await choose(page, 'pdf');
+    got = await save(page, 'worte');
+    const said = got.pdf.pages[0].text.replace(/\n/g, '');      // the reader of the checks begins a line for every piece
+    check('styled words: found once in a straight text, in one with an outline and in a curved one, each style with its real font, no bitmap', got.pdf.problems.length === 0 && said.split(words).length === 4 && got.pdf.pages[0].images.length === 0
+      && got.pdf.pages[0].fonts.slice().sort().join() === 'Montserrat-400,Montserrat-400Italic,Montserrat-700', JSON.stringify([said, got.pdf.pages[0].fonts]));
+
     // ------------------------------------------------------------------------------------------------ 4. pictures, effects, an emoji
     const uploaded = await page.evaluate(async () => {
       const make = (type, draw) => { const c = document.createElement('canvas'); c.width = 800; c.height = 500; draw(c.getContext('2d')); return new Promise(r => c.toBlob(r, type, 0.9)); };

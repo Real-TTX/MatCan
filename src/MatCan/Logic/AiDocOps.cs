@@ -77,6 +77,32 @@ public static partial class AiDocOps
         return v.TryGetValue<string>(out var s) && double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed) ? parsed : 0;
     }
 
+    /// <summary>
+    /// The styles of single words after a change of a text element (<c>D.text.settleSpans</c> in the editor does the same): new words drop them all, because their offsets belong to the old ones, and a
+    /// weight, a colour ... that was set for the whole text wins over that of its words. Spans that were written in the same change stay as they are.
+    /// </summary>
+    public static void ClearSpans(JsonObject element, IReadOnlyCollection<string> changed, string oldText)
+    {
+        if (element["spans"] is not JsonArray spans || changed.Contains("spans"))
+        {
+            return;
+        }
+
+        if (Str(element["text"]) != oldText)
+        {
+            element.Remove("spans");
+            return;
+        }
+
+        foreach (var name in changed)
+        {
+            foreach (var span in spans.OfType<JsonObject>())
+            {
+                span.Remove(name == "fontWeight" ? "weight" : name);
+            }
+        }
+    }
+
     public static bool Flag(JsonNode? node) => node is JsonValue v && v.TryGetValue<bool>(out var b) && b;
 
     public static double Round(double value, int digits = 4) => Math.Round(value, digits, MidpointRounding.AwayFromZero);

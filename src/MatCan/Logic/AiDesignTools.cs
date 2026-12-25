@@ -444,6 +444,11 @@ public static partial class AiDesignTools
         {
             case "text":
                 o["text"] = Clip(AiDocOps.Str(e["text"]), 200);
+                if (e["spans"] is JsonArray { Count: > 0 })
+                {
+                    o["note"] = "Einzelne Wörter haben eine eigene Farbe oder Stärke; ein neuer text nimmt sie weg.";
+                }
+
                 o["fontFamily"] = AiDocOps.Str(e["fontFamily"]);
                 o["fontSize"] = AiDocOps.Num(e["fontSize"]);
                 if (AiDocOps.Num(e["fontWeight"]) != 400)

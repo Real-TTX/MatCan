@@ -20,16 +20,18 @@
  *   A Fill is '#rrggbb', a Gradient or null. Common element properties: id, type, name, x, y, w, h, rotation, opacity, locked,
  *   hidden, showIf, flipX, flipY, shadow { color, opacity, blur, x, y } | null.
  *   Element types: text (+ underline, strike, list none|bullet|number, outline {color,width pt}, background {color,radius,padding},
- *   curve -100..100), image (+ crop {x,y,w,h} fractions of the natural image, mask none|rounded|circle|heart|star|hexagon|triangle,
+ *   curve -100..100, spans?), image (+ crop {x,y,w,h} fractions of the natural image, mask none|rounded|circle|heart|star|hexagon|triangle,
  *   border {color,width pt}, filters {brightness,contrast,saturation -100..100, blur 0..20, grayscale, sepia}; no source = frame),
  *   imageStrip (+ mask, border), shape (rect|ellipse|line|triangle|diamond|pentagon|hexagon|star|heart|arrow|speech, points,
  *   innerRadius, fill = Fill, startCap/endCap), icon (Lucide name or prefix:name of a catalogue icon, color, strokeWidth), qr (value, color, background, ecc, quiet),
  *   barcode (format ean13|ean8|code128, value, color, background, showText, fontFamily), group (children in PAGE coordinates;
  *   rotation, flip, opacity and shadow apply to the whole group around the centre of its box; nesting depth <= 3).
- *   Limits: 50 pages, 500 elements per page and 2000 in total (group children count), 100 fields.
+ *   Single words in another style: text.spans = [{ start, end, weight?, italic?, underline?, strike?, color? }], written only when there is one. Offsets are UTF-16 units of the raw text (with its
+ *   placeholders), sorted, never overlapping; only what differs from the whole text is kept (normalizeSpans). Whoever writes `text` without `spans` drops them: shifted ones would be wrong ones.
+ *   Limits: 50 pages, 500 elements per page and 2000 in total (group children count), 100 fields, 200 spans per text.
  *
  * Public API: window.DtEngine = { normalize, pageCount, fieldsUsed, assetKeysUsed, iconNamesUsed, iconSource, sampleValues, formatValue, resolveText,
- *   render, renderInto, toStandaloneSvg, rasterize, previewArea, zip, layoutText, qrEncode, barcodeInfo, ptToUnit, unitToPx, unitToInch,
+ *   render, renderInto, toStandaloneSvg, rasterize, previewArea, zip, layoutText, textSpec, normalizeSpans, qrEncode, barcodeInfo, ptToUnit, unitToPx, unitToInch,
  *   SCHEMA, version }.
  *
  * Options of render / renderInto / toStandaloneSvg / rasterize (`opts`):
@@ -74,7 +76,7 @@
     elementTypes: Object.freeze(['text', 'image', 'imageStrip', 'shape', 'icon', 'qr', 'barcode', 'group']),
     limits: Object.freeze({
       pages: 50, elements: 500, totalElements: 2000, fields: 100, stripItems: 12, textLength: 5000, sampleLength: 2000,
-      groupDepth: 3, gradientStops: 5, qrLength: 1000, barcodeLength: 80,
+      groupDepth: 3, gradientStops: 5, qrLength: 1000, barcodeLength: 80, spans: 200,
     }),
   });
 
@@ -254,6 +256,48 @@
     };
   }
 
+  /** What a part of a text does differently from the whole text (`own` = its normalised element), or null. */
+  function spanStyle(raw, own) {
+    const style = {};
+    const weight = Math.round(num(raw.weight, NaN, 100, 900));
+    if (!Number.isNaN(weight) && weight !== own.fontWeight) style.weight = weight;
+    for (const key of ['italic', 'underline', 'strike']) if (typeof raw[key] === 'boolean' && raw[key] !== own[key]) style[key] = raw[key];
+    const color = colour(raw.color, null);
+    if (color !== null && color !== own.color) style.color = color;
+    return Object.keys(style).length ? style : null;
+  }
+
+  function sameSpanStyle(a, b) { return a.weight === b.weight && a.italic === b.italic && a.underline === b.underline && a.strike === b.strike && a.color === b.color; }
+
+  /**
+   * The spans of a text in their one valid form: whole UTF-16 units inside the text (never through the middle of an emoji), sorted, without overlaps (the one that begins first wins),
+   * neighbours of one style joined, a style that the whole text has anyway left out, at most 200. DocumentValidator (C#) does exactly the same.
+   * @param {*} raw the spans as they were stored or built @param {string} text the raw text @param {object} own the element (fontWeight, italic, underline, strike, color)
+   * @returns {Array<object>} new objects; empty = the text needs no `spans`
+   */
+  function normalizeSpans(raw, text, own) {
+    const insidePair = i => i > 0 && i < text.length && /[\ud800-\udbff]/.test(text[i - 1]) && /[\udc00-\udfff]/.test(text[i]);
+    const read = [];
+    for (const r of Array.isArray(raw) ? raw : []) {
+      const style = isObject(r) ? spanStyle(r, own) : null;
+      if (!style) continue;
+      const start = Math.floor(num(r.start, NaN, 0, text.length));
+      const end = Math.floor(num(r.end, NaN, 0, text.length));
+      if (end > start) read.push(Object.assign({ start: insidePair(start) ? start - 1 : start, end: insidePair(end) ? end + 1 : end }, style));
+    }
+    read.sort((a, b) => a.start - b.start);
+    const spans = [];
+    for (const s of read) {
+      const last = spans[spans.length - 1];
+      if (last && s.start < last.end) s.start = last.end;
+      if (s.end <= s.start) continue;
+      if (last && last.end === s.start && sameSpanStyle(last, s)) { last.end = s.end; continue; }
+      if (spans.length === SCHEMA.limits.spans) break;
+      spans.push(s);
+    }
+    return spans;
+  }
+
   /** ctx: { usedIds:Set, unit, page:number (elements on this page), total:number }. depth: 1 = page level. */
   function normalizeElement(raw, ctx, depth, index) {
     if (!isObject(raw)) return null;
@@ -315,6 +359,8 @@
         } : null,
         curve: num(raw.curve, 0, -100, 100),
       });
+      const spans = normalizeSpans(raw.spans, e.text, e);
+      if (spans.length) e.spans = spans;
     } else if (type === 'image') {
       Object.assign(e, {
         source: normalizeSource(raw.source),
@@ -740,6 +786,56 @@
     try { return text.toLocaleUpperCase(locale); } catch (e) { return text.toUpperCase(); }
   }
 
+  /*
+   * A text whose words have styles of their own on its way from the document to the drawing: { text, styles }, styles[i] = the span that UTF-16 unit i belongs to, or null (looks like the whole text).
+   * The list goes with the letters through the placeholders, the upper case and the folding of lines, which all change the length. A text without spans has no list (styles: null).
+   */
+  function styledText(text, spans) {
+    if (!spans || !spans.length) return { text, styles: null };
+    const styles = new Array(text.length).fill(null);
+    for (const s of spans) styles.fill(s, s.start, s.end);
+    return { text, styles };
+  }
+
+  /** String.replace of a styled text: what a match becomes takes the style of its first character (a value is as bold as its placeholder). */
+  function replaceStyled(styled, pattern, replacer) {
+    if (!styled.styles) return { text: styled.text.replace(pattern, replacer), styles: null };
+    let text = '';
+    const styles = [];
+    let at = 0;
+    const take = (piece, styleAt) => { text += piece; for (let i = 0; i < piece.length; i++) styles.push(styleAt(i)); };
+    for (const m of styled.text.matchAll(pattern)) {
+      const from = at;
+      take(styled.text.slice(from, m.index), i => styled.styles[from + i]);
+      take(String(replacer(...m)), () => styled.styles[m.index]);
+      at = m.index + m[0].length;
+    }
+    take(styled.text.slice(at), i => styled.styles[at + i]);
+    return { text, styles };
+  }
+
+  /** The stretches of one style in [from, to): { from, to, style }. */
+  function styleRuns(styles, from, to) {
+    const runs = [];
+    for (let i = from; i < to; i++) {
+      const last = runs[runs.length - 1];
+      if (last && last.style === styles[i]) last.to = i + 1; else runs.push({ from: i, to: i + 1, style: styles[i] });
+    }
+    return runs;
+  }
+
+  function upperStyled(styled, locale) {
+    if (!styled.styles) return { text: upperCase(styled.text, locale), styles: null };
+    let text = '';
+    const styles = [];
+    for (const run of styleRuns(styled.styles, 0, styled.text.length)) {
+      const upper = upperCase(styled.text.slice(run.from, run.to), locale); // ß becomes two letters
+      text += upper;
+      for (let i = 0; i < upper.length; i++) styles.push(run.style);
+    }
+    return { text, styles };
+  }
+
   // ------------------------------------------------------------------------------------------------------------
   // Fonts: families, loading, registering
   // ------------------------------------------------------------------------------------------------------------
@@ -904,35 +1000,39 @@
     return measurer;
   }
 
-  /** Cuts the longest head of `text` that fits `available` (at least one character) – for words wider than the box. */
-  function splitToFit(text, available, measure) {
-    const chars = Array.from(text);
-    let n = 1;
-    while (n < chars.length && measure(chars.slice(0, n + 1).join('')) <= available) n++;
-    return [chars.slice(0, n).join(''), chars.slice(n).join('')];
+  /** The end of the longest head of [from, to) that fits `available` (at least one character) – for words wider than the box. */
+  function splitToFit(text, from, to, available, measure) {
+    const next = i => Math.min(to, i + (text.codePointAt(i) > 0xffff ? 2 : 1));
+    let cut = next(from);
+    while (cut < to && measure(from, next(cut)) <= available) cut = next(cut);
+    return cut;
   }
 
-  /** Greedy word wrap of one paragraph into `out`; `available` in em, Infinity = no wrapping. */
-  function wrapParagraph(paragraph, available, measure, out) {
-    if (available === Infinity) { out.push(paragraph); return; }
-    let line = null;
-    for (const word of paragraph.split(' ')) {
-      if (line === null) {
-        line = word;
+  /** Greedy word wrap of the paragraph [from, to) of `text` into `out` (a range per line); `available` in em, Infinity = no wrapping. */
+  function wrapParagraph(text, from, to, available, measure, out) {
+    if (available === Infinity) { out.push([from, to]); return; }
+    const put = (a, b) => { while (b > a && /\s/.test(text[b - 1])) b--; out.push([a, b]); };
+    let start = from; // the line so far is [start, end)
+    let end = -1;
+    for (let word = from; word <= to;) {
+      const space = text.indexOf(' ', word);
+      const wordEnd = space < 0 || space > to ? to : space;
+      if (end >= 0 && measure(start, wordEnd) <= available) {
+        end = wordEnd;
       } else {
-        const candidate = line + ' ' + word;
-        if (measure(candidate) <= available) { line = candidate; continue; }
-        out.push(line.replace(/\s+$/, ''));
-        line = word;
+        if (end >= 0) put(start, end);
+        start = word;
+        end = wordEnd;
+        while (measure(start, end) > available) {
+          const cut = splitToFit(text, start, end, available, measure);
+          if (cut === end) break; // a single glyph wider than the box cannot be broken further
+          out.push([start, cut]);
+          start = cut;
+        }
       }
-      while (measure(line) > available) {
-        const parts = splitToFit(line, available, measure);
-        if (parts[1] === '') break; // a single glyph wider than the box cannot be broken further
-        out.push(parts[0]);
-        line = parts[1];
-      }
+      word = wordEnd + 1;
     }
-    out.push((line || '').replace(/\s+$/, ''));
+    put(start, end);
   }
 
   /**
@@ -940,15 +1040,17 @@
    * Widths are measured at a reference size and scaled, so the result does not depend on rounding of tiny sizes.
    * @param {object} spec
    * @param {string} spec.text final text (placeholders resolved, uppercase applied); `\n` starts a new line
+   * @param {Array<object|null>} [spec.styles] one entry per UTF-16 unit of the text: the span it belongs to ({ weight?, italic?, underline?, strike?, color? }) or null; see textSpec
    * @param {string} [spec.fontFamily] @param {number} [spec.fontSize] pt @param {number} [spec.fontWeight]
    * @param {boolean} [spec.italic] @param {number} [spec.letterSpacing] em @param {number} [spec.lineHeight] factor
    * @param {boolean} [spec.wrap] default true @param {'none'|'shrink'} [spec.fit] @param {number} [spec.minFontSize] pt
    * @param {number} [spec.width] box width in `unit` (0 = unlimited) @param {number} [spec.height] box height (0 = unlimited)
    * @param {'mm'|'px'} [spec.unit] @param {number} [spec.indent] hanging indent of every line in em (lists; reduces the wrap width)
    * @returns {{fontSizePt:number, fontSize:number, lineHeight:number, ascent:number, descent:number, baselineOffset:number, indent:number,
-   *   lines:Array<{text:string,width:number,first:boolean}>, width:number, height:number, shrunk:boolean, fits:boolean}}
+   *   lines:Array<{text:string,width:number,first:boolean,start:number,pieces?:Array<{text:string,style:object|null,x:number,width:number}>}>, width:number, height:number, shrunk:boolean, fits:boolean}}
    *   sizes in document units: `baselineOffset` = baseline distance from the top of a line box, `width` = widest line (without the
-   *   indent), `indent` = the indent in units, `first` = the line starts a paragraph,
+   *   indent), `indent` = the indent in units, `first` = the line starts a paragraph, `start` = where it begins in the text,
+   *   `pieces` (only with styles) = the stretches of one style, `x` from the left end of the line,
    *   `height` = lines × lineHeight, `fits` = the result fits the box (width, and height when wrapping)
    */
   function layoutText(spec) {
@@ -962,11 +1064,30 @@
     const wrap = s.wrap !== false;
     const boxWidth = num(s.width, 0, 0);
     const boxHeight = num(s.height, 0, 0);
-    const paragraphs = String(s.text === null || s.text === undefined ? '' : s.text).split(/\r\n|\r|\n/);
+    const text = String(s.text === null || s.text === undefined ? '' : s.text);
+    const styles = Array.isArray(s.styles) && s.styles.length === text.length ? s.styles : null;
+    const paragraphs = [];
+    let begin = 0;
+    for (const m of text.matchAll(/\r\n|\r|\n/g)) { paragraphs.push([begin, m.index]); begin = m.index + m[0].length; }
+    paragraphs.push([begin, text.length]);
     const maxPt = num(s.fontSize, 12, 0.1, 10000);
     const minPt = Math.min(maxPt, num(s.minFontSize, 4, 0.1, 10000));
     const indentEm = num(s.indent, 0, 0, 10);
-    const measure = text => measurer.width(text) + spacing * Math.max(0, countCodePoints(text) - 1);
+    // what is set in one font is measured in one go (a new colour inside a word changes no width)
+    const fonts = [];
+    for (const run of styles ? styleRuns(styles, 0, text.length) : []) {
+      const own = run.style || {};
+      const m = getMeasurer(s.fontFamily || 'sans-serif', own.weight || weight, own.italic === undefined ? italic : own.italic);
+      const last = fonts[fonts.length - 1];
+      if (last && last.measurer === m) last.to = run.to; else fonts.push({ from: run.from, to: run.to, measurer: m });
+    }
+    const letters = (from, to) => {
+      if (!styles) return measurer.width(text.slice(from, to));
+      let sum = 0;
+      for (const f of fonts) if (f.from < to && f.to > from) sum += f.measurer.width(text.slice(Math.max(from, f.from), Math.min(to, f.to)));
+      return sum;
+    };
+    const measure = (from, to) => letters(from, to) + spacing * Math.max(0, countCodePoints(text.slice(from, to)) - 1);
 
     // Line height box: content area (ascent + descent) centred in lineHeight × size, like CSS half-leading.
     const baselineEm = (lineHeightFactor - (measurer.ascent + measurer.descent)) / 2 + measurer.ascent;
@@ -974,13 +1095,13 @@
     function layoutAt(pt) {
       const size = ptToUnit(pt, unit);
       const available = wrap && boxWidth > 0 ? Math.max(0.01, boxWidth / size - indentEm) : Infinity;
-      const texts = [];
+      const ranges = [];
       const starts = new Set();
-      for (const paragraph of paragraphs) {
-        starts.add(texts.length);
-        wrapParagraph(paragraph, available, measure, texts);
+      for (const [from, to] of paragraphs) {
+        starts.add(ranges.length);
+        wrapParagraph(text, from, to, available, measure, ranges);
       }
-      const lines = texts.map((text, i) => ({ text, width: measure(text) * size, first: starts.has(i) }));
+      const lines = ranges.map(([from, to], i) => ({ text: text.slice(from, to), width: measure(from, to) * size, first: starts.has(i), start: from }));
       const width = lines.reduce((max, l) => Math.max(max, l.width), 0);
       return { pt, size, lines, width, height: lines.length * lineHeightFactor * size, indent: indentEm * size };
     }
@@ -1005,6 +1126,14 @@
       chosen = best || layoutAt(minPt);
       shrunk = true;
     }
+    if (styles) {
+      for (const line of chosen.lines) {
+        line.pieces = styleRuns(styles, line.start, line.start + line.text.length).map(run => ({
+          text: text.slice(run.from, run.to), style: run.style,
+          x: run.from > line.start ? (measure(line.start, run.from) + spacing) * chosen.size : 0, width: measure(run.from, run.to) * chosen.size,
+        }));
+      }
+    }
     return {
       fontSizePt: chosen.pt,
       fontSize: chosen.size,
@@ -1019,6 +1148,36 @@
       shrunk,
       fits: fits(chosen),
     };
+  }
+
+  /** The words of a text as they are drawn: the values filled in, the upper case, and with each letter the style of its span. `value(token, key)` gives the text of a placeholder. */
+  function drawnWords(e, locale, value) {
+    const resolved = replaceStyled(styledText(e.text, e.spans), TOKEN_PATTERN, value);
+    return e.uppercase ? upperStyled(resolved, locale) : resolved;
+  }
+
+  /** The spec of layoutText for a text element and its drawn words: the one place that says how the properties of an element are laid out. */
+  function specOf(e, words, unit) {
+    const line = e.curve !== 0 && words.text.trim() !== ''; // on an arc everything is one line
+    const shown = line ? replaceStyled(words, /\s*[\r\n]+\s*/g, () => ' ') : words;
+    return {
+      text: shown.text, styles: shown.styles, fontFamily: e.fontFamily, fontSize: e.fontSize, fontWeight: e.fontWeight, italic: e.italic,
+      letterSpacing: e.letterSpacing, lineHeight: e.lineHeight, wrap: e.wrap && !line, fit: e.fit, minFontSize: e.minFontSize,
+      width: e.w, height: e.h, unit, indent: line ? 0 : (e.list === 'bullet' ? 1.1 : (e.list === 'number' ? 1.7 : 0)),
+    };
+  }
+
+  /**
+   * What layoutText needs to lay a text element out exactly as render() draws it: its words with the values filled in, the styles of its spans, its size and box. To ask for something else change
+   * a copy: `layoutText(Object.assign(textSpec(e, doc, values), { fit: 'none', width: 80 }))`.
+   * @param {object} e a normalised text element @param {object} doc its document (fields, locale, unit) @param {object|Map|null} values as in render
+   * @param {'empty'|'token'} [missing] as in render
+   * @returns {object} spec of layoutText
+   */
+  function textSpec(e, doc, values, missing) {
+    const valueMap = buildValueMap(values === null || values === undefined ? sampleValues(doc) : values);
+    const resolver = makeResolver(doc.fields, valueMap, doc.locale, missing === 'token' ? 'token' : 'empty');
+    return specOf(e, drawnWords(e, doc.locale, (all, key) => resolver.text(key)), doc.unit);
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -1962,13 +2121,7 @@
   /** Text on one circular arc (curve ≠ 0): one line, centred on the box; positive = arc above the text, negative = below. */
   function buildCurvedText(state, item, g) {
     const e = item.e;
-    const unit = state.doc.unit;
-    const single = item.text.replace(/\s*[\r\n]+\s*/g, ' ');
-    const layout = layoutText({
-      text: single, fontFamily: e.fontFamily, fontSize: e.fontSize, fontWeight: e.fontWeight, italic: e.italic,
-      letterSpacing: e.letterSpacing, lineHeight: e.lineHeight, wrap: false, fit: e.fit, minFontSize: e.minFontSize,
-      width: e.w, height: e.h, unit,
-    });
+    const layout = layoutText(specOf(e, item, state.doc.unit));
     const length = layout.lines.length ? layout.lines[0].width : 0;
     if (!(length > 0)) return;
     const phi = Math.max(Math.abs(e.curve), 0.1) * 3.6 * Math.PI / 180; // 100 = full circle
@@ -1990,14 +2143,63 @@
     const defs = svgElement('defs', null, g);
     const pathId = nextId(state, 'p');
     svgElement('path', { id: pathId, d: 'M' + at(-phi / 2) + arc + at(0) + arc + at(phi / 2), fill: 'none' }, defs);
-    const text = svgElement('text', {
-      fill: e.color, 'font-family': cssFamily(e.fontFamily), 'font-size': fmt(layout.fontSize), 'font-weight': e.fontWeight,
-      'font-style': e.italic ? 'italic' : null, 'letter-spacing': e.letterSpacing ? fmt(e.letterSpacing) + 'em' : null, 'text-anchor': 'middle',
-    }, g);
-    text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-    applyOutline(state, text, e);
-    const path = svgElement('textPath', { href: '#' + pathId, startOffset: '50%' }, text);
-    path.textContent = layout.lines[0].text;
+    drawLetters(state, item, g, layout, 'middle', (text, pass) => {
+      addLetters(svgElement('textPath', { href: '#' + pathId, startOffset: '50%' }, text), layout.lines[0], pass);
+    });
+  }
+
+  /**
+   * The <text> of an element, filled by `add(text, pass)`. An outline is painted behind the letters of its own piece only, so at the border of two styles it would run over the letter before it:
+   * a text with spans gets all outlines first (pass 'outline') and its letters on top (pass 'fill').
+   */
+  function drawLetters(state, item, g, layout, anchor, add) {
+    const e = item.e;
+    const outlined = e.outline && e.outline.width > 0;
+    for (const pass of outlined && item.styles ? ['outline', 'fill'] : ['all']) {
+      const text = svgElement('text', {
+        fill: pass === 'outline' ? 'none' : e.color,
+        'font-family': cssFamily(e.fontFamily),
+        'font-size': fmt(layout.fontSize),
+        'font-weight': e.fontWeight,
+        'font-style': e.italic ? 'italic' : null,
+        'letter-spacing': e.letterSpacing ? fmt(e.letterSpacing) + 'em' : null,
+        'text-anchor': anchor,
+      }, g);
+      text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
+      if (pass !== 'fill') applyOutline(state, text, e);
+      add(text, pass);
+    }
+  }
+
+  /** The letters of a line: plain text, and a nested tspan for every piece whose font or colour is its own (no place is given: it stands where the text before it ends). */
+  function addLetters(parent, line, pass) {
+    if (!line.pieces) { parent.textContent = line.text; return; }
+    let node = null;
+    let shown = '';
+    for (const piece of line.pieces) {
+      const s = piece.style || {};
+      const look = { 'font-weight': s.weight, 'font-style': s.italic === undefined ? undefined : (s.italic ? 'italic' : 'normal'), fill: pass === 'outline' ? undefined : s.color };
+      const key = JSON.stringify(look); // '{}' = like the whole text
+      // pieces that differ only in the line below or through them stay one text: the letters keep their kerning
+      if (key !== shown) node = (key === '{}' ? parent : svgElement('tspan', look, parent)).appendChild(document.createTextNode(''));
+      node.appendData(piece.text);
+      shown = key;
+    }
+  }
+
+  /** The lines below or through a line of text: { x, width, color } from its left end; neighbours of one colour are one line. */
+  function rulesOf(line, e, kind) {
+    if (!line.pieces) return e[kind] ? [{ x: 0, width: line.width, color: e.color }] : [];
+    const rules = [];
+    let open = null;
+    for (const piece of line.pieces) {
+      const s = piece.style || {};
+      const color = s.color || e.color;
+      if (!(s[kind] === undefined ? e[kind] : s[kind])) open = null;
+      else if (open && open.color === color) open.width = piece.x + piece.width - open.x;
+      else rules.push(open = { x: piece.x, width: piece.width, color });
+    }
+    return rules;
   }
 
   function applyOutline(state, textNode, e) {
@@ -2013,11 +2215,7 @@
     const e = item.e;
     if (e.curve !== 0 && item.text.trim() !== '') { buildCurvedText(state, item, g); return; }
     const unit = state.doc.unit;
-    const layout = layoutText({
-      text: item.text, fontFamily: e.fontFamily, fontSize: e.fontSize, fontWeight: e.fontWeight, italic: e.italic,
-      letterSpacing: e.letterSpacing, lineHeight: e.lineHeight, wrap: e.wrap, fit: e.fit, minFontSize: e.minFontSize,
-      width: e.w, height: e.h, unit, indent: e.list === 'bullet' ? 1.1 : (e.list === 'number' ? 1.7 : 0),
-    });
+    const layout = layoutText(specOf(e, item, unit));
     const indent = layout.indent;
     const anchorX = e.align === 'center' ? e.x + indent + (e.w - indent) / 2 : (e.align === 'right' ? e.x + e.w : e.x + indent);
     let top = e.y;
@@ -2046,21 +2244,10 @@
       }, g);
     }
 
-    const text = svgElement('text', {
-      fill: e.color,
-      'font-family': cssFamily(e.fontFamily),
-      'font-size': fmt(layout.fontSize),
-      'font-weight': e.fontWeight,
-      'font-style': e.italic ? 'italic' : null,
-      'letter-spacing': e.letterSpacing ? fmt(e.letterSpacing) + 'em' : null,
-      'text-anchor': e.align === 'center' ? 'middle' : (e.align === 'right' ? 'end' : 'start'),
-    }, g);
-    text.setAttributeNS(XML_NS, 'xml:space', 'preserve');
-    applyOutline(state, text, e);
-    layout.lines.forEach((line, i) => {
-      if (line.text === '') return;
-      const tspan = svgElement('tspan', { x: fmt(anchorX), y: fmt(baselines[i]) }, text);
-      tspan.textContent = line.text;
+    drawLetters(state, item, g, layout, e.align === 'center' ? 'middle' : (e.align === 'right' ? 'end' : 'start'), (text, pass) => {
+      layout.lines.forEach((line, i) => {
+        if (line.text !== '') addLetters(svgElement('tspan', { x: fmt(anchorX), y: fmt(baselines[i]) }, text), line, pass);
+      });
     });
 
     if (e.list !== 'none' && hasInk) {
@@ -2085,13 +2272,14 @@
       });
     }
 
-    if ((e.underline || e.strike) && hasInk) {
+    if (hasInk) {
       const size = layout.fontSize;
       const thickness = Math.max(size * 0.055, ptToUnit(0.3, unit));
       layout.lines.forEach((line, i) => {
         if (!filled[i]) return;
-        if (e.underline) svgElement('rect', { x: fmt(lefts[i]), y: fmt(baselines[i] + size * 0.1), width: fmt(line.width), height: fmt(thickness), fill: e.color }, g);
-        if (e.strike) svgElement('rect', { x: fmt(lefts[i]), y: fmt(baselines[i] - size * 0.3 - thickness / 2), width: fmt(line.width), height: fmt(thickness), fill: e.color }, g);
+        for (const [kind, y] of [['underline', baselines[i] + size * 0.1], ['strike', baselines[i] - size * 0.3 - thickness / 2]]) {
+          for (const r of rulesOf(line, e, kind)) svgElement('rect', { x: fmt(lefts[i] + r.x), y: fmt(y), width: fmt(r.width), height: fmt(thickness), fill: r.color }, g);
+        }
       });
     }
   }
@@ -2398,10 +2586,11 @@
       if (!url) warn('Medium "' + key + '" nicht gefunden', e ? e.id : null);
       return url;
     };
-    const resolveTokens = (text, e) => text.replace(TOKEN_PATTERN, (all, key) => {
+    const tokenValue = e => (all, key) => {
       if (!resolver.field(key) && resolver.raw(key) === null) warn('Unbekannter Platzhalter {{' + key + '}}', e.id);
       return resolver.text(key);
-    });
+    };
+    const resolveTokens = (text, e) => text.replace(TOKEN_PATTERN, tokenValue(e));
 
     // 1. Plan: which elements are drawn, their resolved texts, codes and image URLs, which faces, images and icons are needed.
     const faces = [];
@@ -2414,9 +2603,12 @@
         if (e.showIf && resolver.value(e.showIf).trim() === '') continue;
         const item = { e };
         if (e.type === 'text') {
-          const resolved = resolveTokens(e.text, e);
-          item.text = e.uppercase ? upperCase(resolved, doc.locale) : resolved;
+          Object.assign(item, drawnWords(e, doc.locale, tokenValue(e)));
           if (item.text.trim() !== '') faces.push({ family: e.fontFamily, weight: e.fontWeight, italic: e.italic, text: item.text + (e.list === 'number' ? '0123456789.' : '') });
+          for (const run of item.styles ? styleRuns(item.styles, 0, item.text.length) : []) {
+            const s = run.style || {};
+            if (s.weight !== undefined || s.italic !== undefined) faces.push({ family: e.fontFamily, weight: s.weight || e.fontWeight, italic: s.italic === undefined ? e.italic : s.italic, text: item.text.slice(run.from, run.to) });
+          }
         } else if (e.type === 'image') {
           item.url = sourceUrl(e.source, e);
           if (item.url) imageUrls.add(item.url);
@@ -2869,6 +3061,8 @@
     previewArea,
     zip,
     layoutText,
+    textSpec,
+    normalizeSpans,
     qrEncode,
     barcodeInfo,
     ptToUnit,

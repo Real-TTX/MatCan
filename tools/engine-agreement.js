@@ -143,6 +143,29 @@ const documents = {
   FoldHostile: JSON.stringify({ schema: 2, unit: 'mm', width: 100, height: 100, fold: 'diagonal', pages: [{ id: 'a' }] }),
   FoldWrongCase: JSON.stringify({ schema: 2, unit: 'mm', width: 100, height: 100, fold: 'Vertical', pages: [{ id: 'a' }] }),
   FoldNumber: JSON.stringify({ schema: 2, unit: 'px', width: 100, height: 100, fold: 5, pages: [{ id: 'a' }] }),
+  // single words in another style: written only when there is one that says something else than the whole text
+  Spans: JSON.stringify({ schema: 2, unit: 'mm', width: 100, height: 100, pages: [{ id: 'a', elements: [
+    { id: 'a', type: 'text', text: 'Hallo {{Name}}, willkommen', spans: [{ start: 0, end: 5, weight: 700 }, { start: 6, end: 14, italic: true, underline: true, strike: true, color: '#FF0000' }] },
+    { id: 'b', type: 'text', text: 'ohne', spans: [] },
+    { id: 'c', type: 'text', text: 'wie das Ganze', fontWeight: 700, italic: true, color: '#ABCDEF', spans: [{ start: 0, end: 3, weight: 700, italic: true, underline: false, color: '#abcdef' }, { start: 4, end: 7, weight: 400, italic: false }] },
+    { id: 'd', type: 'shape', shape: 'rect', spans: [{ start: 0, end: 1, weight: 700 }] },
+    { id: 'e', type: 'group', children: [{ id: 'f', type: 'text', text: 'in einer Gruppe', spans: [{ start: 3, end: 8, color: '#0f0' }] }] },
+  ] }] }),
+  SpansHostile: JSON.stringify({ schema: 2, unit: 'px', width: 100, height: 100, pages: [{ id: 'a', elements: [
+    // unsorted, overlapping, joined, outside the text, backwards, empty, broken values
+    { id: 'a', type: 'text', text: '0123456789', spans: [{ start: 8, end: 99, weight: 700 }, { start: 2, end: 5, weight: 700 }, { start: 4, end: 7, color: '#f00' }, { start: 7, end: 8, color: '#f00' }, { start: -5, end: 1, italic: true }, { start: 1, end: 2, italic: true },
+      { start: 3, end: 3, strike: true }, { start: 9, end: 2, strike: true }, { start: 20, end: 30, strike: true }] },
+    { id: 'b', type: 'text', text: '0123456789', spans: [{ start: '1', end: 2.9, weight: '649.5' }, { start: 3.7, end: '4.2', weight: 5000 }, { start: 4, end: 5, weight: 1, extra: 'x' }, { start: 'x', end: 6, weight: 700 }, { start: 6, weight: 700 }, { end: 1, underline: true },
+      { start: null, end: 8, underline: true }, { start: 6, end: 7, underline: 'true', italic: 1, color: 'red' }, { start: 7, end: 8, weight: 'fett', color: ' #ABC ' }, 5, null, 'x', [], {}] },
+    { id: 'c', type: 'text', text: 'a👩b👨', spans: [{ start: 0, end: 2, weight: 700 }, { start: 2, end: 3, italic: true }, { start: 5, end: 6, underline: true }] },
+    { id: 'd', type: 'text', text: '', spans: [{ start: 0, end: 5, weight: 700 }] },
+    { id: 'e', type: 'text', text: 'kein Feld', spans: 'x' },
+    { id: 'f', type: 'text', text: 'kein Feld', spans: { start: 0, end: 5, weight: 700 } },
+    { id: 'g', type: 'text', text: 123, spans: [{ start: 0, end: 2, weight: 700 }] },
+    { id: 'h', type: 'text', text: longText(6000), spans: [{ start: 4990, end: 6000, weight: 700 }] },
+    { id: 'i', type: 'text', text: longText(500), spans: Array.from({ length: 250 }, (_, i) => ({ start: 2 * i, end: 2 * i + 1, color: '#ff0000' })) },
+    { id: 'j', type: 'text', text: 'erst gleich, dann nicht', spans: [{ start: 0, end: 4, weight: 400 }, { start: 0, end: 4, weight: 700 }, { start: 0, end: 2, weight: 800 }] },
+  ] }] }),
   FoldOnSchemaOne: JSON.stringify({ schema: 1, unit: 'mm', width: 100, height: 100, fold: 'horizontal', elements: [] }),
 };
 

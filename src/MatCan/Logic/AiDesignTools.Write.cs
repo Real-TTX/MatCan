@@ -665,6 +665,7 @@ public static partial class AiDesignTools
                 var changed = new List<string>();
                 var newBox = AiDocOps.BoxOf(e);
                 var boxChanged = false;
+                var words = AiDocOps.Str(e["text"]);
                 foreach (var (name, raw) in set)
                 {
                     var key = Aliases.TryGetValue(name, out var alias) ? alias : name;
@@ -696,6 +697,7 @@ public static partial class AiDesignTools
                     AiDocOps.SetBox(e, newBox);
                 }
 
+                AiDocOps.ClearSpans(e, changed, words);
                 if (changed.Count > 0)
                 {
                     touched.Add((e, changed));
