@@ -16,6 +16,7 @@ const zlib = require('zlib');
 const lib = require('./lib.js');
 const editor = require('./editor-lib.js');
 const { demoDocument, demoRows } = require('./demo-label.js');
+const { readPdf } = require('./pdf-read.js');
 
 const args = process.argv.slice(2);
 const { base, problems, watch, launch, newContext, login, ensureAccounts, postJson, shareWith } = lib(args, { ignoreUrl: /\/api\/outputs\/99999999\/payload|handler=Export/ });
@@ -184,9 +185,24 @@ const runFacts = page => page.evaluate(() => {
     bar: document.querySelector('.dt-run__bar').textContent.replace(/\s+/g, ' ').trim(),
     back: document.getElementById('dt-run-back').getAttribute('href'),
     printVisible: !document.getElementById('dt-run-print').hidden && !document.getElementById('dt-run-print').disabled,
+    pdfVisible: !document.getElementById('dt-run-pdf').hidden && !document.getElementById('dt-run-pdf').disabled,
     downloadVisible: !document.getElementById('dt-run-download').hidden,
   };
 });
+
+/** Presses "PDF herunterladen" of the run page: the file (js/dt-pdf.js), what is in it and how long it took. */
+async function savePdf(page, name) {
+  const started = Date.now();
+  const [download] = await Promise.all([page.waitForEvent('download', { timeout: 120000 }), page.click('#dt-run-pdf')]);
+  const took = Date.now() - started;
+  const file = fs.readFileSync(await download.path());
+  fs.mkdirSync(outDir, { recursive: true });
+  fs.writeFileSync(path.join(outDir, name + '.pdf'), file);
+  console.log(name + '.pdf: ' + Math.round(file.length / 1024) + ' KB in ' + took + ' ms');
+  return Object.assign({ name: download.suggestedFilename(), size: file.length, took }, readPdf(file));
+}
+/** Every page of a file of the app is w x h mm. */
+const pagesAre = (pdf, count, w, h) => pdf.problems.length === 0 && pdf.pages.length === count && pdf.pages.every(p => near(p.media[2], w * MM, 0.01) && near(p.media[3], h * MM, 0.01));
 
 // ------------------------------------------------------------------------------------------------ the check
 
@@ -323,13 +339,18 @@ const runFacts = page => page.evaluate(() => {
   check('the first label sits in cell 2 (x = 148.5 mm) and is shrunk to fit', f.firstBox.x === '148.5mm' && f.firstBox.y === '3mm' && f.firstBox.w === '148.5mm' && f.firstBox.h === '99mm', JSON.stringify(f.firstBox));
   check('a warning says the design is larger than the cell', f.warnings.some(w => /größer als das Etikett/.test(w) && /99 %/.test(w)), JSON.stringify(f.warnings));
   check('the first label shows the first cheese', f.texts[0].includes('Holunderblüte') && f.texts[0].includes('2,99'), f.texts[0]);
-  check('the print button is enabled and the zip button hidden', f.printVisible && !f.downloadVisible);
+  check('"Drucken" and "PDF herunterladen" are enabled and the zip button hidden', f.printVisible && f.pdfVisible && !f.downloadVisible);
   check('the label draws its images (flag and seals)', (await page.evaluate(() => document.querySelector('.dt-olabel').querySelectorAll('svg image').length)) === 4);
   console.log('sheet run took ' + (Date.now() - t0) + ' ms');
   await shot(page, 'run-sheet-1280.png', { fullPage: true });
 
   const pdf = pdfInfo(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
   check('the PDF has two pages of A4 landscape', pdf.pages === 2 && pdf.boxes.length >= 2 && pdf.boxes.every(b => near(b.w, 297 * MM, 1.5) && near(b.h, 210 * MM, 1.5)), JSON.stringify(pdf));
+
+  const sheetPdf = await savePdf(page, 'run-sheet');
+  check('"PDF herunterladen": a file named like the output, two sheets of exactly A4 landscape', /^Check Bogen .*\.pdf$/.test(sheetPdf.name) && pagesAre(sheetPdf, 2, 297, 210), sheetPdf.name + ' ' + sheetPdf.problems.join() + JSON.stringify(sheetPdf.pages.map(p => p.media)));
+  check('its words can be found, three labels on the first sheet and one on the second; no bitmaps', sheetPdf.pages[0].text.includes('Holunderblüte') && sheetPdf.pages[0].text.split('GRUND').length === 4 && sheetPdf.pages[1].text.split('GRUND').length === 2 && sheetPdf.pages.every(p => p.images.length === 0), JSON.stringify(sheetPdf.pages.map(p => [p.text.slice(0, 300), p.images.length])));
+  check('afterwards the page is ready again', (await runFacts(page)).pdfVisible && (await runFacts(page)).status === f.status, (await runFacts(page)).status);
 
   // the print button: window.print() returns at once in headless, then the run is noted
   const before = await page.evaluate(() => fetch('/api/outputs/' + location.pathname.match(/Outputs\/(\d+)/)[1] + '/payload').then(r => r.json()).then(j => j.id));
@@ -349,6 +370,8 @@ const runFacts = page => page.evaluate(() => {
   check('no crop marks, no scale warning', f.crops === 0 && f.warnings.length === 0, JSON.stringify(f.warnings));
   const pdf2 = pdfInfo(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
   check('the PDF has four pages of 150 x 100 mm', pdf2.pages === 4 && pdf2.boxes.length >= 4 && pdf2.boxes.every(b => near(b.w, 150 * MM, 1.5) && near(b.h, 100 * MM, 1.5)), JSON.stringify(pdf2));
+  const singlePdf = await savePdf(page, 'run-single');
+  check('"PDF herunterladen" of single labels: four pages of exactly 150 x 100 mm', pagesAre(singlePdf, 4, 150, 100), JSON.stringify(singlePdf.pages.map(p => p.media)));
   // print emulation: the bar is gone and the label looks like the reference
   await page.emulateMedia({ media: 'print' });
   const barHidden = await page.evaluate(() => getComputedStyle(document.querySelector('.dt-run__bar')).display === 'none');
@@ -366,7 +389,7 @@ const runFacts = page => page.evaluate(() => {
   current = 'png: ';
   state = await openRun(page, `/Outputs/${pngJob}/Run`);
   f = await runFacts(page);
-  check('PNG mode is ready with a download button, no print button', state === 'ready' && f.downloadVisible && !f.printVisible, JSON.stringify({ state, error: f.error }));
+  check('PNG mode is ready with a download button, no print and no PDF button', state === 'ready' && f.downloadVisible && !f.printVisible && !f.pdfVisible, JSON.stringify({ state, error: f.error }));
   const [download] = await Promise.all([page.waitForEvent('download'), page.click('#dt-run-download')]);
   const zipBytes = fs.readFileSync(await download.path());
   const files = readZip(zipBytes);
@@ -409,6 +432,9 @@ const runFacts = page => page.evaluate(() => {
   const pdf3 = pdfInfo(await page.pdf({ preferCSSPageSize: true, printBackground: true }));
   check('the PDF of 200 labels has 25 pages of A4', pdf3.pages === 25 && pdf3.boxes.every(b => near(b.w, 210 * MM, 1.5) && near(b.h, 297 * MM, 1.5)), JSON.stringify({ pages: pdf3.pages, first: pdf3.boxes[0] }));
 
+  const bigPdf = await savePdf(page, 'run-200');
+  check('"PDF herunterladen" of 200 labels: 25 sheets, every label once, below 2 MB, within 20 s', pagesAre(bigPdf, 25, 210, 297) && bigPdf.pages.reduce((n, p) => n + p.text.split('GRUND').length - 1, 0) === 200 && bigPdf.size < 2e6 && bigPdf.took < 20000, JSON.stringify([bigPdf.pages.length, bigPdf.size, bigPdf.took, bigPdf.problems]));
+
   // ---------------------------------------------------------------------------------------- 9. the single print
   current = 'einzel: ';
   await page.goto(`${base}/Designs/${designId}/Print`);
@@ -433,6 +459,8 @@ const runFacts = page => page.evaluate(() => {
   check('one label with the typed text and the chosen flag', f.state === 'ready' && f.labels === 1 && f.texts[0].includes('Bergkäse Spezial') && f.texts[0].includes('4,50') && f.texts[0].includes('Schüpfheim'), JSON.stringify({ texts: f.texts, error: f.error }));
   check('the flag of the picker is drawn (ch)', (await page.$$eval('.dt-olabel image', imgs => imgs.map(i => i.getAttribute('href') || '').join(' '))).includes('flag-ch'));
   check('a single print has the size of the design', f.pageRule.some(r => /size:\s*150mm 100mm/.test(r)));
+  const typed = await savePdf(page, 'run-einzel');
+  check('"PDF herunterladen" of a single print has the typed text', pagesAre(typed, 1, 150, 100) && typed.pages[0].text.includes('Bergkäse Spezial') && typed.pages[0].text.includes('4,50'), JSON.stringify(typed.pages[0].text));
   // copies and PNG from the same form
   await page.goBack();
   await page.waitForSelector('[data-dt-field="Name"]');
@@ -708,6 +736,9 @@ const runFacts = page => page.evaluate(() => {
   await openRun(phone, `/Outputs/${sheetJob}/Run`);
   const phoneFacts = await phone.evaluate(() => ({ overflow: document.documentElement.scrollWidth - window.innerWidth, zoom: document.getElementById('dt-pages').style.getPropertyValue('zoom') }));
   check('the run page fits a phone (pages are zoomed down, no sideways scroll of the page)', phoneFacts.overflow <= 2 && Number(phoneFacts.zoom) < 0.6, JSON.stringify(phoneFacts));
+  // measured against the 390 px of the phone: with something too wide on the page a phone makes its own window wider, so nothing "scrolls"
+  const phoneButtons = await phone.$$eval('.dt-run__buttons > *', b => b.filter(e => e.getClientRects().length > 0).map(e => { const r = e.getBoundingClientRect(); return { name: e.getAttribute('aria-label') || e.textContent.trim(), left: r.left, right: r.right, h: r.height, y: r.top }; }));
+  check('its three buttons stand in one row on a phone, 44 px high', phoneButtons.map(b => b.name).join('|') === 'Drucken|PDF herunterladen|Zurück' && phoneButtons.every(b => b.left >= 0 && b.right <= 390 && b.h >= 44 && b.y === phoneButtons[0].y), JSON.stringify(phoneButtons));
   await shot(phone, 'run-sheet-390.png');
   await phone.goto(`${base}/Outputs/Edit/${sheetJob}`);
   await shot(phone, 'form-390.png', { fullPage: true });

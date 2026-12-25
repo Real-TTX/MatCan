@@ -26,7 +26,7 @@ Deviations and additions
   The editor needs `/api/designs/{id}/rename`, `/copy` (the answer to an edit conflict: *Als Kopie speichern*), `/designs/{id}/thumbnail.png` and `/api/datalists` (names + columns).
 - **Output.** At most **2000 labels** per job (`OutputPlan.MaxLabels`). `OutputJob` has three more columns than planned: `Scale` (fit | none), `StartPosition` (first cell of the first sheet,
   for a half-used sheet of stickers) and `FileNamePattern` (names of the PNG files). A design larger than its cell is shrunk (`fit`) and the run page says so (the demo shrinks to 99 %).
-  There is **no server-side PDF**: print/PDF is the browser's print dialog on the run page (`@page` set through the CSSOM), PNG-ZIP is made in the browser.
+  There is **no server-side PDF**: printing is the browser's print dialog on the run page (`@page` set through the CSSOM); the PDF file (`js/dt-pdf.js`, button "PDF herunterladen") and the PNG-ZIP are made in the browser.
 - **Einzeldruck is open to viewers** (as is running a saved output): `OutputLogic.PayloadAsync/AdhocPayloadAsync/MarkRanAsync` need only a signed-in person, saving and deleting jobs need a designer.
 - **Data.** `DataRow` is **hard deleted** (the grid saves all rows of a list as one set; no soft delete). `DataList` and `Design` carry a `Revision` (concurrency token, HTTP 409 on a stale save);
   `Design` also keeps `Width`, `Height` and `Unit` for the lists. The CSV export has the extra columns `_Kopien` and `_Aktiv`.
@@ -207,8 +207,8 @@ SVG served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-
 `GET/POST /api/designs/{id}` (load / save with revision), `POST /api/designs/{id}/thumbnail`, `GET /api/datalists/{id}/rows` …
 All POSTs carry the antiforgery token (`RequestVerificationToken` header).
 
-Rendering strategy: **the browser is the only renderer** (one engine, identical on screen and in print). PDF = the print page with exact `@page`
-sizes and the browser's "Als PDF speichern" (vector, fonts embedded by the browser). PNG = SVG with embedded fonts/images rasterised on a canvas
+Rendering strategy: **the browser is the only renderer** (one engine, identical on screen and in print). Printing = the print page with exact `@page`
+sizes; PDF = the same SVG written as a file by `js/dt-pdf.js` (vector, fonts embedded). PNG = SVG with embedded fonts/images rasterised on a canvas
 at the document DPI, many files zipped client-side (store-only ZIP writer in the engine, no dependency).
 
 Offline (PWA): app shell, MatUi, fonts, engine, built-in media cached by the service worker; pages network-first with cached fallback
@@ -356,7 +356,7 @@ detects conflicts through `Design.Revision` (HTTP 409 → dialog: keep mine as c
   Zurück, ‹space›, Löschen.
 - Run page `/Outputs/{id}/Run` (layout `_Print`): renders every label with the engine; `@page` size set through the CSSOM; single mode: one page per
   label of the design size; sheet mode: labels placed in mm on sheets, crop marks optional, a label larger than the cell is scaled to fit (warning);
-  a progress bar while rendering, then "Drucken / Als PDF speichern" (`window.print()`); PNG mode renders each label with `rasterize` and offers
+  a progress bar while rendering, then "Drucken" (`window.print()`) and "PDF herunterladen"; PNG mode renders each label with `rasterize` and offers
   one ZIP (`<design>-<n>-<Name>.png`). Records `LastRunDate`.
 - **Einzeldruck** on the design: a form with the design's fields (image fields as asset pickers) → print or PNG without saving a job.
 - Design export/import (`.dtx.json`: document + used assets and fonts base64) on the design page.

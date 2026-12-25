@@ -2,7 +2,7 @@
    <div class="dt-run" id="dt-run" data-payload-url="/api/outputs/5/payload" data-output-id="5" data-adhoc="false" data-back-href="...">
    The script loads the payload of the job and renders every label with the engine (DtEngine.render, mode 'output'):
      print / PDF  every label is placed in mm on a page (one label per page at the size of the design, or labels on sheets of paper with optional crop marks); the paper
-                  size is an @page rule inserted into output.css through the CSSOM; "Drucken" calls window.print() and the browser's "Als PDF speichern" makes the PDF
+                  size is an @page rule inserted into output.css through the CSSOM; "Drucken" calls window.print(), "PDF herunterladen" writes the same pages into one file (js/dt-pdf.js)
      PNG          every label is rasterised at the DPI of the job (DtEngine.rasterize), the files are packed into a ZIP (DtEngine.zip) that is offered as an object URL
    A design can have several pages (document schema 2): every label (record, every copy) draws ALL pages in order with DtEngine.render(doc, values, { page: i, ... }).
    Single mode: one sheet of paper (or one PNG) per page; sheet mode: every page is one cell of the sheet. The pieces are numbered label by label: label 1 page 1, label 1
@@ -29,7 +29,7 @@
 
   var $ = function (id) { return doc.getElementById(id); };
   var ui = {
-    title: $('dt-run-title'), meta: $('dt-run-meta'), meter: $('dt-run-meter'), status: $('dt-run-status'), print: $('dt-run-print'), download: $('dt-run-download'),
+    title: $('dt-run-title'), meta: $('dt-run-meta'), meter: $('dt-run-meter'), status: $('dt-run-status'), print: $('dt-run-print'), pdf: $('dt-run-pdf'), download: $('dt-run-download'),
     warnings: $('dt-run-warnings'), warningsTitle: $('dt-run-warnings-title'), warningsList: $('dt-run-warnings-list'), error: $('dt-run-error'), errorText: $('dt-run-error-text'),
     pages: $('dt-pages'), stage: $('dt-run-stage'), thumbs: $('dt-run-thumbs'),
   };
@@ -39,6 +39,7 @@
   var thing = root.getAttribute('data-adhoc') === 'true' ? 'Druckansicht' : 'Serienausgabe';
   var paperMm = { w: 210, h: 297 };
   var pageRule = null;
+  var placed = [];              // per page of paper: the drawings on it and their places in mm (for the PDF)
 
   // ================================================================================================ small helpers
 
@@ -326,7 +327,10 @@
     return copy;
   }
 
-  function place(pages, spot, svg) {
+  /** Puts a drawn label on its page. `source` = the first drawing of the same label: the PDF writes it once, however many copies there are. */
+  function place(pages, spot, svg, source) {
+    if (!placed[spot.page]) { placed[spot.page] = []; }
+    placed[spot.page].push({ svg: source, x: spot.x, y: spot.y, w: spot.w, h: spot.h });
     var box = el('div', 'dt-olabel');
     box.style.setProperty('--dt-x', mm(spot.x));
     box.style.setProperty('--dt-y', mm(spot.y));
@@ -357,7 +361,7 @@
         var ready = entries[flushed++];
         ready.labels.forEach(function (label, k) {
           (ready.svgs || []).forEach(function (svg, p) {
-            if (svg) { place(pages, layout.place(label.index * pageCount + p), k === 0 ? svg : cloneLabel(svg, label.index + '-' + p)); }
+            if (svg) { place(pages, layout.place(label.index * pageCount + p), k === 0 ? svg : cloneLabel(svg, label.index + '-' + p), svg); }
           });
         });
       }
@@ -411,6 +415,34 @@
     }
   }
 
+  /** The pages of the print view as one PDF: the same places, the same crop marks. */
+  function downloadPdf(payload, options, layout) {
+    var crop = payload.cropMarks && layout.sheet;
+    var before = ui.status.textContent;
+    var pdf = window.DtPdf.create({ title: payload.name, lang: 'de', fonts: options.fonts });
+    ui.pdf.disabled = true;
+    function step(p) {
+      if (p >= layout.pages) { return pdf.finish(); }
+      setProgress(p, layout.pages);
+      setStatus((layout.sheet ? 'Bogen ' : 'Seite ') + german(p + 1, 0) + ' von ' + german(layout.pages, 0) + ' wird ins PDF geschrieben ...');
+      return pdf.addPage({ width: layout.paper.w, height: layout.paper.h, items: placed[p] || [], marks: crop ? cropPath(layout.cells(p)) : '' })
+        .then(maybeYield).then(function () { return step(p + 1); });
+    }
+    return maybeYield().then(function () { return step(0); }).then(function (blob) {
+      var link = el('a', 'mat-sr-only');
+      link.href = URL.createObjectURL(blob);
+      link.download = (safeName(payload.name) || 'MatCan') + '.pdf';
+      doc.body.appendChild(link);
+      link.click();
+      setTimeout(function () { URL.revokeObjectURL(link.href); link.remove(); }, 15000);
+      root.setAttribute('data-pdf-size', String(blob.size));
+      setStatus(before);
+      recordRun(payload);
+    }, function () {
+      setStatus('Das PDF konnte nicht erstellt werden. Versuch es noch einmal.');
+    }).then(function () { setProgress(1, 1); ui.pdf.disabled = false; });
+  }
+
   function runPrint(payload, engineDoc, options, labels) {
     var design = designSizeMm(engineDoc);
     var pageCount = pageCountOf(engineDoc);
@@ -434,6 +466,9 @@
         try { window.print(); } finally { recordRun(payload); }
       });
       window.addEventListener('afterprint', function () { recordRun(payload); });
+      ui.pdf.hidden = false;
+      ui.pdf.disabled = labels.length === 0;
+      ui.pdf.addEventListener('click', function () { downloadPdf(payload, options, layout); });
       setStatus(labels.length === 0 ? 'Es gibt nichts zu drucken.' : !series ? 'Bereit' : plural(labels.length, 'Etikett', 'Etiketten') + ' bereit: ' + (layout.sheet ? plural(layout.pages, 'Bogen', 'Bögen') : plural(layout.pages, 'Seite', 'Seiten')) + '.');
     });
   }
