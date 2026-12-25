@@ -280,7 +280,7 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-tb__size .dt-num { height: 1.9rem; padding: 0 4px; text-align: center; border: 0; background: transparent; }
 .dt-tb__size .dt-num:focus { box-shadow: none; background: var(--mat-surface-3); }
 .dt-tb__ic { position: relative; display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; margin-bottom: 3px; }
-.dt-tb__swatch { position: absolute; left: -1px; right: -1px; bottom: -5px; height: 4px; border-radius: 2px; background-color: var(--dt-swatch, transparent); box-shadow: inset 0 0 0 1px var(--mat-border-strong); }
+.dt-tb__swatch { position: absolute; left: -1px; right: -1px; bottom: -5px; height: 4px; border-radius: 2px; background-color: var(--dt-swatch, transparent); box-shadow: 0 0 0 1px var(--mat-border-strong); }
 .dt-tb__swatch.is-none { visibility: hidden; }   /* no colour, no strip: at this size a crossed-out one looks like dirt */
 .dt-tb__glyph { font-weight: 700; font-size: 1.15rem; line-height: 1; }
 .dt-tb__input { width: 14rem; flex: none; }
@@ -786,7 +786,11 @@ polygon.dt-ov-hover.is-locked { stroke-dasharray: 5 4; }
   .dt-tiles--4 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .dt-combos { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dt-fxpresets { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-  .dt-tb__zoom { width: 11rem; }
+  /* cropping on a phone: slider, back, Abbrechen and Fertig fit beside each other, the slider says enough without its number */
+  .dt-ctx.is-mode .dt-ctx__row { padding: 0 var(--mat-space-3); gap: var(--mat-space-2); -webkit-mask-image: none; mask-image: none; }
+  .dt-ctx.is-mode .dt-tb__title, .dt-ctx.is-mode .dt-ctx__sep, .dt-ctx.is-mode .dt-tb__zoom > .mat-icon, .dt-ctx.is-mode .dt-tb__zoom .dt-numwrap, .dt-ctx.is-mode .dt-tb--text:not(.dt-tb--accent):not(.dt-tb--keeptext) .dt-tb__text { display: none; }
+  .dt-tb__zoom { flex: 1 1 auto; width: auto; min-width: 5rem; }
+  .dt-tb__zoom .dt-slider { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .dt-masks { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (pointer: coarse) {

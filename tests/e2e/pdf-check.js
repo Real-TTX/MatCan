@@ -81,6 +81,7 @@ const text = (id, y, words, more) => Object.assign({ id, type: 'text', x: 8, y, 
     await openDialog(page);
     const formats = await page.$$eval('.dt-dl__format', f => f.map(x => x.textContent.trim()));
     check('the dialog offers PNG, JPG, PDF and SVG; printing is not a file', formats.join('|') === 'PNG|JPG|PDF|SVG', formats.join('|'));
+    await choose(page, 'png');   // a design in mm starts with PDF
     check('the switch for the bleed is for a PDF only', !(await page.isVisible('dialog.dt-downloaddlg >> text=Beschnitt')));
     await choose(page, 'pdf');
     const facts = await page.evaluate(() => {
@@ -166,6 +167,8 @@ const text = (id, y, words, more) => Object.assign({ id, type: 'text', x: 8, y, 
     for (const [name, which] of [['mm', id], ['px', post]]) {
       await E.openDesigner(mobile, base, which);
       await openDialog(mobile);
+      const start = await mobile.getAttribute('.dt-dl__formats [aria-checked="true"]', 'data-fmt');
+      check('without a memory a design in ' + name + ' starts with ' + (name === 'mm' ? 'PDF' : 'PNG'), start === (name === 'mm' ? 'pdf' : 'png'), start);
       await mobile.tap('.dt-dl__formats [data-fmt="pdf"]');
       if (name === 'mm') { await mobile.tap('.mat-seg__btn[data-pages="choice"]'); }
       const fit = await mobile.evaluate(() => {

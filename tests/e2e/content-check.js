@@ -1977,6 +1977,7 @@ sections.phone = async ({ browser, accounts }) => {
   await phone.waitForSelector('.dt-cropui');
   await phone.waitForTimeout(300);
   check('crop mode on a phone: the toolbar has the slider and Fertig, the handles are big enough to touch', await phone.isVisible('#dt-ctx .dt-tb__zoom input[type=range]') && await tb(phone, 'Fertig').isVisible() && await phone.evaluate(() => { const r = document.querySelector('.dt-cropui [data-crop-handle="se"] .dt-crop__hit').getBoundingClientRect(); return r.width >= 36; }));
+  check('its row fits: Zurücksetzen, Abbrechen and Fertig are in view, nothing to swipe', await phone.evaluate(() => ['Zurücksetzen', 'Abbrechen', 'Fertig'].every(l => { const r = document.querySelector('#dt-ctx [aria-label="' + l + '"]').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width >= 44; }) && (r => r.scrollWidth <= r.clientWidth + 1)(document.querySelector('.dt-ctx__row'))));
   await shot(phone, 'content-390-crop.png');
   await phone.locator('#dt-ctx .dt-tb__zoom input[type=range]').evaluate(x => { x.value = '250'; x.dispatchEvent(new Event('input', { bubbles: true })); });
   const cdp = await phoneContext.newCDPSession(phone);
