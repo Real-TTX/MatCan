@@ -317,6 +317,7 @@ const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); 
   await phone.waitForSelector('dialog.dt-tpv[open]');
   await phone.waitForFunction(() => document.querySelectorAll('dialog.dt-tpv .dt-tpv__page').length >= 1);
   await settleSeen(phone);
+  await phone.$eval('dialog.dt-tpv', d => Promise.all(d.getAnimations().map(a => a.finished)));   // it slides in
   const sheetPhone = await phone.evaluate(() => { const r = s => document.querySelector('dialog.dt-tpv' + s).getBoundingClientRect().toJSON(); return { dlg: r(''), sheet: r(' .dt-tpv__sheet'), use: r(' [data-use-template]'), close: r(' .dt-tpv__close'), sideways: document.querySelector('.dt-tpv__frame').scrollWidth - innerWidth }; });
   check('a tap opens the preview over the whole screen: the picture is in sight without scrolling, the button at the bottom always', sheetPhone.dlg.width === 390 && sheetPhone.dlg.height === 844 && sheetPhone.sheet.top >= 0 && sheetPhone.sheet.bottom < 844 * 0.6 && sheetPhone.sheet.width > 240 && sheetPhone.use.bottom <= 844 && sheetPhone.use.height >= 44 && sheetPhone.close.height >= 44 && sheetPhone.sideways <= 0, JSON.stringify(sheetPhone));
   await shot(phone, 'templates-preview-390.png');

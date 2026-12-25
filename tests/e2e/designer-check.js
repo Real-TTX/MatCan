@@ -947,7 +947,7 @@ async function typeInto(page, text) {
   await sizeButton(fine, 'vergrößern');
   check('and "+" leaves everything as it is, without an undo step', (await seenAs(fine, shrunk)).pt === r5.pt && await undoSize(fine) === fullSteps);
   await fine.keyboard.press('Control+z'); await idle(fine);
-  await fine.click('#dt-ctx button[aria-label="Abstand und Textfeld"]');
+  await E.pressTool(fine, 'Textfeld');
   await fine.selectOption('select[aria-label="Passend machen"]', 'none'); await idle(fine);
   const kept0 = await seenAs(fine, shrunk);
   check('"Nicht verkleinern" keeps the size that is seen', kept0.fit === 'none' && kept0.pt === r0.pt && kept0.w === r0.w && kept0.lines === 1, JSON.stringify(kept0));
@@ -1147,7 +1147,7 @@ async function typeInto(page, text) {
   check('all of it taken back in the field leaves no step', (await typing(fine)).undo === zero && (await nodeOf(fine, plainText)).text === 'Brot und Butter');
 
   current = 'marked words: ';
-  const tool = async name => { await fine.click(`#dt-ctx [aria-label="${name}"]`); await rest(fine); };
+  const tool = async name => { await E.pressTool(fine, name); await rest(fine); };
   await openText(fine, plainText); await keysOf(fine, 'Home', 'Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowRight');
   await tool('Fett');
   f = await typing(fine);
@@ -1164,7 +1164,7 @@ async function typeInto(page, text) {
   await fine.click('.dt-popover input[type=text]'); await fine.waitForTimeout(80);
   f = await typing(fine);
   check('the colour panel leaves the field open and the words marked, also when it has the keys', f.open && !f.keys && f.range.from === 9 && f.range.to === 15 && await fine.evaluate(() => !window.CSS || !CSS.highlights || Array.from(CSS.highlights.get('dt-marked') || []).map(String).join() === 'Butter'), JSON.stringify(f));
-  await fine.fill('.dt-popover input[type=text]', '#1a7f37'); await fine.keyboard.press('Enter'); await rest(fine);
+  await fine.fill('.dt-popover input[type=text]', '#1a7f37'); await rest(fine);
   f = await typing(fine);
   check('a typed colour colours them', /\{"start":9,"end":15,"color":"#1a7f37"\}/.test(f.spans) && (await nodeOf(fine, plainText)).color === '#000000', f.spans);
   await shot(fine, 'designer-1440-marked-words.png');
@@ -1232,6 +1232,20 @@ async function typeInto(page, text) {
   f = await typing(fieldPhone);
   check('a tap on a button styles the marked words and leaves them marked, with the keys', f.spans === '[{"start":4,"end":11,"italic":true}]' && f.marked === 'kleines' && f.keys, JSON.stringify(f));
   await shot(fieldPhone, 'designer-390-text-field.png');
+  // "Mehr" while the keyboard is up: the sheet stands above the keyboard, the words stay marked
+  await press(await fieldPhone.$('#dt-ctx .dt-ctx__more'));
+  await fieldPhone.$eval('#dt-more', m => Promise.all(m.getAnimations().map(a => a.finished)));
+  const sheetAt = await fieldPhone.$eval('#dt-more', m => { const r = m.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; });
+  check('"Mehr" stands above the keyboard and inside the screen', sheetAt.top >= 0 && sheetAt.bottom <= 844 - 330 + 1.5 && sheetAt.left >= 0 && sheetAt.right <= 390, JSON.stringify(sheetAt));
+  await shot(fieldPhone, 'designer-390-text-field-more.png');
+  await press(await fieldPhone.$('#dt-more [aria-label="Unterstrichen"]'));
+  f = await typing(fieldPhone);
+  check('a button in "Mehr" styles the marked words too', f.open && f.spans === '[{"start":4,"end":11,"italic":true,"underline":true}]' && f.marked === 'kleines', JSON.stringify(f));
+  await press(await fieldPhone.$('#dt-more [aria-label="Unterstrichen"]'));
+  const inField = await fieldPhone.$eval('.dt-textedit', x => { const r = x.getBoundingClientRect(); return { x: r.right - 20, y: r.top + r.height / 2 }; });
+  await fieldPhone.touchscreen.tap(inField.x, inField.y); await rest(fieldPhone);
+  check('a tap into the field closes "Mehr" and nothing else', (await typing(fieldPhone)).open && !(await fieldPhone.isVisible('#dt-more')));
+  await mark(fieldPhone, 4, 11); await rest(fieldPhone);
   await press(await fieldPhone.$('#dt-ctx [aria-label="Textfarbe"]')); await fieldPhone.evaluate(() => window.__keyboard(0)); await fieldPhone.waitForTimeout(150);
   f = await typing(fieldPhone); lift = await barAt();
   check('the colour sheet sends the keyboard away, the field stays open with its range', f.open && !f.keys && f.range.from === 4 && f.range.to === 11 && !lift.lifted, JSON.stringify([f, lift]));
@@ -1241,6 +1255,18 @@ async function typeInto(page, text) {
   f = await typing(fieldPhone);
   check('a tap beside closes the sheet and the field, the styles are drawn', !f.open && !(await fieldPhone.$('.dt-popover')) && /kleines\/\/italic\/#2f86f6/.test(await inkOf(fieldPhone, words)), JSON.stringify([f.open, await inkOf(fieldPhone, words)]));
   await fieldPhoneContext.close();
+
+  // a text that grows in a turned group: what nobody touched stays where it is seen
+  current = 'turned group: ';
+  const turned = await lay(fine, [{ kind: 'text', text: 'Kurz', x: 40, y: 40, w: 30, h: 10, fontSize: 20 }, { kind: 'rect', x: 80, y: 60, w: 20, h: 10 }]);
+  await selectIds(fine, turned);
+  await fine.evaluate(() => { const a = window.DtDesigner.app; a.group(); a.setProps([a.sel[0]], { rotation: 30 }); });
+  const cornerOf = id => fine.evaluate(i => { const D = window.DtDesigner, r = D.app.locate(i, false); return D.app.locate(i, false) && D.worldCorners(r.el, r.chain)[0]; }, id);
+  const still0 = await cornerOf(turned[1]);
+  const text0 = await nodeOf(fine, turned[0]);
+  await fine.evaluate(i => { const D = window.DtDesigner; D.text.setSize([i], 60); }, turned[0]); await idle(fine);
+  const still1 = await cornerOf(turned[1]);
+  check('its neighbour does not move when it grows', (await nodeOf(fine, turned[0])).w > text0.w + 5 && near(still0.x, still1.x, 0.01) && near(still0.y, still1.y, 0.01), JSON.stringify([still0, still1, text0.w]));
 
   current = 'small frames: ';
   const tiny = await lay(fine, [{ kind: 'icon', x: 30, y: 30, w: 3, h: 3 }, { kind: 'text', text: 'klein', x: 60, y: 30, w: 30, h: 3.5, fontSize: 8 }, { kind: 'rect', x: 40, y: 60, w: 40, h: 25 }, { kind: 'rect', x: 50, y: 87, w: 20, h: 8 }]);

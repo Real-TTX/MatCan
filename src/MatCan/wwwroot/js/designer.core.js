@@ -412,18 +412,25 @@
     doc.pages.forEach(function (p, pi) { D.walk(p.elements, function (node, list, i, chain) { return fn(node, list, i, chain, pi); }); });
   };
 
-  /** Sets the box of every group to the union of its children (bottom up) and removes groups without children. */
-  D.fixGroups = function (list) {
+  /**
+   * Sets the box of every group to the union of its children (bottom up) and removes groups without children.
+   * steady: a turned or mirrored group turns around the middle of its box, so a child that became larger moves that middle and with it everything in the group. The children are moved back by as much,
+   * so what nobody touched stays where it is seen. Not for a gesture, which computes every frame from where it started.
+   */
+  D.fixGroups = function (list, steady) {
     for (var i = list.length - 1; i >= 0; i--) {
       var g = list[i];
       if (g.type !== 'group') { continue; }
-      D.fixGroups(g.children);
+      D.fixGroups(g.children, steady);
       if (!g.children.length) { list.splice(i, 1); continue; }
       var box = D.unionBox(g.children.map(D.aabb));
+      var middle = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+      var seen = steady && D.chainRotated([g]) && D.groupForward(g, middle);
       g.x = D.round(box.x, 4); g.y = D.round(box.y, 4); g.w = D.round(box.w, 4); g.h = D.round(box.h, 4);
+      if (seen && (Math.abs(seen.x - middle.x) > 0.001 || Math.abs(seen.y - middle.y) > 0.001)) { D.translate(g, seen.x - middle.x, seen.y - middle.y); }
     }
   };
-  D.fixGroupsDoc = function (doc) { doc.pages.forEach(function (p) { D.fixGroups(p.elements); }); };
+  D.fixGroupsDoc = function (doc, steady) { doc.pages.forEach(function (p) { D.fixGroups(p.elements, steady); }); };
 
   /** Depth of nested groups below a node (a node that is no group: 0). */
   D.groupDepth = function (node) {
@@ -870,14 +877,14 @@
 
     /**
      * One change of the document = one undo step. The mutator gets the document and changes it in place.
-     * opts: merge (key: changes with the same key within mergeMs are one step), render ('now' | 'soon' | 'none'), structure (elements, pages or fields added/removed/moved), reason.
+     * opts: steady (a child of a turned group changes its size: the rest of the group stays where it is), merge (key: changes with the same key within mergeMs are one step), render ('now' | 'soon' | 'none'), structure (elements, pages or fields added/removed/moved), reason.
      */
     app.edit = function (mutator, opts) {
       if (!app.editable()) { return false; }
       var o = opts || {};
       pushHistory(o.merge, o.mergeMs);
       mutator(app.doc);
-      D.fixGroupsDoc(app.doc);
+      D.fixGroupsDoc(app.doc, o.steady);
       app.markDirty();
       app.emit('doc', { reason: o.reason || 'edit', render: o.render || 'now', structure: !!o.structure });
       return true;
@@ -1306,7 +1313,7 @@
           Object.keys(p).forEach(function (k) { e[k] = p[k]; });
           D.text.settleSpans(e, p, words);
         });
-      }, { merge: o.merge === false ? undefined : (o.merge || 'props:' + list.join(',') + ':' + (typeof patch === 'function' ? 'fn' : Object.keys(patch).join(','))), mergeMs: o.mergeMs, render: o.render || 'now', structure: !!o.structure, reason: 'props' });
+      }, { steady: true, merge: o.merge === false ? undefined : (o.merge || 'props:' + list.join(',') + ':' + (typeof patch === 'function' ? 'fn' : Object.keys(patch).join(','))), mergeMs: o.mergeMs, render: o.render || 'now', structure: !!o.structure, reason: 'props' });
     };
 
     /** Sets a box (x, y, w, h partly) of one node; a group moves/scales its children. */

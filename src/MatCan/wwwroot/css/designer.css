@@ -578,6 +578,7 @@ polygon.dt-ov-hover.is-locked { stroke-dasharray: 5 4; }
   .dt-more__line { grid-column: 1 / -1; }
   /* words are typed: up to the edge of the keyboard (liftToolbar in designer.canvas.js) */
   .dt-ctx.is-lifted { transform: translateY(calc(-1 * var(--dt-lift, 0px))); z-index: 42; }
+  .dt-ctx.is-lifted .dt-more { bottom: 0; max-height: calc(100dvh - var(--dt-lift, 0px) - var(--dt-tabbar-h) - 2rem); }   /* the moved bar is what the sheet is placed in: over the bar, above the keyboard */
   .dt-stage { padding: 24px 16px; }
   .dt-pages { --dt-thumb-h: 40px; padding-top: 6px; }
   .dt-zoombar { height: 48px; padding-right: var(--mat-space-2); }

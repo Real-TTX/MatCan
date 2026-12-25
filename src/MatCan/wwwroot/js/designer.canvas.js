@@ -1705,8 +1705,11 @@
       f.sample = value;
       f.type = s.type === 'text' && /\n/.test(value) ? 'multiline' : s.type;
       Object.assign(app.element(textEdit.id), box);
-    }, { merge: 'sample:' + s.run, mergeMs: Infinity, render: 'soon', reason: 'field' });
+    }, { steady: true, merge: 'sample:' + s.run, mergeMs: Infinity, render: 'soon', reason: 'field' });
     writing = false;
+    var now = app.element(textEdit.id);        // in a turned group the text was moved so that the group stands still: the box to start from goes along
+    s.base.box.x += now.x - box.x;
+    s.base.box.y += now.y - box.y;
     var step = app.undoStack[app.undoStack.length - 1];
     if (s.steps.indexOf(step) < 0) { s.steps.push(step); }      // another one after a button of the toolbar
     textEdit.field.carries(step);
@@ -1724,7 +1727,7 @@
           var f = D.fieldByKey(doc, s.key);
           if (f) { f.sample = s.sample; f.type = s.type; }
           if (s.base && app.has(edit.id)) { Object.assign(app.element(edit.id), s.base.box); }
-        }, { merge: 'sample:' + s.run, mergeMs: Infinity, reason: 'field' });
+        }, { steady: true, merge: 'sample:' + s.run, mergeMs: Infinity, reason: 'field' });
       }
       if (/\S/.test(s.sample)) { D.toast('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.'); }
     }
