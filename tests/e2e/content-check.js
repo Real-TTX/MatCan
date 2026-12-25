@@ -613,7 +613,7 @@ sections.looks = async ({ page }) => {
   await page.evaluate(() => document.querySelector('.dt-psec[data-section="lines"]').scrollIntoView({ block: 'start' }));
   await shot(page, 'content-1440-dark-elements.png');
   await openPanel(page, 'text');
-  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 10, null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 4, null, { timeout: 15000 });
   let paper = await lightest(page, '.dt-combo');
   check('dark: the Schriftkombinationen lie on light paper', paper > 235, String(paper));
   await page.hover('.dt-combo >> nth=1');

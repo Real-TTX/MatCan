@@ -101,7 +101,9 @@ public sealed class SeriesFromDesignTests(AppTests.AppFactory factory) : Platfor
         Assert.Equal($"/DataLists/Edit/{id}?tab=rows&design={design}", url);
 
         var page = await PageAsync(client, url);
-        Assert.Equal(2, Regex.Matches(page, $"href=\"/Designs/{design}/Designer\"[^>]*>.*?Zurück zum Design").Count);
+        // in the header bar (a phone shows only the word "Design" of it, the label says it all) and below the rows
+        Assert.Matches($"href=\"/Designs/{design}/Designer\" aria-label=\"Zurück zum Design\" data-back-to-design", page);
+        Assert.Matches($"href=\"/Designs/{design}/Designer\">.*?<span>Zurück zum Design</span>", page);
         // the design it came from is chosen in "Spalten aus einem Design übernehmen"
         Assert.Matches($"<option value=\"{design}\" selected>", page);
 

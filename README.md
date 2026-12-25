@@ -25,7 +25,7 @@ MatCan ist ein Docker-Container mit einer PostgreSQL-Datenbank. Es läuft auf de
 - **Designer:** Eine Leiste mit Reitern (Vorlagen, KI, Elemente, Text, Uploads, Fotos, Marke, Ebenen, Kommentare, Daten; KI und Fotos nur, wenn eingeschaltet) und eine Werkzeugleiste, die zur Auswahl passt. Mehrere Seiten je Design, Gruppen, Ebenen, Ausrichten und Einrasten
   mit Abstandshilfen, Kontextmenü mit der rechten Maustaste, Tastenkürzel, Rückgängig, **automatisches Speichern**. Mit Maus, Stift und Finger; auf dem Handy mit Reiterleiste unten.
 - **Elemente und Symbole:** Formen und Linien, Bildrahmen (rund, Herz, Stern …), rund 1 900 Symbole (Lucide) mit deutscher Suche, Flaggen und Siegel, ein **Deko-Paket** mit über 300 eigenen Grafiken (Rahmen, Kränze, Blumen, Konfetti, Ballons, Trenner, Ecken, Muster), **QR-Codes** und Strichcodes (EAN-13, EAN-8, Code 128).
-- **Text:** Überschrift, Zwischenüberschrift, Fließtext und zehn **Schriftkombinationen**; Effekte wie Schatten, Kontur, Hintergrund und Kreisbogen; Listen, Abstände, Unterstreichen, Großbuchstaben; 33 mitgelieferte Schriften (darunter Schreibschriften für Hochzeiten und verspielte für Kinder).
+- **Text:** Überschrift, Zwischenüberschrift, Fließtext und 35 **Schriftkombinationen** nach Anlass; Effekte wie Schatten, Kontur, Hintergrund und Kreisbogen; Listen, Abstände, Unterstreichen, Großbuchstaben; 33 mitgelieferte Schriften (darunter Schreibschriften für Hochzeiten und verspielte für Kinder).
 - **Bilder:** Zuschneiden, Spiegeln, Masken, Rand und Filter (Helligkeit, Kontrast, Sättigung, Unschärfe, Schwarzweiß); Farben mit Verlauf, Markenfarben und Pipette.
 - **Uploads per Drag & Drop und Einfügen:** Bilder und Schriften aus dem Explorer auf die Fläche ziehen oder mit Strg+V einfügen (auch Screenshots und Text); ein **Medienbrowser** zeigt alles mit Vorschau.
 - **Marke:** Markenfarben, Markenschriften und Logos einmal festlegen, im Designer überall bereit.
@@ -62,7 +62,7 @@ Beim ersten Start sind die Vorlagen da, dazu im Ordner **Beispiele** des ersten 
 | ![Start](docs/images/start.png) | ![Vorlagen](docs/images/templates.png) |
 | **Start:** „Was möchtest du heute gestalten?“, Formate mit einem Klick, Vorlagen und zuletzt bearbeitete Designs | **Vorlagen:** eine Kachel je Familie mit den Farben ihrer Varianten, nach Anlass sortiert, mit Suche |
 | ![Kontextmenü](docs/images/context-menu.png) | ![Schriftkombinationen](docs/images/text-combinations.png) |
-| **Kontextmenü** mit der rechten Maustaste: Kopieren, Stil übertragen, Ebene, Ausrichten, Gruppieren, Sperren | **Text:** Überschriften und zehn fertige Schriftkombinationen |
+| **Kontextmenü** mit der rechten Maustaste: Kopieren, Stil übertragen, Ebene, Ausrichten, Gruppieren, Sperren | **Text:** Überschriften und fertige Schriftkombinationen |
 | ![Texteffekte](docs/images/text-effects.png) | ![Medienbrowser](docs/images/media-browser.png) |
 | **Texteffekte:** Schatten, Kontur, Hintergrund, Kreisbogen – mit Vorschau | **Medienbrowser:** Uploads, Flaggen, Siegel, Logos und der Reiter *Deko* (Rahmen, Blumen, Konfetti, Muster …) mit Suche; Bilder auch per Ziehen und Strg+V |
 | ![Design erstellen](docs/images/create-dialog.png) | ![Herunterladen](docs/images/download.png) |
