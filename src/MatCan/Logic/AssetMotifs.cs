@@ -25,7 +25,7 @@ public sealed record AssetMotif(string Key, string Group, string Name, IReadOnly
 }
 
 /// <summary>
-/// The images MatCan ships, as motifs. The pack names its files "Gruppe · Motiv (Farbe)" with a key that ends with the colour (tools/deko): 691 files are 426 drawings. Two drawings may have the
+/// The images MatCan ships, as motifs. The pack names its files "Gruppe · Motiv (Farbe)" with a key that ends with the colour (tools/deko): 707 files are 442 drawings. Two drawings may have the
 /// same name, so the key without its colour tells them apart, not the name.
 /// </summary>
 public static class AssetMotifs
@@ -49,6 +49,9 @@ public static class AssetMotifs
 
     /// <summary>All motifs, by group and name.</summary>
     public static async Task<List<AssetMotif>> AllAsync(Biz biz) => Of(await BuiltIn(biz).OrderBy(a => a.Id).ToListAsync());
+
+    /// <summary>The motifs of one category ("Deko": the coloured drawings of the editor, without flags and seals).</summary>
+    public static async Task<List<AssetMotif>> OfCategoryAsync(Biz biz, string category) => Of(await BuiltIn(biz).Where(a => a.Category == category).OrderBy(a => a.Id).ToListAsync());
 
     /// <summary>The motif an image belongs to, with its other colours; null for an image of a person.</summary>
     public static async Task<AssetMotif?> OfAssetAsync(Biz biz, AssetRow asset)

@@ -48,6 +48,7 @@ public sealed class PermissionTests(AppTests.AppFactory factory) : PlatformTestB
         new("DesignLogic.RevisionsAsync", ItemKind.Design, AccessLevel.View, (biz, id, _) => DesignLogic.RevisionsAsync(biz, id)),
         new("DesignLogic.DuplicateAsync", ItemKind.Design, AccessLevel.View, (biz, id, _) => DesignLogic.DuplicateAsync(biz, id)),
         new("DesignLogic.CopyWithDocumentAsync", ItemKind.Design, AccessLevel.View, (biz, id, _) => DesignLogic.CopyWithDocumentAsync(biz, id, EmptyDocument)),
+        new("DataListLogic.CreateForDesignAsync", ItemKind.Design, AccessLevel.View, (biz, id, _) => DataListLogic.CreateForDesignAsync(biz, id)),
         new("DesignLogic.PlaceAsync", ItemKind.Design, AccessLevel.View, (biz, id, _) => DesignLogic.PlaceAsync(biz, id)),
         new("DesignLogic.ThumbnailHashAsync", ItemKind.Design, AccessLevel.View, (biz, id, _) => DesignLogic.ThumbnailHashAsync(biz, id)),
         new("DesignPackageLogic.ExportAsync", ItemKind.Design, AccessLevel.View, (biz, id, _) => DesignPackageLogic.ExportAsync(biz, id)),

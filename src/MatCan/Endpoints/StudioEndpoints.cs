@@ -91,6 +91,13 @@ public static class StudioEndpoints
             return Results.Json(new { id = copy.Id, name = copy.Name, url = DesignerUrl(copy.Id) }, Web);
         })).RequireAuthorization("SignedIn");
 
+        // -> { id, name, url }: a data list with the fields of the design as columns ("Neue Liste" of the panel Daten); the address opens its rows and knows the way back to the design
+        app.MapPost("/api/designs/{id:long}/new-datalist", (long id, HttpContext http, IAntiforgery antiforgery, Biz biz) => LibraryEndpoints.Guard(http, antiforgery, async () =>
+        {
+            var list = await DataListLogic.CreateForDesignAsync(biz, id);
+            return Results.Json(new { id = list.Id, name = list.Name, url = $"/DataLists/Edit/{list.Id}?tab=rows&design={id}" }, Web);
+        })).RequireAuthorization("SignedIn");
+
         // -> { id }: deletes the design (it can no longer be opened; outputs that use it say so), for "Löschen" on the start page
         app.MapPost("/api/designs/{id:long}/delete", (long id, HttpContext http, IAntiforgery antiforgery, Biz biz) => LibraryEndpoints.Guard(http, antiforgery, async () =>
         {

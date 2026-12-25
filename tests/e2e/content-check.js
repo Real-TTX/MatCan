@@ -79,11 +79,63 @@ sections.elements = async ({ page }) => {
   await openPanel(page, 'elements');
   await page.waitForSelector('.dt-psec[data-section="icons"] .dt-icontile');
   const ids = await page.$$eval('.dt-psec[data-section]', s => s.map(x => x.getAttribute('data-section')));
-  check('the sections are Formen, Linien, Rahmen, Icons, Flaggen, Siegel, Codes and Bildleiste', ids.join('|') === 'shapes|lines|frames|icons|flags|seals|codes|strip', ids.join('|'));
+  check('the sections are Grafiken, Formen, Linien, Rahmen, Icons, Codes, Bildleiste, Flaggen and Siegel', ids.join('|') === 'motifs|shapes|lines|frames|icons|codes|strip|flags|seals', ids.join('|'));
   const titles = await page.$$eval('.dt-psec[data-section] .dt-psec__title', s => s.map(x => x.textContent.trim()));
-  check('every section has a German title', titles.join('|') === 'Formen|Linien|Rahmen für Bilder|Icons|Flaggen|Siegel|Codes|Bildleiste', titles.join('|'));
-  check('every section with more tiles than it shows has "Alle anzeigen"', (await page.$$('[data-show-all]')).length >= 6);
+  check('every section has a German title', titles.join('|') === 'Grafiken|Formen|Linien|Rahmen für Bilder|Icons|Codes|Bildleiste|Flaggen|Siegel', titles.join('|'));
+  check('every section with more tiles than it shows has "Alle anzeigen"', (await page.$$('[data-show-all]')).length >= 7);
   await shot(page, 'content-1440-elements.png');
+
+  // Grafiken: the coloured motifs that ship with the app, first in the panel
+  const motifNames = () => page.$$eval('.dt-psec[data-section="motifs"] .dt-motif__tile', t => t.map(x => x.title));
+  const groupChips = await page.$$eval('.dt-psec[data-section="motifs"] .dt-chiprow__chip', c => c.map(x => x.textContent));
+  check('Grafiken begins with the groups of the pack as chips', groupChips[0] === 'Motive' && groupChips.length >= 10 && ['Rahmen', 'Herzen', 'Muster'].every(g => groupChips.includes(g)), groupChips.join('|'));
+  const overview = await motifNames();
+  check('and shows twelve motifs of several groups, drawn at once', overview.length === 12 && new Set(await page.$$eval('.dt-psec[data-section="motifs"] .dt-motif', t => t.map(x => x.getAttribute('data-group')))).size >= 4, overview.join(','));
+  check('their pictures are loaded', await page.waitForFunction(() => Array.from(document.querySelectorAll('.dt-psec[data-section="motifs"] .dt-motif__thumb img')).every(i => i.complete && i.naturalWidth > 0), null, { timeout: 8000 }).then(() => true, () => false));
+  await page.click('.dt-motif[data-motif="deko-konfetti-torte"] .dt-motif__tile');
+  await settle(page);
+  const cake = await el(page, await sel0(page));
+  const steps = await undoDepth(page);
+  check('a click puts the motif in the middle of the page, at its own proportions', cake && cake.type === 'image' && /^deko-konfetti-torte/.test(cake.source.asset) && near(cake.x + cake.w / 2, 75, 0.3) && near(cake.y + cake.h / 2, 50, 0.3), JSON.stringify(cake && { a: cake.source, x: cake.x, y: cake.y }));
+  await undo(page);
+  check('that was one undo step', (await undoDepth(page)) === steps - 1 && !(await el(page, cake.id)));
+  // the colours of a motif: the dots below it
+  await page.click('.dt-motif[data-motif="deko-konfetti-torte"] .dt-motif__dots');
+  await page.waitForSelector('.dt-motifpop .dt-motif__tile');
+  const colours = await page.$$eval('.dt-motifpop .dt-motifpop__name', n => n.map(x => x.textContent));
+  await shot(page, 'content-1440-elements-motif-colours.png');
+  const second = await page.$$eval('.dt-motifpop .dt-motif__tile', t => t[1].getAttribute('data-key'));
+  await page.click('.dt-motifpop .dt-motif__tile >> nth=1');
+  await settle(page);
+  check('the dots of a motif open its colours, a click takes the drawing in that colour', colours.length >= 2 && (await el(page, await sel0(page))).source.asset === second && !(await page.isVisible('.dt-motifpop')), colours.join(',') + ' ' + second);
+  check('and the tile keeps the colour that was chosen', (await page.getAttribute('.dt-motif[data-motif="deko-konfetti-torte"] .dt-motif__tile', 'data-key')) === second);
+  await undo(page);
+  const place = await fromDoc(page, { x: 40, y: 60 });
+  await drag(page, await centre(page, page.locator('.dt-motif[data-motif="deko-motive-teddy"] .dt-motif__tile')), place);
+  await settle(page);
+  const teddy = await el(page, await sel0(page));
+  check('a motif dragged onto the page lands where it is dropped', teddy && teddy.source && teddy.source.asset === 'deko-motive-teddy' && near(teddy.x + teddy.w / 2, 40, 1.5) && near(teddy.y + teddy.h / 2, 60, 1.5), JSON.stringify(teddy && { a: teddy.source, x: teddy.x, y: teddy.y }));
+  await undo(page);
+  // all of them, a page at a time, and one group
+  await page.click('[data-show-all="motifs"]');
+  await page.waitForFunction(() => document.querySelectorAll('.dt-motifs--3 .dt-motif').length >= 48);
+  const allMotifs = parseInt(await page.textContent('.dt-backbtn__count'), 10);
+  const firstPage = await page.$$eval('.dt-motifs--3 .dt-motif', t => t.length);
+  check('"Alle anzeigen" of Grafiken counts them all and draws the first page only', allMotifs > 400 && firstPage < 200, allMotifs + ' / ' + firstPage);
+  await page.evaluate(() => { const b = document.getElementById('dt-panel-body'); b.scrollTop = b.scrollHeight; });
+  check('scrolling to the end loads the next page', await page.waitForFunction(n => document.querySelectorAll('.dt-motifs--3 .dt-motif').length > n, firstPage, { timeout: 5000 }).then(() => true, () => false));
+  const unique = await page.$$eval('.dt-motifs--3 .dt-motif', t => ({ n: t.length, u: new Set(t.map(x => x.getAttribute('data-motif'))).size }));
+  check('no motif comes twice', unique.n === unique.u, JSON.stringify(unique));
+  await page.click('.dt-chiprow__chip[data-chip="Rahmen"]');
+  await page.waitForFunction(() => { const t = Array.from(document.querySelectorAll('.dt-motifs--3 .dt-motif')); return t.length && t.every(x => x.getAttribute('data-group') === 'Rahmen'); });
+  check('a chip shows one group and its number', (await page.getAttribute('.dt-chiprow__chip[data-chip="Rahmen"]', 'aria-pressed')) === 'true' && parseInt(await page.textContent('.dt-backbtn__count'), 10) < 60);
+  await page.click('.dt-backbtn');
+  await page.waitForSelector('.dt-psec[data-section="motifs"]');
+  await page.click('.dt-psec[data-section="motifs"] .dt-chiprow__chip[data-chip="Motive"]');
+  await page.waitForFunction(() => { const t = Array.from(document.querySelectorAll('.dt-motifs--3 .dt-motif')); return t.length && t.every(x => x.getAttribute('data-group') === 'Motive'); });
+  check('a chip of the overview opens its group', (await page.getAttribute('.dt-chiprow__chip[data-chip="Motive"]', 'aria-pressed')) === 'true');
+  await page.click('.dt-backbtn');
+  await page.waitForSelector('.dt-psec[data-section="shapes"]');
 
   // every shape tile inserts its element
   const shapeTiles = [['rect', t => t.shape === 'rect'], ['rounded', t => t.shape === 'rect' && t.radius > 0], ['ellipse', t => t.shape === 'ellipse'], ['triangle', t => t.shape === 'triangle'], ['diamond', t => t.shape === 'diamond'], ['pentagon', t => t.shape === 'pentagon'], ['hexagon', t => t.shape === 'hexagon'], ['star', t => t.shape === 'star' && t.points === 5]];
@@ -178,6 +230,15 @@ sections.elements = async ({ page }) => {
   await search.fill('herz');
   await page.waitForSelector('.dt-icontile[data-icon="heart"]');
   let r = await resultTiles();
+  for (const [word, name] of [['Torte', 'Geburtstagstorte'], ['Tannenbaum', 'Tannenbaum'], ['Ballon', 'Ballon'], ['Herz', 'Herz'], ['Blume', 'Blumenkranz'], ['Stern', 'Stern'], ['Auto', 'Auto mit L-Schild'], ['Pizza', 'Pizza'], ['Tannenbäume', 'Tannenbaum'], ['Weihnachtsbaum', 'Tannenbaum'], ['kuerbis', 'Kürbis']]) {
+    await search.fill(word);
+    const found = await page.evaluate(() => { const s = document.querySelector('.dt-presults [data-section]'); return { section: s && s.getAttribute('data-section'), names: s ? Array.from(s.querySelectorAll('.dt-motif__tile')).slice(0, 3).map(t => t.title) : [] }; });
+    check(`the search "${word}" shows coloured motifs first`, found.section === 'motifs' && found.names.includes(name), JSON.stringify(found));
+  }
+  await shot(page, 'content-1440-elements-search.png');
+  await search.fill('herz');
+  await page.waitForSelector('.dt-icontile[data-icon="heart"]');
+  r = await resultTiles();
   check('the search "herz" finds the heart icon (German word), the heart shape and the heart frame', await page.isVisible('.dt-icontile[data-icon="heart"]') && r.some(x => x.startsWith('shapes:')) && r.some(x => x.startsWith('frames:')), r.join(' '));
   await search.fill('käse');
   await page.waitForSelector('.dt-psec[data-section="icons"] .dt-icontile');
@@ -197,7 +258,10 @@ sections.elements = async ({ page }) => {
   check('the search finds a flag by its name (Schweiz)', await page.isVisible('.dt-asset[data-key="flag-ch"]'));
   await search.fill('zzzzqq');
   await page.waitForSelector('.dt-presults .dt-empty');
-  check('nothing found says so', (await page.textContent('.dt-presults .dt-empty')).includes('Nichts gefunden'));
+  check('nothing found says so in one sentence', (await page.textContent('.dt-presults .dt-empty')) === 'Nichts gefunden zu „zzzzqq“.');
+  await page.click('.dt-presults .dt-clearsearch');
+  await page.waitForSelector('.dt-psec[data-section="shapes"]');
+  check('"Suche löschen" brings the panel back and the search field is ready', (await page.inputValue('.dt-psearch')) === '' && await page.evaluate(() => document.activeElement.classList.contains('dt-psearch')));
   await search.fill('kuh');
   await page.waitForSelector('.dt-psec[data-section="icons"] .dt-icontile');
   check('more German words work: "kuh" finds icons', (await page.$$('.dt-psec[data-section="icons"] .dt-icontile')).length >= 2);
@@ -208,15 +272,26 @@ sections.elements = async ({ page }) => {
   await page.click('[data-show-all="icons"]');
   await page.waitForSelector('.dt-icongrid .dt-icontile');
   await page.waitForTimeout(500);
-  const first = await page.$$eval('.dt-icongrid .dt-icontile', t => t.length);
   const library = await page.evaluate(() => Object.keys(window.DtDesigner.icons.library().icons).length);
   check('the icon library has about 1 900 icons', library >= 1800, String(library));
-  check('the grid draws only a first batch (not all icons at once)', first >= 50 && first < 400, String(first));
+  const themes = await page.evaluate(() => { const D = window.DtDesigner; const lib = D.icons.library(); return { chips: Array.from(document.querySelectorAll('.dt-chiprow__chip')).map(c => c.textContent), wrong: D.iconThemes.flatMap(t => t.names.filter((n, i) => !lib.icons[n] || t.names.indexOf(n) !== i).map(n => t.id + ':' + n)) }; });
+  check('"Alle anzeigen" of Icons starts with themes (Beliebt, Feste, Essen ...), "Alle" last', themes.chips[0] === 'Beliebt' && ['Feste', 'Essen', 'Kontakt', 'Verkehr', 'Natur', 'Pfeile'].every(t => themes.chips.includes(t)) && themes.chips[themes.chips.length - 1] === 'Alle', themes.chips.join('|'));
+  check('every icon of the themes exists in the library, once per theme', themes.wrong.length === 0, themes.wrong.join(','));
+  const iconsShown = () => page.$$eval('.dt-icongrid .dt-icontile', t => t.map(x => x.getAttribute('data-icon')));
+  check('the first icons are the ones people use, not the alphabet', (await iconsShown()).slice(0, 3).join() === 'star,heart,sun');
+  await shot(page, 'content-1440-elements-icons-theme.png');
+  await page.click('.dt-chiprow__chip[data-chip="essen"]');
+  const food = await iconsShown();
+  check('a theme shows its own icons and their number', food[0] === 'utensils' && food.includes('pizza') && !food.includes('star') && parseInt(await page.textContent('.dt-backbtn__count'), 10) === food.length, food.length + ' ' + food.slice(0, 5).join(','));
+  await page.click('.dt-chiprow__chip[data-chip=""]');
+  await page.waitForTimeout(500);
+  const allFirst = (await iconsShown()).length;
+  check('"Alle" draws only a first batch (not all icons at once)', allFirst >= 50 && allFirst < 400, String(allFirst));
   check('the back arrow shows the number of icons', parseInt(await page.textContent('.dt-backbtn__count'), 10) === library);
   await page.evaluate(() => { const b = document.getElementById('dt-panel-body'); b.scrollTop = b.scrollHeight; });
   await page.waitForTimeout(600);
   const more = await page.$$eval('.dt-icongrid .dt-icontile', t => t.length);
-  check('scrolling to the end draws the next batch', more > first, first + ' -> ' + more);
+  check('scrolling to the end draws the next batch', more > allFirst, allFirst + ' -> ' + more);
   const every = await page.evaluate(() => { const D = window.DtDesigner; const lib = D.icons.library(); return Object.keys(D.iconWordsDe).every(w => D.iconWordsDe[w].every(n => lib.icons[n])); });
   check('every icon named by the list of German search words exists in the library', every);
   const wordCount = await page.evaluate(() => Object.keys(window.DtDesigner.iconWordsDe).length);
@@ -259,13 +334,24 @@ sections.text = async ({ page }) => {
   await openPanel(page, 'text');
   await page.waitForSelector('.dt-combo');
   const combos = await page.$$eval('.dt-combo', c => c.map(x => x.getAttribute('data-combo')));
-  check('there are ten Schriftkombinationen', combos.length === 10, combos.join(','));
-  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 10, null, { timeout: 15000 });
-  check('every combination has a preview drawn by the engine', (await page.$$('.dt-combo__thumb svg')).length === 10);
+  check('there are at least thirty Schriftkombinationen, every one once', combos.length >= 30 && new Set(combos).size === combos.length, combos.length + ': ' + combos.join(','));
+  const occasions = await page.$$eval('.dt-combolist__title', t => t.map(x => x.textContent));
+  check('they stand under an occasion', ['Geburtstag', 'Hochzeit', 'Feste', 'Kinder', 'Social Media', 'Laden', 'Business'].join('|') === occasions.join('|'), occasions.join('|'));
+  // the previews are drawn when they come into view
+  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 4, null, { timeout: 15000 });
+  check('only the previews near the view are drawn at first', (await page.$$('.dt-combo__thumb svg')).length < combos.length);
+  await shot(page, 'content-1440-text-panel.png');
+  for (const id of combos) { await page.locator(`.dt-combo[data-combo="${id}"]`).scrollIntoViewIfNeeded(); await page.waitForSelector(`.dt-combo[data-combo="${id}"] svg`, { timeout: 15000 }); }
+  check('every combination has a preview drawn by the engine', (await page.$$('.dt-combo__thumb svg')).length === combos.length);
+  await page.click('.dt-chiprow__chip:text-is("Hochzeit")');
+  const wedding = await page.$$eval('.dt-combo', c => c.map(x => x.getAttribute('data-combo')));
+  check('a chip shows the combinations of one occasion', wedding.length >= 3 && wedding.every(id => id.startsWith('hochzeit')), wedding.join(','));
+  await page.waitForFunction(() => [...document.querySelectorAll('.dt-combo__thumb')].every(t => t.querySelector('svg')), null, { timeout: 15000 });
+  await shot(page, 'content-1440-text-hochzeit.png');
+  await page.click('.dt-chiprow__chip:text-is("Alle")');
   const names = await page.$$eval('.dt-combo', c => c.map(x => x.getAttribute('title')));
   check('they are named SALE −30 %, Frisch vom Markt, Angebot der Woche, Neu eingetroffen, Hausgemacht, Regional & frisch, Danke!, Einladung, Öffnungszeiten, Tagesangebot',
     ['SALE −30 %', 'Frisch vom Markt', 'Angebot der Woche', 'Neu eingetroffen', 'Hausgemacht', 'Regional & frisch', 'Danke!', 'Einladung', 'Öffnungszeiten', 'Tagesangebot'].every(n => names.includes(n)), names.join('|'));
-  await shot(page, 'content-1440-text-panel.png');
   const fonts = await page.evaluate(() => window.DtDesigner.app.fontIndex.map(f => f.family));
   let allFontsBundled = true;
   let allCentred = true;
@@ -287,10 +373,45 @@ sections.text = async ({ page }) => {
   check('every combination only uses fonts that ship with the app', allFontsBundled, detail.join(' | '));
   check('every combination is centred and fits on the page (at most 70 % of its width)', allCentred, detail.join(' | '));
   const warnings = await page.evaluate(() => window.DtDesigner.app.warnings.filter(w => w.kind === 'engine').map(w => w.text));
-  check('the engine draws all ten combinations without a warning', warnings.length === 0, warnings.join('|'));
-  await shot(page, 'content-1440-combos-inserted.png');
+  check('the engine draws all combinations without a warning', warnings.length === 0, warnings.join('|'));
   await undo(page);
-  check('undo takes the last combination away in one step', (await state(page)).elements.length === 9);
+  check('undo takes the last combination away in one step', (await state(page)).elements.length === combos.length - 1);
+  // no words are cut or wrapped by accident: every text of every combination has the lines it was written with
+  const wrapped = await page.evaluate(() => {
+    const out = [];
+    window.DtDesigner.textCombos.list.forEach(c => c.items.filter(i => i.type === 'text' && !i.curve).forEach(i => {
+      const lines = window.DtEngine.layoutText({ ...i, unit: 'mm', width: i.w, height: i.h }).lines.length;
+      if (lines !== i.text.split('\n').length) { out.push(c.id + ': ' + i.text + ' (' + lines + ')'); }
+    }));
+    return out;
+  });
+  check('no text of a combination breaks into more lines than it was written with', wrapped.length === 0, wrapped.join(' | '));
+  // a dark page: what stands on the page itself is light, what stands on a plate of the combination keeps its colour; still one undo step
+  await page.evaluate(() => { const a = window.DtDesigner.app; a.select(a.elements().map(x => x.id)); a.deleteSelection(); a.edit(doc => { doc.pages[0].background.color = '#14213d'; }); });
+  await settle(page);
+  const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ground = lum('#14213d');
+  const faint = [];
+  for (const id of combos.filter(c => !['hausgemacht', 'tages', 'feste-silvester', 'feste-sommer', 'laden-rabatt'].includes(c))) {
+    await page.click(`.dt-combo[data-combo="${id}"]`);
+    await settle(page);
+    const g = await el(page, await sel0(page));
+    const plates = [];
+    g.children.forEach(n => {
+      const x = n.x + n.w / 2;
+      const y = n.y + n.h / 2;
+      if (n.type === 'shape' && n.fill && n.h > g.h * 0.1 && n.w > g.w * 0.1) { plates.push(n); return; }
+      if (n.type === 'text' && !plates.some(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) && (lum(n.color) + 0.05) / (ground + 0.05) < 4.5) { faint.push(id + ': ' + n.text + ' ' + n.color); }
+    });
+    await undo(page);
+  }
+  check('on a dark page the words of a combination are light enough to read (4.5 : 1)', faint.length === 0 && (await state(page)).elements.length === 0, faint.join(' | '));
+  await page.click('.dt-combo[data-combo="hochzeit-namen"]');
+  await settle(page);
+  await shot(page, 'content-1440-combo-dark-page.png');
+  await undo(page);
+  await undo(page);
+  await undo(page);
   // a drop puts it at the point
   await page.evaluate(() => { const a = window.DtDesigner.app; a.select(a.elements().map(x => x.id)); a.deleteSelection(); });
   await settle(page);
@@ -492,7 +613,7 @@ sections.looks = async ({ page }) => {
   await page.evaluate(() => document.querySelector('.dt-psec[data-section="lines"]').scrollIntoView({ block: 'start' }));
   await shot(page, 'content-1440-dark-elements.png');
   await openPanel(page, 'text');
-  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 10, null, { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 4, null, { timeout: 15000 });
   let paper = await lightest(page, '.dt-combo');
   check('dark: the Schriftkombinationen lie on light paper', paper > 235, String(paper));
   await page.hover('.dt-combo >> nth=1');
@@ -1698,6 +1819,47 @@ sections.viewer = async ({ accounts, browser }) => {
 };
 
 // ================================================================================================ 15. phone 390 x 844: sheets, toolbar, crop
+sections.series = async ({ page }) => {
+  current = 'series: ';
+  const name = 'Tischkarte ' + Date.now();
+  const id = await fresh(page, { preset: 'price-tag', name });
+  await openPanel(page, 'data');
+  // without a field there is nothing a list could hold: the button leads to the first one
+  await page.click('.dt-data__newlist');
+  check('"Neue Liste" of a design without fields opens the form of a new field', await page.isVisible('.dt-fieldform--new') && await page.evaluate(() => !!document.activeElement.closest('.dt-fieldform--new')) && /Designer/.test(page.url()));
+  await page.fill('.dt-fieldform--new input[aria-label="Schlüssel"]', 'Name');
+  await page.click('.dt-fieldform--new .mat-btn--primary');
+  await page.evaluate(() => { const a = window.DtDesigner.app; a.addField({ key: 'Preis', label: 'Preis', type: 'price', sample: '2.5' }); });
+  await settle(page);
+  // the last change is not saved yet: the list has it all the same
+  await Promise.all([page.waitForURL(/\/DataLists\/Edit\/\d+\?tab=rows/), page.click('.dt-data__newlist')]);
+  const listId = page.url().match(/Edit\/(\d+)/)[1];
+  await page.waitForSelector('.dt-grid table');
+  const grid = await page.textContent('.dt-grid table thead');
+  check('it makes a list named like the design with its fields as columns and opens the rows', (await page.textContent('h1')).trim() === name && grid.includes('{{Name}}') && grid.includes('{{Preis}}'), grid.replace(/\s+/g, ' '));
+  await shot(page, 'series-1440-rows.png');
+  await page.click('.dt-grid button:has-text("Zeile hinzufügen")');
+  await page.locator('.dt-grid tbody .dt-cell input, .dt-grid tbody input.dt-cell, .dt-grid tbody [data-key="Name"] input').first().fill('Frau Sommer');
+  await page.click('.dt-grid button:has-text("Speichern")');
+  await page.waitForFunction(() => /1 Zeile/.test(document.querySelector('.dt-grid').textContent));
+  await page.waitForTimeout(600);
+  await Promise.all([page.waitForURL(new RegExp(`/Designs/${id}/Designer`)), page.click('[data-back-to-design]')]);
+  await page.waitForFunction(() => window.DtDesigner && window.DtDesigner.app && window.DtDesigner.app.preview.rows.length === 1, null, { timeout: 15000 });
+  check('"Zurück zum Design" opens the editor with the new list in the preview', await page.evaluate(l => window.DtDesigner.app.preview.listId === l && window.DtDesigner.app.computeValues().Name === 'Frau Sommer', Number(listId)));
+  await openPanel(page, 'data');
+  check('the panel has the rows of the list one click away', (await page.getAttribute('.dt-data__rows', 'href')) === `/DataLists/Edit/${listId}?tab=rows&design=${id}`);
+  await Promise.all([page.waitForURL(/\/Outputs\/Create/), page.click('.dt-data__output')]);
+  check('"Serienausgabe erstellen" opens the form with this design and this list', (await page.inputValue('#Input_DesignId')) === String(id) && (await page.inputValue('#Input_DataListId')) === listId, page.url());
+  await shot(page, 'series-1440-create.png');
+  // the page of a new list
+  await page.goto(base + '/DataLists/Edit');
+  check('a new data list has no "Löschen"', !(await page.$$eval('main button, main a', b => b.map(x => x.textContent.trim()))).includes('Löschen'));
+  await page.goto(`${base}/DataLists/Edit/${listId}?tab=columns`);
+  const groups = await page.$$eval('select[name="DesignId"] optgroup', g => g.map(x => x.label));
+  check('"Spalten aus einem Design übernehmen" offers the own designs first, the templates in a group of their own', groups[0] === 'Meine Designs' && groups[groups.length - 1] === 'Vorlagen', groups.join('|'));
+  check('and it has no way back to a design when it was not opened from one', !(await page.$('[data-back-to-design]')));
+};
+
 sections.phone = async ({ browser, accounts }) => {
   current = 'phone: ';
   const phoneContext = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

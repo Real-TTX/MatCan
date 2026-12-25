@@ -10,7 +10,7 @@ namespace MatCan.Logic;
 /// of a word while it is still being typed, and one typing mistake in a word of five letters or more ("Einladug"). Every word of the question has to fit somewhere; a word no template knows (a name, a place) is
 /// left out when the others fit well. Pure functions; the words of a set of templates
 /// are kept by their content (<see cref="IndexOf"/>), so a search over the ~700 templates costs a few milliseconds.
-/// The design assistant has its own ranking (<see cref="AiTemplateSearch"/>): it wants the best few, guesses more and tells the model how sure it is.
+/// The motifs of the editor are searched with the same understanding of words (<see cref="MotifSearch"/>). The design assistant has its own ranking (<see cref="AiTemplateSearch"/>): it wants the best few, guesses more and tells the model how sure it is.
 /// </summary>
 public static class TemplateSearch
 {
@@ -310,7 +310,7 @@ public static class TemplateSearch
     // ------------------------------------------------------------------------------------------------ a word of the question, understood
 
     /// <summary>One reading of a word of the question: the words of the templates it fits with how well, or (a compound nobody has as one word) its parts, which all have to fit.</summary>
-    private sealed record Reading(IReadOnlyList<Dictionary<string, double>> Parts, double Factor);
+    internal sealed record Reading(IReadOnlyList<Dictionary<string, double>> Parts, double Factor);
 
     private static Dictionary<string, double> Fits(string token, IReadOnlySet<string> vocabulary)
     {
@@ -331,7 +331,7 @@ public static class TemplateSearch
     /// The readings of a word: as it is; as a compound of two known words; and when neither gives anything, the known words that differ by one typing mistake. A guess is only made towards
     /// <paramref name="strong"/> words (names, tags, occasions ...), never towards one that only stands in a description.
     /// </summary>
-    private static List<Reading> Read(string token, IReadOnlySet<string> all, IReadOnlySet<string> strong)
+    internal static List<Reading> Read(string token, IReadOnlySet<string> all, IReadOnlySet<string> strong)
     {
         var readings = new List<Reading>();
         var direct = Fits(token, all);
@@ -386,7 +386,7 @@ public static class TemplateSearch
         return readings;
     }
 
-    private static double Best(string[] words, Dictionary<string, double> fits)
+    internal static double Best(string[] words, Dictionary<string, double> fits)
     {
         var best = 0.0;
         foreach (var word in words)

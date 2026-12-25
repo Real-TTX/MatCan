@@ -3,11 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace MatCan.Pages.Outputs;
 
-/// <summary>A new output. <c>?designId=</c> preselects the design (the "Serienausgabe" button of the designer links here).</summary>
+/// <summary>A new output. <c>?designId=</c> preselects the design and <c>&amp;listId=</c> the data list (the "Serienausgabe" button of the designer links here with the list of its preview).</summary>
 public sealed class CreateModel(Biz biz) : OutputFormPage(biz)
 {
     [BindProperty(SupportsGet = true)]
     public long? DesignId { get; set; }
+
+    [BindProperty(SupportsGet = true)]
+    public long? ListId { get; set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -21,6 +24,12 @@ public sealed class CreateModel(Biz biz) : OutputFormPage(biz)
             Input.DesignId = id;
             Input.Name = design is null ? "" : $"{design.Name} – Serienausgabe";
             Input.Dpi = (await DesignLogic.DocumentAsync(Biz, id)).Dpi;
+        }
+
+        // only one the person may see is among the choices: any other address says nothing
+        if (ListId is { } list && ListItems.Any(l => l.Value == list.ToString(System.Globalization.CultureInfo.InvariantCulture)))
+        {
+            Input.DataListId = list;
         }
 
         return Page();

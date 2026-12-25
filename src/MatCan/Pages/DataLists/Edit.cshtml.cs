@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using MatCan.Controls;
 using MatCan.Core.Data;
 using MatCan.Data.Entities;
 using MatCan.Logic;
@@ -77,6 +78,10 @@ public sealed class EditModel(Biz biz) : PageModelBase
 
     [BindProperty(SupportsGet = true)]
     public long? AiRun { get; set; }
+
+    /// <summary>The design whose editor the person comes from (<c>?design=</c>): the page then has a way back to it, on every tab and after every save.</summary>
+    [BindProperty(SupportsGet = true, Name = "design")]
+    public long? From { get; set; }
 
     public DataList? List { get; private set; }
 
@@ -157,7 +162,7 @@ public sealed class EditModel(Biz biz) : PageModelBase
         {
             var saved = await DataListLogic.SaveGeneralAsync(biz, Id, new DataListLogic.ListInput(Input.Name, Input.Description, Input.ContainsPersonalData));
             Flash(Id is null ? "Die Datenliste ist angelegt. Lege jetzt die Spalten fest." : "Die Datenliste ist gespeichert.");
-            return RedirectToPage("/DataLists/Edit", new { id = saved.Id, tab = Id is null ? "columns" : "general" });
+            return RedirectToPage("/DataLists/Edit", new { id = saved.Id, tab = Id is null ? "columns" : "general", design = From });
         }
         catch (BizException ex)
         {
@@ -214,7 +219,7 @@ public sealed class EditModel(Biz biz) : PageModelBase
                 .Select(c => ColumnDefs.Clean(c.Key?.Trim() ?? "", c.Label, c.Type, c.Decimals, c.Category)).ToList();
             await DataListLogic.SaveColumnsAsync(biz, Id ?? 0, columns);
             Flash("Die Spalten sind gespeichert.");
-            return RedirectToPage(new { id = Id, tab = "columns" });
+            return RedirectToPage(new { id = Id, tab = "columns", design = From });
         }
         catch (BizException ex)
         {
@@ -228,7 +233,7 @@ public sealed class EditModel(Biz biz) : PageModelBase
         if (DesignId is null)
         {
             FlashError("Bitte wähle ein Design aus.");
-            return RedirectToPage(new { id = Id, tab = "columns" });
+            return RedirectToPage(new { id = Id, tab = "columns", design = From });
         }
 
         try
@@ -241,7 +246,7 @@ public sealed class EditModel(Biz biz) : PageModelBase
             FlashError(ex.Message);
         }
 
-        return RedirectToPage(new { id = Id, tab = "columns" });
+        return RedirectToPage(new { id = Id, tab = "columns", design = From });
     }
 
     // ------------------------------------------------------------------------------------------------ post: import
@@ -295,12 +300,12 @@ public sealed class EditModel(Biz biz) : PageModelBase
         {
             var count = await DataListLogic.ImportAsync(biz, Id ?? 0, new DataListLogic.ImportRequest(CsvText ?? "", HasHeader, Mapping, ImportMode == "replace"));
             Flash(count == 1 ? "Eine Zeile ist importiert." : $"{count} Zeilen sind importiert.");
-            return RedirectToPage(new { id = Id, tab = "rows" });
+            return RedirectToPage(new { id = Id, tab = "rows", design = From });
         }
         catch (BizException ex)
         {
             FlashError(ex.Message);
-            return RedirectToPage(new { id = Id, tab = "import" });
+            return RedirectToPage(new { id = Id, tab = "import", design = From });
         }
     }
 
@@ -322,7 +327,13 @@ public sealed class EditModel(Biz biz) : PageModelBase
             await ItemLogic.VisitAsync(biz, Data.Entities.ItemKind.DataList, id);
 
             RowCount = await DataListLogic.RowCountAsync(biz, id);
-            DesignItems = [.. (await DesignLogic.ChoicesAsync(biz)).Select(c => new SelectListItem(string.IsNullOrEmpty(c.Detail) ? c.Name : $"{c.Name} ({c.Detail})", c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
+            DesignItems = Options.From(await DesignChoices.ForSeriesAsync(biz, also: From));
+        }
+
+        // an address that names a design the person may not see has no way back
+        if (From is { } design && await DesignLogic.GetAsync(biz, design) is null)
+        {
+            From = null;
         }
 
         var title = List?.Name ?? "Neue Datenliste";

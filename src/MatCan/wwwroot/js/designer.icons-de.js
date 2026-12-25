@@ -74,6 +74,41 @@
     'glanz': ['sparkles', 'sparkle'], 'funkeln': ['sparkles', 'sparkle'], 'tipp': ['lightbulb', 'sparkles'], 'wichtig': ['circle-alert', 'star'], 'favorit': ['heart', 'star'], 'beliebt': ['heart', 'star', 'flame'],
   };
 
+  /**
+   * The icons people use, by theme and picked by hand: the chips of "Icons: Alle anzeigen". The library itself is sorted by English names and begins with alarm clocks and alignment marks, which nobody puts on a
+   * card. The same order (first the common ones, then theme by theme, then the rest) is used wherever all icons are listed. A browser check keeps every name valid.
+   */
+  D.iconThemes = [
+    { id: 'beliebt', label: 'Beliebt', names: ['star', 'heart', 'sun', 'phone', 'mail', 'map-pin', 'clock', 'calendar', 'shopping-cart', 'tag', 'percent', 'leaf', 'check', 'arrow-right', 'gift', 'coffee', 'wine', 'cake', 'house', 'info',
+      'sparkles', 'party-popper', 'balloon', 'flower', 'utensils', 'pizza', 'music', 'camera', 'crown', 'trophy', 'truck', 'car', 'bike', 'paw-print', 'tree-pine', 'snowflake', 'flame', 'users', 'book-open', 'globe', 'wifi', 'euro',
+      'megaphone', 'thumbs-up', 'lightbulb', 'bell', 'key', 'award', 'qr-code', 'face-slightly-smiling'] },
+    { id: 'feste', label: 'Feste', names: ['cake', 'party-popper', 'balloon', 'gift', 'cake-slice', 'cupcake', 'sparkles', 'crown', 'gem', 'heart', 'calendar-heart', 'church', 'martini', 'wine', 'beer', 'music', 'mic-vocal', 'guitar', 'drum', 'disc-3',
+      'drama', 'venetian-mask', 'ferris-wheel', 'roller-coaster', 'ticket', 'popcorn', 'lollipop', 'candy', 'candy-cane', 'tree-pine', 'snowflake', 'star', 'egg', 'rabbit', 'ghost', 'ribbon', 'trophy', 'medal', 'camera', 'mail-open'] },
+    { id: 'essen', label: 'Essen', names: ['utensils', 'coffee', 'pizza', 'hamburger', 'sandwich', 'croissant', 'wheat', 'egg-fried', 'salad', 'soup', 'cooking-pot', 'chef-hat', 'fish', 'shrimp', 'drumstick', 'beef', 'ham', 'carrot', 'broccoli', 'leafy-green',
+      'apple', 'banana', 'cherry', 'grape', 'citrus', 'nut', 'bean', 'cake-slice', 'cupcake', 'donut', 'cookie', 'ice-cream-cone', 'ice-cream-bowl', 'popsicle', 'candy', 'milk', 'cup-soda', 'glass-water', 'wine', 'bottle-wine', 'beer', 'martini',
+      'vegan', 'wheat-off', 'milk-off', 'hand-platter'] },
+    { id: 'kontakt', label: 'Kontakt', names: ['phone', 'smartphone', 'mail', 'at-sign', 'globe', 'map-pin', 'house', 'building', 'store', 'clock', 'calendar-days', 'message-circle', 'message-square-text', 'send', 'phone-call', 'mail-open', 'mailbox', 'printer',
+      'headset', 'contact', 'id-card', 'user', 'users', 'handshake', 'link', 'qr-code', 'wifi', 'share-2', 'map', 'navigation', 'map-pin-house', 'thumbs-up', 'camera', 'video'] },
+    { id: 'laden', label: 'Laden & Preis', names: ['shopping-cart', 'shopping-basket', 'shopping-bag', 'store', 'tag', 'tags', 'percent', 'badge-percent', 'euro', 'badge-euro', 'ticket-percent', 'megaphone', 'gift', 'star', 'badge-check', 'award', 'sparkles', 'package',
+      'truck', 'wallet', 'credit-card', 'banknote', 'coins', 'piggy-bank', 'receipt-euro', 'calculator', 'scale', 'barcode', 'handbag', 'shirt', 'hand-coins', 'door-open'] },
+    { id: 'verkehr', label: 'Verkehr', names: ['car', 'car-front', 'bus', 'train-front', 'tram-front', 'bike', 'scooter', 'motorbike', 'truck', 'van', 'tractor', 'plane', 'helicopter', 'ship', 'sailboat', 'kayak', 'rocket', 'caravan', 'car-taxi-front', 'ambulance', 'fuel',
+      'ev-charger', 'circle-parking', 'traffic-cone', 'signpost', 'signpost-big', 'route', 'map', 'compass', 'luggage', 'footprints', 'cable-car', 'accessibility'] },
+    { id: 'natur', label: 'Natur', names: ['sun', 'moon', 'cloud', 'cloud-sun', 'cloud-rain', 'snowflake', 'rainbow', 'umbrella', 'flame', 'droplet', 'wind', 'zap', 'mountain', 'mountain-snow', 'trees', 'tree-pine', 'tree-deciduous', 'tree-palm', 'leaf', 'sprout', 'flower',
+      'flower-2', 'rose', 'clover', 'wheat', 'shrub', 'plant-pot', 'waves-horizontal', 'earth', 'shell', 'feather', 'recycle', 'tent', 'sunrise'] },
+    { id: 'tiere', label: 'Tiere', names: ['paw-print', 'dog', 'cat', 'rabbit', 'bird', 'squirrel', 'turtle', 'fish', 'snail', 'panda', 'rat', 'bug', 'worm', 'shrimp', 'bone', 'birdhouse', 'egg', 'shell', 'feather'] },
+    { id: 'freizeit', label: 'Freizeit', names: ['music', 'guitar', 'piano', 'headphones', 'mic', 'radio', 'camera', 'clapperboard', 'film', 'tv', 'gamepad-2', 'dices', 'puzzle', 'playing-cards', 'chess-knight', 'palette', 'paintbrush', 'book-open', 'scissors', 'dumbbell',
+      'trophy', 'medal', 'volleyball', 'rugby-ball', 'sport-shoe', 'bike', 'hiking-stick', 'tent', 'fishing-rod', 'target', 'parasol', 'binoculars', 'toy-brick'] },
+    { id: 'haus', label: 'Haus & Handwerk', names: ['house', 'key', 'door-open', 'bed', 'bath', 'shower-head', 'sofa', 'armchair', 'lamp', 'washing-machine', 'refrigerator', 'lightbulb', 'plug', 'fence', 'shovel', 'broom', 'wrench', 'hammer', 'drill', 'toolbox', 'screw',
+      'paint-roller', 'paintbrush', 'ruler', 'scissors', 'hard-hat', 'brick-wall', 'construction', 'solar-panel', 'heater'] },
+    { id: 'beruf', label: 'Beruf & Schule', names: ['briefcase', 'graduation-cap', 'school', 'book', 'pencil', 'pen', 'calculator', 'laptop', 'presentation', 'target', 'lightbulb', 'handshake', 'users', 'stethoscope', 'heart-pulse', 'pill', 'gavel', 'scale', 'landmark',
+      'factory', 'building', 'microscope', 'flask-conical', 'search', 'clipboard-check', 'file-text', 'award', 'calendar', 'clock', 'settings', 'chart-column', 'backpack'] },
+    { id: 'zeichen', label: 'Zeichen', names: ['check', 'circle-check', 'x', 'circle-x', 'plus', 'minus', 'info', 'triangle-alert', 'circle-alert', 'circle-question-mark', 'ban', 'star', 'heart', 'thumbs-up', 'thumbs-down', 'bell', 'lock', 'shield-check', 'eye', 'search',
+      'flag', 'pin', 'quote', 'asterisk', 'hash', 'at-sign', 'percent', 'euro', 'infinity', 'copyright', 'zap', 'power', 'recycle', 'cigarette-off', 'accessibility', 'wifi', 'music', 'sparkle'] },
+    { id: 'pfeile', label: 'Pfeile', names: ['arrow-right', 'arrow-left', 'arrow-up', 'arrow-down', 'arrow-up-right', 'arrow-down-right', 'arrow-down-left', 'arrow-up-left', 'arrow-big-right', 'arrow-big-left', 'arrow-big-up', 'arrow-big-down', 'circle-arrow-right',
+      'circle-arrow-left', 'circle-arrow-up', 'circle-arrow-down', 'chevron-right', 'chevron-left', 'chevron-up', 'chevron-down', 'chevrons-right', 'chevrons-left', 'chevrons-up', 'chevrons-down', 'corner-down-right', 'corner-down-left', 'corner-up-right',
+      'corner-up-left', 'arrow-left-right', 'arrow-up-down', 'move', 'undo-2', 'redo-2', 'rotate-cw', 'refresh-cw', 'trending-up', 'mouse-pointer-2', 'pointer', 'navigation', 'milestone'] },
+  ];
+
   /** Lower case, no diacritics, ß = ss: "Käse" and "kase" are the same word. */
   D.fold = function (text) {
     return String(text === null || text === undefined ? '' : text).toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ß/g, 'ss');
