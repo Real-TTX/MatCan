@@ -188,6 +188,14 @@ The file browser is ONE control (`Pages/Shared/_Browser.cshtml` + `js/browser.js
 - Tests: `Integration/CommentTests` (text rules, View can comment, a stranger and an administrator get 404, one level of replies, pins validated against the document, a deleted element or page, limits, edit/resolve/delete rules as a table over the four methods, mention candidates and filtering, notifications without self, duplicates or people without access, templates, trash, the HTTP endpoints), rows in `PermissionTests` (list, add, candidates) and `AppTests` (signed-out routes), `tests/e2e/comments-check.js` (about 120 checks, also in `run-all.js`; screenshots `NN-name-WIDTH.png`).
 - Gotchas: a person may write 30 comments a minute, so `comments-check.js` fails when it runs again within a minute of itself (wait). The check compares the ZIP entries of two PNG downloads (the ZIP itself has a time stamp; a design with two pages downloads as a ZIP). A pin is a `button` that stops `pointerdown` (the canvas would start a gesture under it); the designer closes a drawer or sheet on `pointerdown` of the canvas, so the panel is opened one tick AFTER a pin was placed. `D.panels.open` rebuilds the panel: never keep a DOM node of the panel across it.
 
+## Programs on other devices (docs/APPS-API.md)
+
+- `/api/apps/v1` (`Endpoints/AppEndpoints.cs`) is the fixed interface for MatCan for Windows and macOS (`MatCanDesktop`): **only ever add** a path, a field or a word. The key of a device is good below `/api/apps` and nowhere else.
+- `src/MatCan/MatPlatform` is a copy from MatDesign (version and hashes in `matplatform.version`), **only the sign-in of devices**: never edited there. `DeviceStore` keeps the devices (`UserDevice`), `/Account/Devices` shows them.
+- The window of a program has a session of its own (`UserSession.UserDeviceId`, `AppClaims.Device`; `Context.IsAppWindow()`): it opens the editor and nothing of the account or the administration (`AppWindow.IsClosed`). **A new page about the account or the administration belongs below `/Account`, `/Admin` or `/api/admin`, or into that list.**
+- `_Designer.cshtml` and `_Print.cshtml` load `/app/desktop.js` in such a window; this server has no such file, the program answers it. What the editor opens elsewhere (a page in a new tab, a download, `window.location`) has to keep working there: look at `MatCanDesktop` when the way out of the editor, saving or printing changes.
+- Tests: `Integration/DeviceTests`.
+
 ## Security review (P6): rules that hold
 
 What the review of plan 3 found is in `docs/PLAN-PLATFORM.md` ("Security review (P6)"); `Integration/SecurityReviewTests` has a test for every fix. What to keep when changing things:

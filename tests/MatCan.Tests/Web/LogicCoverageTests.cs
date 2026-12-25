@@ -57,6 +57,7 @@ public sealed class LogicCoverageTests
         ["UserLogic.EndMySessionAsync"] = "own account",
         ["UserLogic.MeAsync"] = "own account",
         ["UserLogic.MySessionsAsync"] = "own account",
+        ["UserLogic.MyDeviceCountAsync"] = "own account (DeviceTests reads it on the page)",
         ["UserLogic.SaveProfileAsync"] = "own account",
         ["UserLogic.SetThemeAsync"] = "own account",
     };

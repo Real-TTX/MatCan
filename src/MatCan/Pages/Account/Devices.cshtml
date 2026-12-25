@@ -1,0 +1,11 @@
+@page
+@{
+    ViewData["Title"] = "Verbundene Programme";
+    ViewData["PageSub"] = "MatCan für Windows und macOS arbeitet hier mit deinen Rechten.";
+    ViewData["Width"] = "narrow";
+    ViewData["Crumbs"] = new[] { ("Profil", "/Account/Profile"), ("Sicherheit", "/Account/Security"), ("Verbundene Programme", (string?)null) };
+    // the element writes its times in the language of the request; this app has one language and works with the invariant culture
+    System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+}
+
+<mat-devices />

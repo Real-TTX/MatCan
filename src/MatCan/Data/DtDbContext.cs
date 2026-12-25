@@ -15,6 +15,8 @@ public class DtDbContext(DbContextOptions<DtDbContext> options, ICurrentUser cur
 
     public DbSet<UserSession> UserSession => Set<UserSession>();
 
+    public DbSet<UserDevice> UserDevice => Set<UserDevice>();
+
     public DbSet<AiProfile> AiProfile => Set<AiProfile>();
 
     public DbSet<AiRun> AiRun => Set<AiRun>();
@@ -122,6 +124,16 @@ public class DtDbContext(DbContextOptions<DtDbContext> options, ICurrentUser cur
         b.Entity<UserSession>(e =>
         {
             e.HasIndex(x => x.Token).IsUnique();
+            e.HasIndex(x => x.UserId);
+            e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(x => x.UserDevice).WithMany().HasForeignKey(x => x.UserDeviceId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<UserDevice>(e =>
+        {
+            e.Property(x => x.KeyHash).HasMaxLength(64);
+            e.Property(x => x.Client).HasMaxLength(40);
+            e.Property(x => x.DeviceName).HasMaxLength(80);
+            e.HasIndex(x => x.KeyHash).IsUnique();
             e.HasIndex(x => x.UserId);
             e.HasOne(x => x.User).WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
         });

@@ -2,6 +2,7 @@ using System.Net;
 using MatCan.Data.Entities;
 using MatCan.Logic;
 using MatCan.Services;
+using MatCan.Services.Auth;
 using Microsoft.Extensions.Caching.Memory;
 
 namespace MatCan.UiKit;
@@ -59,7 +60,7 @@ public sealed class ShellFactory(ICurrentUser user, IHttpContextAccessor accesso
     public async Task<ShellModel> BuildAsync()
     {
         var principal = accessor.HttpContext?.User;
-        var theme = principal?.FindFirst(AppClaims.Theme)?.Value;
+        var theme = accessor.HttpContext is { } http && http.IsAppWindow() ? http.Request.Headers[AppWindow.ThemeHeader].ToString() : principal?.FindFirst(AppClaims.Theme)?.Value;
         IReadOnlyList<SpaceRow> spaces = user.UserId is not null ? await SpaceLogic.MySpacesAsync(biz) : [];
 
         var menus = new List<NavSet> { WorkMenu(spaces) };

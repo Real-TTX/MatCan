@@ -24,6 +24,9 @@ public sealed class SecurityModel(Biz biz, TwoFactorService twoFactor, SignInSer
 
     public List<SessionRow> Sessions { get; private set; } = [];
 
+    /// <summary>The connected programs (/Account/Devices).</summary>
+    public int DeviceCount { get; private set; }
+
     [BindProperty]
     public string? Code { get; set; }
 
@@ -141,6 +144,7 @@ public sealed class SecurityModel(Biz biz, TwoFactorService twoFactor, SignInSer
             RemainingCodes = await twoFactor.RemainingRecoveryCodesAsync(user);
         }
 
+        DeviceCount = await UserLogic.MyDeviceCountAsync(biz);
         Sessions = [.. (await UserLogic.MySessionsAsync(biz, ThisSession()))
             .Select(s => new SessionRow(s.Id, DeviceName(s.UserAgent), s.Ip, s.LastSeen, s.Created, s.IsThis))];
     }

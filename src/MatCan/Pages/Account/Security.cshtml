@@ -97,3 +97,10 @@
         }
     </div>
 </dt-card>
+
+<dt-card title="Verbundene Programme" icon="plug">
+    <p class="mat-muted">@(Model.DeviceCount == 0 ? "Mit MatCan für Windows und macOS bearbeitest du deine Designs auch im eigenen Fenster." : $"{Ui.Plural(Model.DeviceCount, "Programm arbeitet", "Programme arbeiten")} mit deinem Konto.")</p>
+    <div class="mat-btn-row">
+        <a class="mat-btn mat-btn--secondary" href="/Account/Devices">@Ui.Icon("plug")<span>Verwalten</span></a>
+    </div>
+</dt-card>

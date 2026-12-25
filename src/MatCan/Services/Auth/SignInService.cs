@@ -1,8 +1,10 @@
+using System.Globalization;
 using System.Security.Claims;
 using MatCan.Configuration;
 using MatCan.Core.Security;
 using MatCan.Data;
 using MatCan.Data.Entities;
+using MatPlatform;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 
@@ -29,7 +31,7 @@ public sealed record SignInResult(SignInOutcome Outcome, User? User = null, Date
 /// <b>Nothing but the sign-in pages decides that the second step happened</b> (<see cref="StartSessionAsync"/> does not check it):
 /// every new way to open a session has to go through <see cref="NeedsSecondFactor"/>.
 /// </summary>
-public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvider clock, SessionCache cache)
+public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvider clock, SessionCache cache, MatDeviceRequests devices)
 {
     public const string CookieScheme = "dt";
 
@@ -37,6 +39,9 @@ public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvid
     private static readonly string DummyHash = PasswordHasher.Hash("not-a-password");
 
     private static readonly TimeSpan LockoutTime = TimeSpan.FromMinutes(15);
+
+    /// <summary>A program asks for a new session with its key whenever the old one is over.</summary>
+    private static readonly TimeSpan DeviceSessionTime = TimeSpan.FromHours(24);
 
     public static string NormalizeEmail(string? email) => (email ?? string.Empty).Trim().ToLowerInvariant();
 
@@ -131,6 +136,25 @@ public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvid
         return session;
     }
 
+    /// <summary>Opens a session for the window of a connected program, whose key the request carried: the pages of the editor know people by their cookie. It takes the place of the one before.</summary>
+    public async Task StartDeviceSessionAsync(HttpContext http, MatDevice device, CancellationToken ct = default)
+    {
+        var (userId, deviceId) = (long.Parse(device.UserId, CultureInfo.InvariantCulture), long.Parse(device.Id, CultureInfo.InvariantCulture));
+        var user = await db.User.AsNoTracking().FirstAsync(u => u.Id == userId, ct);
+        var now = clock.GetUtcNow().UtcDateTime;
+        await db.UserSession.Where(s => s.UserDeviceId == deviceId).ExecuteDeleteAsync(ct);
+        var session = new UserSession
+        {
+            UserId = userId, CreateUserId = userId, UserDeviceId = deviceId, ExpiresDate = now + DeviceSessionTime, LastSeenDate = now, IpAddress = http.Connection.RemoteIpAddress?.ToString(), UserAgent = device.DeviceName,
+        };
+        db.UserSession.Add(session);
+        await db.SaveChangesAsync(ct);
+        cache.InvalidateUser(userId);
+
+        var snapshot = new SessionSnapshot(userId, user.DisplayName, user.Email, user.Role, user.Theme, HasTotp: false, deviceId);
+        await http.SignInAsync(CookieScheme, BuildPrincipal(snapshot, session.Token), new AuthenticationProperties { IsPersistent = true, ExpiresUtc = session.ExpiresDate });
+    }
+
     /// <summary>Ends the session of this browser: the row is revoked, so the cookie is worthless even if somebody kept a copy.</summary>
     public async Task EndSessionAsync(HttpContext http, CancellationToken ct = default)
     {
@@ -148,7 +172,7 @@ public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvid
         await http.SignOutAsync(CookieScheme);
     }
 
-    /// <summary>Ends every session of a user (password changed, user switched off).</summary>
+    /// <summary>Ends every session of a user (password changed, user switched off), then disconnects their devices: an old session could allow one more in between otherwise.</summary>
     public async Task EndAllSessionsAsync(long userId, Guid? except = null, CancellationToken ct = default)
     {
         var now = clock.GetUtcNow().UtcDateTime;
@@ -159,6 +183,8 @@ public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvid
         }
 
         await db.SaveChangesAsync(ct);
+        devices.Forget(userId.ToString(CultureInfo.InvariantCulture));
+        await db.UserDevice.Where(d => d.UserId == userId).ExecuteDeleteAsync(ct);
         cache.InvalidateUser(userId);
     }
 
@@ -171,7 +197,7 @@ public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvid
         }
 
         cache.InvalidateUser(user.Id);
-        var snapshot = new SessionSnapshot(user.Id, user.DisplayName, user.Email, user.Role, user.Theme, NeedsSecondFactor(user));
+        var snapshot = new SessionSnapshot(user.Id, user.DisplayName, user.Email, user.Role, user.Theme, NeedsSecondFactor(user), http.User.DeviceId());
         var current = await http.AuthenticateAsync(CookieScheme);
         await http.SignInAsync(CookieScheme, BuildPrincipal(snapshot, token), current.Properties);
     }
@@ -188,6 +214,11 @@ public sealed class SignInService(DtDbContext db, ConfigStore config, TimeProvid
                 new Claim(AppClaims.Theme, s.Theme),
             ],
             CookieScheme);
+        if (s.DeviceId is { } device)
+        {
+            identity.AddClaim(new Claim(AppClaims.Device, device.ToString(CultureInfo.InvariantCulture)));
+        }
+
         return new ClaimsPrincipal(identity);
     }
 

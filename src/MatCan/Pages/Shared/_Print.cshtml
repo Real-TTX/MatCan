@@ -1,15 +1,18 @@
 @inject IconSprite Sprite
 @inject ShellFactory ShellFactory
+@inject MatCan.Services.PublicUrl PublicUrl
 @{
     // The layout of the run page (Outputs/Run): no menu, no breadcrumb, no footer. On the screen a compact bar and the pages as they will come out; when printing only
     // the pages (output.css hides the bar and sets the size of the paper through an @page rule that output.js inserts). Everything else of the app (theme, dialogs,
     // toasts) is as in _Layout.
     var shell = await ShellFactory.BuildAsync();
+    // in the window of a connected program: its script (saving, printing, the way back), no service worker, and links that lead to this server, not to the program
+    var inApp = Context.IsAppWindow();
     var title = ViewData["Title"] as string ?? "Serienausgabe";
     ViewData["Styles"] = new[] { "/css/output.css" };
 }
 <!DOCTYPE html>
-<html lang="de" data-app="matcan" data-look="airy" data-sw="@(AppVersion.Current)-@(Sprite.Hash)" @Html.Raw(shell.RootAttributes) class="dt-print-page"
+<html lang="de" data-app="matcan" data-look="airy" data-sw="@(inApp ? null : $"{AppVersion.Current}-{Sprite.Hash}")" data-origin="@(inApp ? PublicUrl.Absolute("/").TrimEnd('/') : null)" @Html.Raw(shell.RootAttributes) class="dt-print-page"
       data-dlg-ok="OK" data-dlg-cancel="Abbrechen" data-dlg-close="Schließen" data-dlg-confirm="Bitte bestätigen" data-dlg-notice="Hinweis" data-dlg-input="Eingabe"
       data-msg-required="Bitte fülle dieses Feld aus." data-msg-type="Bitte gib einen gültigen Wert ein." data-msg-pattern="Das Format stimmt nicht." data-copied="Kopiert">
 <partial name="_Head" model="(shell, title)" />
@@ -29,6 +32,11 @@
 
     <script src="~/ui/matui.js?v=@Sprite.Hash"></script>
     <script src="~/js/app.js" asp-append-version="true"></script>
+    @if (inApp)
+    {
+        <link rel="stylesheet" href="/app/desktop.css" />
+        <script src="/app/desktop.js"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

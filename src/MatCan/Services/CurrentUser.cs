@@ -29,6 +29,9 @@ public static class AppClaims
     public const string Session = "dt:session";
 
     public const string Theme = "dt:theme";
+
+    /// <summary>The session belongs to the window of a connected program: it opens the editor, never the account or the administration.</summary>
+    public const string Device = "dt:device";
 }
 
 public sealed class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser

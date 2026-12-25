@@ -100,4 +100,27 @@ public class UserSession : AuditedEntity
     public string? UserAgent { get; set; }
 
     public DateTime? RevokedDate { get; set; }
+
+    /// <summary>The program whose window this session is for (<see cref="UserDevice"/>): it ends with the device and opens the editor only.</summary>
+    public long? UserDeviceId { get; set; }
+
+    public UserDevice? UserDevice { get; set; }
+}
+
+/// <summary>A program that is signed in (MatCan for Windows and macOS). Of its key only the hash is kept; it works until the person disconnects it or all their sessions end.</summary>
+public class UserDevice : AuditedEntity
+{
+    public long UserId { get; set; }
+
+    public User? User { get; set; }
+
+    public string KeyHash { get; set; } = "";
+
+    public string Client { get; set; } = "";
+
+    public string DeviceName { get; set; } = "";
+
+    public DateTime? LastUsedDate { get; set; }
+
+    public string? LastIpAddress { get; set; }
 }

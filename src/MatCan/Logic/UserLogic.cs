@@ -515,11 +515,14 @@ public static class UserLogic
         var id = biz.UserId;
         var now = biz.Now;
         return await biz.Db.UserSession.AsNoTracking()
-            .Where(s => s.UserId == id && s.RevokedDate == null && s.ExpiresDate > now)
+            // the windows of connected programs stand under "Verbundene Programme"
+            .Where(s => s.UserId == id && s.RevokedDate == null && s.ExpiresDate > now && s.UserDeviceId == null)
             .OrderByDescending(s => s.LastSeenDate)
             .Select(s => new SessionRow(s.Id, s.UserAgent, s.IpAddress, s.LastSeenDate, s.CreateDate, s.Token == current))
             .ToListAsync();
     }
+
+    public static Task<int> MyDeviceCountAsync(Biz biz) => biz.Db.UserDevice.CountAsync(d => d.UserId == biz.UserId);
 
     public static async Task EndMySessionAsync(Biz biz, long sessionId)
     {

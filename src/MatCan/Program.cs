@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Claims;
 using System.Text;
 using MatCan.Catalogs;
 using MatCan.Configuration;
@@ -12,6 +13,7 @@ using MatCan.Services.Ai;
 using MatCan.Services.Auth;
 using MatCan.Services.Mail;
 using MatCan.UiKit;
+using MatPlatform;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
@@ -114,6 +116,16 @@ builder.Services.AddAuthentication(SignInService.CookieScheme)
         options.AccessDeniedPath = "/Account/AccessDenied";
         options.SlidingExpiration = false;
         options.EventsType = typeof(SessionCookieEvents);
+    })
+    // programs on other devices (docs/APPS-API.md): they show a code, the person allows them on /Account/Devices
+    .AddMatDeviceSignIn<DeviceStore>(options =>
+    {
+        options.AppName = "MatCan";
+        options.Clients["matcan-desktop"] = "MatCan für Windows und macOS";
+        options.PublicUrl = http => PublicUrl.Base(config, http);
+        options.Language = _ => "de";
+        // the window of a connected program has a session too: it allows nobody else
+        options.UserId = user => user.DeviceId() is null ? user.FindFirstValue(ClaimTypes.NameIdentifier) : null;
     });
 
 builder.Services.AddAuthorizationBuilder()
@@ -239,6 +251,18 @@ app.UseStaticFiles(new StaticFileOptions
 });
 app.UseAuthentication();
 
+// The window of a connected program works in the editor; the account and the administration need a real sign-in in the browser.
+app.Use(async (context, next) =>
+{
+    if (context.IsAppWindow() && AppWindow.IsClosed(context.Request.Path))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+
+    await next();
+});
+
 // Links in mails (no request at hand) use the address an administrator reached the app by: the Host header of a visitor is never trusted for that.
 app.Use(async (context, next) =>
 {
@@ -268,6 +292,7 @@ app.Use(async (context, next) =>
 });
 
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapGet("/health", async (DtDbContext db) =>
 {
@@ -370,6 +395,7 @@ app.MapOutputEndpoints();
 app.MapAiEndpoints();
 app.MapAiAgentEndpoints();
 app.MapCatalogEndpoints();
+app.MapAppEndpoints();
 
 app.MapRazorPages();
 

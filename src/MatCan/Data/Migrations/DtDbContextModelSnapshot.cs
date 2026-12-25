@@ -2034,6 +2034,60 @@ namespace MatCan.Data.Migrations
                     b.ToTable("User");
                 });
 
+            modelBuilder.Entity("MatCan.Data.Entities.UserDevice", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Client")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<DateTime>("CreateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("CreateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("DeviceName")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<string>("KeyHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("LastIpAddress")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("LastUsedDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("UpdateDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long?>("UpdateUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("UserId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KeyHash")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserDevice");
+                });
+
             modelBuilder.Entity("MatCan.Data.Entities.UserRecoveryCode", b =>
                 {
                     b.Property<long>("Id")
@@ -2109,6 +2163,9 @@ namespace MatCan.Data.Migrations
                     b.Property<string>("UserAgent")
                         .HasColumnType("text");
 
+                    b.Property<long?>("UserDeviceId")
+                        .HasColumnType("bigint");
+
                     b.Property<long>("UserId")
                         .HasColumnType("bigint");
 
@@ -2116,6 +2173,8 @@ namespace MatCan.Data.Migrations
 
                     b.HasIndex("Token")
                         .IsUnique();
+
+                    b.HasIndex("UserDeviceId");
 
                     b.HasIndex("UserId");
 
@@ -2428,6 +2487,17 @@ namespace MatCan.Data.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
                 });
 
+            modelBuilder.Entity("MatCan.Data.Entities.UserDevice", b =>
+                {
+                    b.HasOne("MatCan.Data.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("MatCan.Data.Entities.UserRecoveryCode", b =>
                 {
                     b.HasOne("MatCan.Data.Entities.UserTotp", "UserTotp")
@@ -2441,6 +2511,11 @@ namespace MatCan.Data.Migrations
 
             modelBuilder.Entity("MatCan.Data.Entities.UserSession", b =>
                 {
+                    b.HasOne("MatCan.Data.Entities.UserDevice", "UserDevice")
+                        .WithMany()
+                        .HasForeignKey("UserDeviceId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
                     b.HasOne("MatCan.Data.Entities.User", "User")
                         .WithMany()
                         .HasForeignKey("UserId")
@@ -2448,6 +2523,8 @@ namespace MatCan.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("User");
+
+                    b.Navigation("UserDevice");
                 });
 
             modelBuilder.Entity("MatCan.Data.Entities.UserTotp", b =>

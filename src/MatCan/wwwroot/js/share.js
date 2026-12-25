@@ -115,7 +115,7 @@
     return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 23, 59, 59).toISOString();
   }
 
-  function linkUrl(token) { return window.location.origin + '/s/' + token; }
+  function linkUrl(token) { return (document.documentElement.getAttribute('data-origin') || window.location.origin) + '/s/' + token; }
 
   function normKind(kind) {
     var k = String(kind || '').toLowerCase().replace('-', '');

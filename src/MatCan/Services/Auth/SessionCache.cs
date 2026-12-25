@@ -7,7 +7,7 @@ using Microsoft.Extensions.Caching.Memory;
 namespace MatCan.Services.Auth;
 
 /// <summary>What a request needs to know about a session: is it still valid, and who is behind it.</summary>
-public sealed record SessionSnapshot(long UserId, string DisplayName, string Email, UserRole Role, string Theme, bool HasTotp);
+public sealed record SessionSnapshot(long UserId, string DisplayName, string Email, UserRole Role, string Theme, bool HasTotp, long? DeviceId = null);
 
 /// <summary>
 /// The cookie carries only the token of a <see cref="UserSession"/>; every request checks that the row is still valid. The check is cached
@@ -42,7 +42,7 @@ public sealed class SessionCache(IMemoryCache cache, TimeProvider clock)
         var now = clock.GetUtcNow().UtcDateTime;
         var snapshot = await db.UserSession.AsNoTracking()
             .Where(s => s.Token == token && s.RevokedDate == null && s.ExpiresDate > now && s.User!.IsActive && s.User.ApprovalState == ApprovalState.Approved)
-            .Select(s => new SessionSnapshot(s.UserId, s.User!.DisplayName, s.User.Email, s.User.Role, s.User.Theme, s.User.Totp != null && s.User.Totp.IsConfirmed))
+            .Select(s => new SessionSnapshot(s.UserId, s.User!.DisplayName, s.User.Email, s.User.Role, s.User.Theme, s.User.Totp != null && s.User.Totp.IsConfirmed, s.UserDeviceId))
             .FirstOrDefaultAsync(ct);
 
         var epoch = snapshot is null ? 0 : _epochs.GetValueOrDefault(snapshot.UserId);
