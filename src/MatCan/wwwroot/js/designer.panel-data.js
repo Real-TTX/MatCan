@@ -1,6 +1,6 @@
 /* MatCan editor, part 10d: the panel "Daten (Zusatz)" - the add-on of the editor that fills a design from data. Preview with a data list (the selector that used to be in the top
    bar) and a row stepper, the fields of the design (key, label, type, sample; insert {{Feld}} into the text; pictures as samples through the media browser), the display condition of the
-   selected element, and the link "Serienausgabe erstellen". D.data holds the state of the preview: app.preview = { listId, list, rows, index }, kept per design in localStorage dt-preview-<id>. */
+   selected element, "Neue Liste" (a data list with the fields of this design as columns) and the link "Serienausgabe erstellen" (it takes the chosen list along). D.data holds the state of the preview: app.preview = { listId, list, rows, index }, kept per design in localStorage dt-preview-<id>. */
 (function () {
   'use strict';
 
@@ -19,6 +19,7 @@
   var data = D.data = {
     init: function (theApp) {
       app = theApp;
+      app.on('preview', function () { var a = D.$('#dt-series'); if (a) { a.setAttribute('href', data.seriesHref()); } });
       return D.request('GET', '/api/datalists').then(function (res) {
         lists = res.ok && Array.isArray(res.data) ? res.data : [];
         listsLoaded = true;
@@ -30,6 +31,8 @@
       }, function () { listsLoaded = true; /* offline: sample values only */ });
     },
     lists: function () { return lists; },
+    /** The form of a new series: this design, and the list the preview shows. */
+    seriesHref: function () { return '/Outputs/Create?designId=' + app.id + (app.preview.listId ? '&listId=' + app.preview.listId : ''); },
     rowCount: function () { return app.preview.rows.length; },
     setRow: function (index) {
       var n = app.preview.rows.length;
@@ -188,6 +191,27 @@
     if (err) { D.toast(err, 'warning'); }
   }
 
+  /** "Neue Liste": the server makes a list for the design as it is SAVED, so the last change goes first; then its rows open. The preview shows the new list when the person comes back. */
+  function newList(button) {
+    if (!app.doc.fields.length) {
+      fieldsState.adding = true;
+      D.toast('Lege zuerst ein Feld an: Jedes Feld wird eine Spalte der Liste.', 'info');
+      return false;
+    }
+    button.disabled = true;
+    var failed = function (text) { button.disabled = false; if (text) { D.toast(text, 'danger'); } };
+    D.save.flush().then(function (ok) {
+      if (!ok) { failed('Das Design ist noch nicht gespeichert. Versuche es gleich noch einmal.'); return undefined; }
+      return D.request('POST', '/api/designs/' + app.id + '/new-datalist', {}).then(function (res) {
+        if (!res.ok || !res.data) { failed((res.data && res.data.error) || 'Die Liste konnte nicht angelegt werden.'); return; }
+        app.preview = { listId: res.data.id, list: null, rows: [], index: 0 };
+        savePreview();
+        D.save.leaveTo(res.data.url);
+      });
+    }).catch(function () { failed('Keine Verbindung: Die Liste konnte nicht angelegt werden.'); });
+    return true;
+  }
+
   // ================================================================================================ the panel
 
   D.panels.register({
@@ -216,16 +240,25 @@
         prev.disabled = p.rows.length < 2;
         next.disabled = p.rows.length < 2;
         if (document.activeElement !== select) { select.value = p.listId ? String(p.listId) : ''; }
+        rowsLink.hidden = !p.listId;
+        hint.hidden = !!p.listId;
+        if (p.listId) { rowsLink.setAttribute('href', '/DataLists/Edit/' + p.listId + '?tab=rows&design=' + app.id); }
+        output.setAttribute('href', data.seriesHref());
       };
+      var hint = D.el('p', { class: 'dt-hint', text: lists.length || !listsLoaded ? 'Wähle eine Datenliste: Die Seite zeigt dann die Werte ihrer Zeilen.' : 'Lege eine Liste an: Jedes Feld dieses Designs wird eine Spalte.' });
+      var create = D.ui.textButton('plus', 'Neue Liste', function () { if (!newList(create)) { drawFields(); var k = D.$('.dt-fieldform--new input', fieldsHost); if (k) { k.focus(); k.select(); } } }, { cls: 'dt-data__newlist', title: 'Datenliste mit den Feldern dieses Designs als Spalten' });
+      var rowsLink = D.el('a', { class: 'mat-btn mat-btn--secondary mat-btn--sm dt-data__rows', href: '#', 'data-leave': '', hidden: true }, [D.icon('pencil'), D.el('span', { text: 'Zeilen bearbeiten' })]);
+      var output = D.el('a', { class: 'mat-btn mat-btn--secondary dt-data__output', href: '#', 'data-leave': '' }, [D.icon('printer'), D.el('span', { text: 'Serienausgabe erstellen' })]);
       syncRows();
       api.on('preview', syncRows);
       host.appendChild(D.ui.section('Vorschau mit Daten', [
         D.ui.field(null, select), stepper,
-        D.el('p', { class: 'dt-hint', text: lists.length || !listsLoaded ? 'Wähle eine Datenliste und blättere durch ihre Zeilen: die Seite zeigt dann die Werte der Zeile.' : 'Du hast noch keine Datenliste. Lege eine unter „Serien“ an.' }),
+        D.el('div', { class: 'dt-data__lists' }, [create, rowsLink]),
+        hint,
       ]));
 
       // ---- the link into the batch output
-      host.appendChild(D.el('div', { class: 'dt-pbar' }, D.el('a', { class: 'mat-btn mat-btn--secondary dt-data__output', href: '/Outputs/Create?designId=' + app.id, 'data-leave': '' }, [D.icon('printer'), D.el('span', { text: 'Serienausgabe erstellen' })])));
+      host.appendChild(D.el('div', { class: 'dt-pbar' }, output));
 
       // ---- the selected element: display condition
       var sel = app.single();

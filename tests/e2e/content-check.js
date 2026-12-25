@@ -1773,6 +1773,47 @@ sections.viewer = async ({ accounts, browser }) => {
 };
 
 // ================================================================================================ 15. phone 390 x 844: sheets, toolbar, crop
+sections.series = async ({ page }) => {
+  current = 'series: ';
+  const name = 'Tischkarte ' + Date.now();
+  const id = await fresh(page, { preset: 'price-tag', name });
+  await openPanel(page, 'data');
+  // without a field there is nothing a list could hold: the button leads to the first one
+  await page.click('.dt-data__newlist');
+  check('"Neue Liste" of a design without fields opens the form of a new field', await page.isVisible('.dt-fieldform--new') && await page.evaluate(() => !!document.activeElement.closest('.dt-fieldform--new')) && /Designer/.test(page.url()));
+  await page.fill('.dt-fieldform--new input[aria-label="Schlüssel"]', 'Name');
+  await page.click('.dt-fieldform--new .mat-btn--primary');
+  await page.evaluate(() => { const a = window.DtDesigner.app; a.addField({ key: 'Preis', label: 'Preis', type: 'price', sample: '2.5' }); });
+  await settle(page);
+  // the last change is not saved yet: the list has it all the same
+  await Promise.all([page.waitForURL(/\/DataLists\/Edit\/\d+\?tab=rows/), page.click('.dt-data__newlist')]);
+  const listId = page.url().match(/Edit\/(\d+)/)[1];
+  await page.waitForSelector('.dt-grid table');
+  const grid = await page.textContent('.dt-grid table thead');
+  check('it makes a list named like the design with its fields as columns and opens the rows', (await page.textContent('h1')).trim() === name && grid.includes('{{Name}}') && grid.includes('{{Preis}}'), grid.replace(/\s+/g, ' '));
+  await shot(page, 'series-1440-rows.png');
+  await page.click('.dt-grid button:has-text("Zeile hinzufügen")');
+  await page.locator('.dt-grid tbody .dt-cell input, .dt-grid tbody input.dt-cell, .dt-grid tbody [data-key="Name"] input').first().fill('Frau Sommer');
+  await page.click('.dt-grid button:has-text("Speichern")');
+  await page.waitForFunction(() => /1 Zeile/.test(document.querySelector('.dt-grid').textContent));
+  await page.waitForTimeout(600);
+  await Promise.all([page.waitForURL(new RegExp(`/Designs/${id}/Designer`)), page.click('[data-back-to-design]')]);
+  await page.waitForFunction(() => window.DtDesigner && window.DtDesigner.app && window.DtDesigner.app.preview.rows.length === 1, null, { timeout: 15000 });
+  check('"Zurück zum Design" opens the editor with the new list in the preview', await page.evaluate(l => window.DtDesigner.app.preview.listId === l && window.DtDesigner.app.computeValues().Name === 'Frau Sommer', Number(listId)));
+  await openPanel(page, 'data');
+  check('the panel has the rows of the list one click away', (await page.getAttribute('.dt-data__rows', 'href')) === `/DataLists/Edit/${listId}?tab=rows&design=${id}`);
+  await Promise.all([page.waitForURL(/\/Outputs\/Create/), page.click('.dt-data__output')]);
+  check('"Serienausgabe erstellen" opens the form with this design and this list', (await page.inputValue('#Input_DesignId')) === String(id) && (await page.inputValue('#Input_DataListId')) === listId, page.url());
+  await shot(page, 'series-1440-create.png');
+  // the page of a new list
+  await page.goto(base + '/DataLists/Edit');
+  check('a new data list has no "Löschen"', !(await page.$$eval('main button, main a', b => b.map(x => x.textContent.trim()))).includes('Löschen'));
+  await page.goto(`${base}/DataLists/Edit/${listId}?tab=columns`);
+  const groups = await page.$$eval('select[name="DesignId"] optgroup', g => g.map(x => x.label));
+  check('"Spalten aus einem Design übernehmen" offers the own designs first, the templates in a group of their own', groups[0] === 'Meine Designs' && groups[groups.length - 1] === 'Vorlagen', groups.join('|'));
+  check('and it has no way back to a design when it was not opened from one', !(await page.$('[data-back-to-design]')));
+};
+
 sections.phone = async ({ browser, accounts }) => {
   current = 'phone: ';
   const phoneContext = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

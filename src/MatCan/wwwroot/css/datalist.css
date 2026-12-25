@@ -136,3 +136,7 @@
   .dt-grid__filter { max-width: none; flex-basis: 100%; }
   .dt-grid__scroll { max-height: 68vh; }
 }
+
+/* The way back into the editor, in the header bar beside "Teilen": on a phone there is room for one word. */
+.dt-backdesign__long { white-space: pre; }
+@media (max-width: 720px) { .dt-backdesign__long { display: none; } }

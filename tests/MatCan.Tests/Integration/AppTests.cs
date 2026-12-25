@@ -144,6 +144,7 @@ public sealed class AppTests
     [InlineData("/api/designs/1")]
     [InlineData("/api/datalists")]
     [InlineData("/api/fonts")]
+    [InlineData("/api/motifs")]
     [InlineData("/api/outputs/1/payload")]
     [InlineData("/media/flag-de")]
     [InlineData("/fonts.css")]

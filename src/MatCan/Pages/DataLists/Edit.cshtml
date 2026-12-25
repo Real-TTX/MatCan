@@ -15,6 +15,10 @@
 }
 
 @section TopbarActions {
+    @if (Model.From is { } from)
+    {
+        <a class="mat-btn mat-btn--secondary mat-btn--sm dt-backdesign" href="/Designs/@from/Designer" aria-label="Zurück zum Design" data-back-to-design>@Ui.Icon("back")<span><span class="dt-backdesign__long">Zurück zum </span>Design</span></a>
+    }
     @if (!isNew && !ro)
     {
         <button type="button" class="mat-btn mat-btn--secondary mat-btn--sm" data-share-open data-share-kind="datalist" data-share-id="@Model.Id" data-share-name="@Model.List?.Name">@Ui.Icon("dt:share-2")<span>Teilen</span></button>
@@ -31,6 +35,10 @@
 <dt-tabs id="datalist-tabs" label="Bereiche der Datenliste" selected="@Model.Tab">
     <dt-tab id="general" title="Allgemein" icon="settings">
         <form class="mat-form" method="post" asp-page-handler="General" novalidate>
+            @if (Model.From is not null)
+            {
+                <input type="hidden" name="design" value="@Model.From" />
+            }
             <dt-summary />
             <dt-card title="Datenliste" icon="table">
                 <div class="mat-form__grid">
@@ -61,9 +69,13 @@
             @if (!ro)
             {
                 <form class="mat-form" method="post" asp-page-handler="FromDesign" novalidate>
+                    @if (Model.From is not null)
+                    {
+                        <input type="hidden" name="design" value="@Model.From" />
+                    }
                     <dt-card title="Spalten aus einem Design übernehmen" icon="layers">
                         <div class="mat-form__grid">
-                            <dt-select name="DesignId" label="Design" items="Model.DesignItems" empty="Design wählen ..." hint="Die Felder des Designs werden als Spalten ergänzt. Vorhandene Spalten bleiben, wie sie sind." />
+                            <dt-select name="DesignId" label="Design" items="Model.DesignItems" grouped="true" value="@Model.From?.ToString()" empty="Design wählen ..." hint="Die Felder des Designs werden als Spalten ergänzt. Vorhandene Spalten bleiben, wie sie sind." />
                         </div>
                         <div class="mat-btn-row mat-btn-row--plain">
                             <button type="submit" class="mat-btn mat-btn--secondary">@Ui.Icon("plus")<span>Spalten übernehmen</span></button>
@@ -73,6 +85,10 @@
             }
 
             <form class="mat-form" method="post" asp-page-handler="Columns" novalidate data-dt-columns>
+                @if (Model.From is not null)
+                {
+                    <input type="hidden" name="design" value="@Model.From" />
+                }
                 <dt-summary />
                 <dt-card title="Spalten" icon="list" sub="@(columnCount == 1 ? "1 Spalte" : columnCount + " Spalten")">
                     <p class="mat-hint" id="col-key-hint">Der Schlüssel (Buchstaben, Ziffern, Unterstrich; beginnt mit einem Buchstaben) ist der Name des Platzhalters: die Spalte <span class="mat-mono">Preis</span> füllt <span class="mat-mono">{{Preis}}</span>. Bei der Art „Bild“ steht in den Zeilen der Schlüssel eines Mediums.</p>
@@ -114,7 +130,7 @@
             <div class="dt-grid" data-dt-grid data-url="/api/datalists/@Model.Id/rows" data-assets-url="/api/assets" data-media-url="/media/" data-list-id="@Model.Id"
                  data-ai="@(Model.AiVisible ? "true" : "false")" data-ai-blocked="@Model.AiBlocked"></div>
             <div class="mat-btn-row">
-                <a class="mat-btn mat-btn--secondary" href="/DataLists">@Ui.Icon("back")<span>Zurück</span></a>
+                <a class="mat-btn mat-btn--secondary" href="@(Model.From is { } origin ? $"/Designs/{origin}/Designer" : "/DataLists")">@Ui.Icon("back")<span>@(Model.From is null ? "Zurück" : "Zurück zum Design")</span></a>
             </div>
         </dt-tab>
 
@@ -140,6 +156,10 @@
             @if (!ro)
             {
                 <form class="mat-form" method="post" enctype="multipart/form-data" asp-page-handler="Preview" novalidate>
+                    @if (Model.From is not null)
+                    {
+                        <input type="hidden" name="design" value="@Model.From" />
+                    }
                     <dt-summary />
                     <dt-card title="Import" icon="upload">
                         <div class="mat-form__grid">
@@ -163,6 +183,10 @@
             @if (preview is not null)
             {
                 <form class="mat-form" method="post" asp-page-handler="Import" novalidate>
+                    @if (Model.From is not null)
+                    {
+                        <input type="hidden" name="design" value="@Model.From" />
+                    }
                     <input type="hidden" name="CsvText" value="@Model.CsvText" />
                     <input type="hidden" name="HasHeader" value="@(Model.HasHeader ? "true" : "false")" />
                     <dt-card title="Vorschau und Zuordnung" icon="eye" sub="@Fmt.Integer(preview.RowCount) Zeilen, Trennzeichen @(preview.Delimiter == '\t' ? "Tabulator" : preview.Delimiter.ToString())">

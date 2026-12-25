@@ -288,14 +288,13 @@
       ev.preventDefault();
       ev.returnValue = '';
     });
-    // Leaving by a link marked data-leave: save first when there is something unsaved.
-    D.$$('[data-leave]').forEach(function (a) {
-      a.addEventListener('click', function (ev) {
-        if (ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0 || !config.canEdit || !(app.dirty || saving)) { return; }
-        ev.preventDefault();
-        var href = a.getAttribute('href');
-        save().then(function (ok) { if (ok) { leaveTo(href); } });
-      });
+    // Leaving by a link marked data-leave: save first when there is something unsaved. One listener for all of them: the panels make such links later.
+    document.addEventListener('click', function (ev) {
+      var a = ev.target.closest ? ev.target.closest('a[data-leave]') : null;
+      if (!a || ev.defaultPrevented || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0 || !config.canEdit || !(app.dirty || saving)) { return; }
+      ev.preventDefault();
+      var href = a.getAttribute('href');
+      save().then(function (ok) { if (ok) { leaveTo(href); } });
     });
   }
 

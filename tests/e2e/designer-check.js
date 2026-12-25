@@ -480,9 +480,10 @@ async function typeInto(page, text) {
   await page.click('#dt-panel button[aria-label="Vorherige Zeile"]');
   await idle(page);
   check('the arrows wrap around', /Zeile 3 von 3/.test(await page.textContent('#dt-panel .dt-rowinfo')) && (await svgText(page)).includes('Camembert'));
-  check('the link "Serienausgabe erstellen" is there', (await page.getAttribute('#dt-panel .dt-data__output', 'href')) === `/Outputs/Create?designId=${designId}`);
+  check('the link "Serienausgabe erstellen" takes the design and the chosen list along (also "Serie" in the top bar)', (await page.getAttribute('#dt-panel .dt-data__output', 'href')) === `/Outputs/Create?designId=${designId}&listId=${listId}` && (await page.getAttribute('#dt-series', 'href')) === `/Outputs/Create?designId=${designId}&listId=${listId}`);
   await page.selectOption('#dt-panel select[aria-label="Daten für die Vorschau"]', '');
   await idle(page);
+  check('without a list only the design', (await page.getAttribute('#dt-panel .dt-data__output', 'href')) === `/Outputs/Create?designId=${designId}`);
   check('back to the sample values', (await svgText(page)).includes('Holunderblüte'));
   // the display condition of the selected element
   await selectIds(page, [textId]);

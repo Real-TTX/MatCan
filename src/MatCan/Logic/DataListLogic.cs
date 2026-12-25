@@ -223,7 +223,12 @@ public static class DataListLogic
         var current = ColumnDefs.Parse(list.ColumnsJson).ToList();
         var known = current.Select(c => c.Key.ToLowerInvariant()).ToHashSet();
         var added = 0;
-        foreach (var column in ColumnDefs.FromFields(document?.Fields ?? []))
+        if (document?.Fields is not { Count: > 0 })
+        {
+            throw new BizException("Das Design hat keine Felder.");
+        }
+
+        foreach (var column in ColumnDefs.FromFields(document.Fields))
         {
             if (known.Add(column.Key.ToLowerInvariant()) && current.Count < 100)
             {
@@ -242,6 +247,32 @@ public static class DataListLogic
         }
 
         return added;
+    }
+
+    /// <summary>
+    /// A list for a design ("Neue Liste" in the editor): the fields of the design are its columns, it has the name of the design and stands next to it, or in the personal area of a person who may not write
+    /// there. Seeing the design is enough.
+    /// </summary>
+    public static async Task<DataList> CreateForDesignAsync(Biz biz, long designId)
+    {
+        await Access.RequireAsync(biz, ItemKind.Design, designId, AccessLevel.View);
+        var design = await biz.Db.Design.AsNoTracking().Where(d => d.Id == designId).Select(d => new { d.Name, d.SpaceId, d.FolderId, d.DocumentJson }).FirstAsync();
+        if (ColumnDefs.FromFields(DocumentValidator.Parse(design.DocumentJson)?.Fields ?? []).Count == 0)
+        {
+            throw new BizException("Das Design hat noch keine Felder. Lege zuerst eines an.");
+        }
+
+        var (space, folder) = await Access.CopyTargetAsync(biz, design.SpaceId, design.FolderId);
+        var taken = (await biz.Db.DataList.AsNoTracking().Where(l => l.SpaceId == space && l.Name.StartsWith(design.Name)).Select(l => l.Name).ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var name = design.Name;
+        for (var n = 2; taken.Contains(name); n++)
+        {
+            name = $"{design.Name} {n}";
+        }
+
+        var list = await SaveGeneralAsync(biz, null, new ListInput(name, null, false), space, folder);
+        await AddColumnsFromDesignAsync(biz, list.Id, designId);
+        return list;
     }
 
     /// <summary>Stores the image keys that the cells of the list use (the changes are tracked; the caller saves). The rows are read from the database, so call it before the rows are replaced only for column changes.</summary>

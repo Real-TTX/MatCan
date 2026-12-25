@@ -160,6 +160,7 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-fieldform__space { flex: 1; }
 .dt-actions__danger { color: var(--mat-danger-text); }
 .dt-rowctl { display: flex; align-items: center; justify-content: space-between; gap: var(--mat-space-2); }
+.dt-data__lists { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); }
 .dt-rowinfo { flex: 1; text-align: center; font-size: var(--mat-fs-sm); color: var(--mat-text-muted); font-variant-numeric: tabular-nums; }
 .dt-thumb--sm { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; flex: none; border: 1px solid var(--mat-border); border-radius: var(--mat-radius-sm); background: var(--mat-surface-2); color: var(--mat-text-faint); overflow: hidden; }
 .dt-thumb--sm img { max-width: 100%; max-height: 100%; object-fit: contain; }
