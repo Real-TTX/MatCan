@@ -24,6 +24,7 @@ public static partial class DocumentValidator
     public const int MaxStripItems = 12;
     public const int MaxGroupDepth = 3;
     public const int MaxGradientStops = 5;
+    public const int MaxSpans = 200;
     private const int MaxJsonDepth = 32;
     private const int MaxWarnings = 20;
 
@@ -448,7 +449,7 @@ public static partial class DocumentValidator
             case "text":
                 var fontSize = Num(raw, "fontSize", 12, 1, 1000, notes);
                 var family = Str(raw, "fontFamily", "sans-serif", 100, notes);
-                return new TextElement
+                var textElement = new TextElement
                 {
                     Id = id, Name = name, X = x, Y = y, W = w, H = h, Rotation = rotation, Opacity = opacity, Locked = locked, Hidden = hidden, ShowIf = showIf, FlipX = flipX, FlipY = flipY, Shadow = shadow,
                     Text = Str(raw, "text", "", 5000, notes),
@@ -472,6 +473,7 @@ public static partial class DocumentValidator
                     Background = ReadTextBox(raw, notes),
                     Curve = Num(raw, "curve", 0, -100, 100, notes),
                 };
+                return textElement with { Spans = ReadSpans(raw, textElement, notes) };
 
             case "image":
                 return new ImageElement
@@ -646,6 +648,63 @@ public static partial class DocumentValidator
 
         return new TextBoxDef(Colour(value, "color", "#ffffff", false, notes) ?? "#ffffff", Num(value, "radius", 0, 0, 1e6, notes), Num(value, "padding", 0, 0, 1e6, notes));
     }
+
+    /// <summary>
+    /// The spans of a text in their one valid form, exactly like <c>normalizeSpans</c> of the engine: whole characters inside the text (never through the middle of an emoji), sorted, without overlaps
+    /// (the one that begins first wins), neighbours of one style joined, a style that the whole text has anyway left out, at most <see cref="MaxSpans"/>.
+    /// </summary>
+    private static List<TextSpan> ReadSpans(JsonElement raw, TextElement own, Notes notes)
+    {
+        var text = own.Text;
+        bool InsidePair(int i) => i > 0 && i < text.Length && char.IsHighSurrogate(text[i - 1]) && char.IsLowSurrogate(text[i]);
+
+        var read = new List<TextSpan>();
+        foreach (var item in Items(raw, "spans"))
+        {
+            var start = Math.Floor(Num(item, "start", double.NaN, 0, text.Length, notes));
+            var end = Math.Floor(Num(item, "end", double.NaN, 0, text.Length, notes));
+            var weight = Math.Floor(Num(item, "weight", double.NaN, 100, 900, notes) + 0.5);
+            var span = new TextSpan(0, 0,
+                double.IsNaN(weight) || (int)weight == own.FontWeight ? null : (int)weight,
+                Differs(item, "italic", own.Italic), Differs(item, "underline", own.Underline), Differs(item, "strike", own.Strike),
+                Colour(item, "color", null, false, notes) is { } color && color != own.Color ? color : null);
+            if (end > start && !span.SameStyle(new TextSpan(0, 0)))
+            {
+                read.Add(span with { Start = InsidePair((int)start) ? (int)start - 1 : (int)start, End = InsidePair((int)end) ? (int)end + 1 : (int)end });
+            }
+        }
+
+        var spans = new List<TextSpan>();
+        foreach (var span in read.OrderBy(s => s.Start))
+        {
+            var last = spans.Count > 0 ? spans[^1] : null;
+            var start = last is null ? span.Start : Math.Max(span.Start, last.End);
+            if (span.End <= start)
+            {
+                continue;
+            }
+
+            if (last is not null && last.End == start && last.SameStyle(span))
+            {
+                spans[^1] = last with { End = span.End };
+                continue;
+            }
+
+            if (spans.Count == MaxSpans)
+            {
+                notes.Add(Notes.SpansTruncated);
+                break;
+            }
+
+            spans.Add(span with { Start = start });
+        }
+
+        return spans;
+    }
+
+    /// <summary>A switch of a span: true or false when it says something else than the whole text, else null.</summary>
+    private static bool? Differs(JsonElement item, string name, bool own)
+        => item.ValueKind == JsonValueKind.Object && item.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False && value.GetBoolean() != own ? !own : null;
 
     /// <summary>The visible part of an image: x and y 0..0.999, w and h 0.001..1 and never beyond the edge of the image. Missing = the whole image.</summary>
     private static CropDef ReadCrop(JsonElement raw, Notes notes)
@@ -903,6 +962,7 @@ public static partial class DocumentValidator
         public const string Clamped = "clamped";
         public const string StripTruncated = "stripTruncated";
         public const string StopsTruncated = "stopsTruncated";
+        public const string SpansTruncated = "spansTruncated";
         public const string GroupTooDeep = "groupTooDeep";
 
         private static readonly (string Key, string Text)[] Texts =
@@ -917,6 +977,7 @@ public static partial class DocumentValidator
             (Clamped, "Werte außerhalb des erlaubten Bereichs wurden begrenzt"),
             (StripTruncated, "Bildleisten wurden auf 12 Bilder gekürzt"),
             (StopsTruncated, "Verläufe wurden auf 5 Farben gekürzt"),
+            (SpansTruncated, "Texte wurden auf 200 Stellen mit eigenem Stil gekürzt"),
         ];
 
         private readonly Dictionary<string, int> _counts = [];
@@ -1164,6 +1225,25 @@ public static partial class DocumentValidator
                 }
 
                 w.WriteNumber("curve", Fix(t.Curve));
+                if (t.Spans.Count > 0)
+                {
+                    w.WriteStartArray("spans");
+                    foreach (var span in t.Spans)
+                    {
+                        w.WriteStartObject();
+                        w.WriteNumber("start", span.Start);
+                        w.WriteNumber("end", span.End);
+                        if (span.Weight is { } weight) { w.WriteNumber("weight", weight); }
+                        if (span.Italic is { } italic) { w.WriteBoolean("italic", italic); }
+                        if (span.Underline is { } underline) { w.WriteBoolean("underline", underline); }
+                        if (span.Strike is { } strike) { w.WriteBoolean("strike", strike); }
+                        if (span.Color is { } color) { w.WriteString("color", color); }
+                        w.WriteEndObject();
+                    }
+
+                    w.WriteEndArray();
+                }
+
                 break;
             case ImageElement i:
                 WriteSource(w, "source", i.Source);

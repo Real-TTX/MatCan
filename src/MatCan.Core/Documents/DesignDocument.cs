@@ -136,6 +136,18 @@ public sealed record TextElement : DesignElement
 
     /// <summary>-100..100: 0 is straight, anything else sets the text on a circular arc (one line, no wrap); 100 is a full circle.</summary>
     public double Curve { get; init; }
+
+    /// <summary>Single words in another style, sorted and without overlaps. The offsets belong to <see cref="Text"/>: whoever changes the text without giving new spans clears them.</summary>
+    public IReadOnlyList<TextSpan> Spans { get; init; } = [];
+}
+
+/// <summary>
+/// A part of a text (<c>[Start, End)</c> in UTF-16 units of the raw text, placeholders included) that looks different from the rest. Null = like the whole text; a placeholder takes the style of its first
+/// character, whatever its value is.
+/// </summary>
+public sealed record TextSpan(int Start, int End, int? Weight = null, bool? Italic = null, bool? Underline = null, bool? Strike = null, string? Color = null)
+{
+    public bool SameStyle(TextSpan other) => this with { Start = 0, End = 0 } == other with { Start = 0, End = 0 };
 }
 
 public sealed record ImageElement : DesignElement

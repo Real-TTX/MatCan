@@ -21,6 +21,9 @@ public enum CatalogKind
     IconName,
     Key,
     Children,
+
+    /// <summary>The styles of single words (offsets into the text). The prompt does not offer them: a model counts letters badly.</summary>
+    Spans,
 }
 
 /// <summary>One property of an element (or of an object inside it). The ranges are the ones <c>DocumentValidator</c> enforces: <c>AiDesignCatalogTests</c> proves it for every property.</summary>
@@ -122,6 +125,7 @@ public static partial class AiDesignCatalog
             Obj("outline", "Kontur der Buchstaben", [.. LineParts]),
             Obj("background", "Kasten hinter dem Text", Colour("color", "#rrggbb"), Num("radius", 0, 1e6, "Eckenradius", "Einheit"), Num("padding", 0, 1e6, "Innenabstand", "Einheit")),
             Num("curve", -100, 100, "0 gerade, sonst Text auf einem Kreisbogen (eine Zeile); 100 ein ganzer Kreis"),
+            new("spans", CatalogKind.Spans, "Stil einzelner Wörter", Nullable: true),
         ]),
         new("image", "Bild aus der Bibliothek (oder ein leerer Bildrahmen)",
         [
@@ -376,6 +380,9 @@ public static partial class AiDesignCatalog
                     return new Coerced(result, false, notes.Count == 0 ? null : string.Join(" ", notes));
                 }
 
+            case CatalogKind.Spans:
+                return value is JsonArray ? new Coerced(value.DeepClone(), false, null) : new Coerced(null, true, $"„{prop.Name}“ muss eine Liste sein (ignoriert).");
+
             case CatalogKind.Children:
                 return new Coerced(null, true, $"„{prop.Name}“ wird nicht gesetzt: nimm group, ungroup und add_elements mit group (ignoriert).");
             default:
@@ -535,7 +542,7 @@ public static partial class AiDesignCatalog
         foreach (var type in Types)
         {
             sb.Append("- ").Append(type.Type).Append(" – ").AppendLine(type.Doc);
-            var own = type.Props.Skip(Common.Count);
+            var own = type.Props.Skip(Common.Count).Where(p => p.Kind != CatalogKind.Spans);
             sb.Append("    ").AppendLine(string.Join("; ", own.Select(p => $"{p.Name}: {Describe(p)}" + (p.Doc.Length > 0 && p.Kind is not (CatalogKind.Number or CatalogKind.Int or CatalogKind.Bool or CatalogKind.Enum or CatalogKind.Color) ? $" ({p.Doc})" : ""))));
             var hints = type.Props.Skip(Common.Count).Where(p => p.Kind is CatalogKind.Number or CatalogKind.Int or CatalogKind.Enum && p.Doc.Length > 0).Select(p => $"{p.Name} = {p.Doc}");
             var hint = string.Join("; ", hints);

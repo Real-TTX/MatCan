@@ -95,7 +95,7 @@
       b.appendChild(D.el('span', { class: 'dt-tb__text', text: o.text || WORDS[o.label] || o.label }));
       if (o.chevron || o.build) { b.appendChild(D.icon('chevron-down', 'dt-tb__chev' + (o.chevron ? '' : ' is-quiet'))); }   // is-quiet: only "Mehr" shows that a panel opens, the bar has no room for it
       b.addEventListener('click', function (ev) { o.onClick(leaveMore(b, !!o.pressed && !o.chevron), ev); });
-      if (o.pressed) { var sync = function () { b.setAttribute('aria-pressed', String(!!o.pressed())); }; sync(); c.refresh(sync); }
+      if (o.pressed) { var sync = function () { var on = o.pressed(); b.setAttribute('aria-pressed', on === 'mixed' ? on : String(!!on)); }; sync(); c.refresh(sync); }
       return b;
     };
 
@@ -171,19 +171,7 @@
     return function (e) { var p = patchFn(e); return D.canvas.textPatch(e, p); };
   }
 
-  function weightsOf(family) { var f = app.fontIndex.find(function (x) { return x.family === family; }); return f ? f.weights : [400, 700]; }
-
   function nearest(list, target) { return list.reduce(function (best, w) { return Math.abs(w - target) < Math.abs(best - target) ? w : best; }, list[0]); }
-
-  function toggleBold(ids) {
-    var els = ids.map(app.element).filter(Boolean);
-    var on = els.every(function (e) { return e.fontWeight >= 600; });
-    app.setProps(ids, textPatch(function (e) {
-      var ws = weightsOf(e.fontFamily);
-      var target = on ? (ws.indexOf(400) >= 0 ? 400 : nearest(ws, 400)) : (ws.filter(function (w) { return w >= 600; }).length ? ws.filter(function (w) { return w >= 600; }).reduce(function (b, w) { return Math.abs(w - 700) < Math.abs(b - 700) ? w : b; }) : 700);
-      return { fontWeight: target };
-    }), { merge: false });
-  }
 
   function opacityPopover(ctx0) {
     return ctx0.popoverButton({
@@ -350,7 +338,7 @@
         var e0 = ctx0.first();
         var valign = D.ui.segmented({ label: 'Senkrechte Ausrichtung', value: e0.valign, options: [{ value: 'top', icon: 'align-start-horizontal', title: 'Oben' }, { value: 'middle', icon: 'align-center-horizontal', title: 'Mitte' }, { value: 'bottom', icon: 'align-end-horizontal', title: 'Unten' }], onChange: function (v) { applyProps(ctx0.ids, { valign: v }, false); valign.set(v); } });
         var wrap = D.ui.switchBox({ label: 'Zeilenumbruch', value: e0.wrap, onChange: function (v) { app.setProps(ctx0.ids, textPatch(function () { return { wrap: v }; }), { merge: false }); } });
-        var fitSel = D.ui.select({ label: 'Passend machen', value: e0.fit, items: [['none', 'Nicht verkleinern'], ['shrink', 'Verkleinern, bis es passt']], onChange: function (v) { applyProps(ctx0.ids, { fit: v }, false); minField.hidden = v !== 'shrink'; } });
+        var fitSel = D.ui.select({ label: 'Passend machen', value: e0.fit, items: [['none', 'Nicht verkleinern'], ['shrink', 'Verkleinern, bis es passt']], onChange: function (v) { app.setProps(ctx0.ids, textPatch(function () { return { fit: v }; }), { merge: false }); minField.hidden = v !== 'shrink'; } });
         var minInput = D.ui.number({ value: e0.minFontSize, min: 0.5, max: 1000, step: 0.5, digits: 2, suffix: 'pt', label: 'Kleinste Größe', onInput: function (v) { applyProps(ctx0.ids, { minFontSize: D.round(v, 2) }, 'minfont'); } });
         var minField = D.ui.field('Kleinste Größe', minInput.el);
         minField.hidden = e0.fit !== 'shrink';
@@ -375,28 +363,28 @@
     c.refresh(syncFam);
     out.push(famBtn);
 
-    var size = D.ui.number({ value: c.first().fontSize, min: 1, max: 1000, step: 1, digits: 1, label: 'Schriftgröße',
-      onInput: function (v) { app.setProps(c.ids, textPatch(function () { return { fontSize: D.round(v, 2) }; }), { merge: 'tb:size:' + c.ids.join(','), mergeMs: 1000 }); } });
+    var seenSize = function () { var e = c.first(); if (e) { size.set(D.text.sizeOf(e)); } };
+    var size = D.ui.number({ value: D.text.sizeOf(c.first()), min: 1, max: 1000, step: 1, digits: 1, label: 'Schriftgröße',
+      onInput: function (v) { D.text.setSize(c.ids, v, 'tb:size:' + c.ids.join(',')); }, onCommit: seenSize });
     size.input.setAttribute('list', 'dt-sizes');
     size.input.disabled = c.disabled;
     var step = function (dir) {
-      var e = c.first();
-      var next = dir > 0 ? SIZES.find(function (s) { return s > e.fontSize + 0.01; }) : SIZES.slice().reverse().find(function (s) { return s < e.fontSize - 0.01; });
-      next = next || Math.max(1, e.fontSize + dir);
-      app.setProps(c.ids, textPatch(function () { return { fontSize: next }; }), { merge: false });
+      var seen = D.text.sizeOf(c.first());
+      var next = dir > 0 ? SIZES.find(function (s) { return s > seen + 0.01; }) : SIZES.slice().reverse().find(function (s) { return s < seen - 0.01; });
+      D.text.setSize(c.ids, next || Math.max(1, seen + dir));
     };
     var minus = D.ui.iconButton('minus', 'Schrift verkleinern', function () { step(-1); }, { cls: 'dt-tb dt-tb--sq', disabled: c.disabled });
     var plus = D.ui.iconButton('plus', 'Schrift vergrößern', function () { step(1); }, { cls: 'dt-tb dt-tb--sq', disabled: c.disabled });
     var sizeGroup = D.el('div', { class: 'dt-tb__size', role: 'group', 'aria-label': 'Schriftgröße' }, [minus, size.el, plus]);
-    c.refresh(function () { var e = c.first(); if (e) { size.set(e.fontSize); } });
+    c.refresh(seenSize);
     out.push(sizeGroup);
 
-    out.push(c.colourButton({ label: 'Textfarbe', glyph: 'A', get: function () { var e = c.first(); return e ? e.color : '#000000'; }, apply: function (v, final) { if (typeof v === 'string') { applyProps(c.ids, { color: v }, final ? false : 'colour', 1500); } } }));
+    out.push(c.colourButton({ label: 'Textfarbe', glyph: 'A', get: function () { return D.text.state(c.ids).color; }, apply: function (v, final) { D.text.setColour(c.ids, v, final); } }));
     out.push('sep');
-    out.push(c.button({ icon: 'bold', label: 'Fett', title: 'Fett (' + D.modKey + '+B)', pressed: function () { var e = c.first(); return e && e.fontWeight >= 600; }, onClick: function () { toggleBold(c.ids); } }));
-    out.push(c.button({ icon: 'italic', label: 'Kursiv', title: 'Kursiv (' + D.modKey + '+I)', pressed: function () { var e = c.first(); return e && e.italic; }, onClick: function () { app.setProps(c.ids, textPatch(function (e) { return { italic: !c.first().italic }; }), { merge: false }); } }));
-    out.push(c.button({ icon: 'underline', label: 'Unterstrichen', title: 'Unterstrichen (' + D.modKey + '+U)', pressed: function () { var e = c.first(); return e && e.underline; }, onClick: function () { var on = !c.first().underline; applyProps(c.ids, { underline: on }, false); } }));
-    out.push(c.button({ icon: 'strikethrough', label: 'Durchgestrichen', title: 'Durchgestrichen', pressed: function () { var e = c.first(); return e && e.strike; }, onClick: function () { var on = !c.first().strike; applyProps(c.ids, { strike: on }, false); } }));
+    out.push(c.button({ icon: 'bold', label: 'Fett', title: 'Fett (' + D.modKey + '+B)', pressed: function () { return D.text.state(c.ids).bold; }, onClick: function () { D.text.toggle(c.ids, 'bold'); } }));
+    out.push(c.button({ icon: 'italic', label: 'Kursiv', title: 'Kursiv (' + D.modKey + '+I)', pressed: function () { return D.text.state(c.ids).italic; }, onClick: function () { D.text.toggle(c.ids, 'italic'); } }));
+    out.push(c.button({ icon: 'underline', label: 'Unterstrichen', title: 'Unterstrichen (' + D.modKey + '+U)', pressed: function () { return D.text.state(c.ids).underline; }, onClick: function () { D.text.toggle(c.ids, 'underline'); } }));
+    out.push(c.button({ icon: 'strikethrough', label: 'Durchgestrichen', title: 'Durchgestrichen', pressed: function () { return D.text.state(c.ids).strike; }, onClick: function () { D.text.toggle(c.ids, 'strike'); } }));
     out.push('sep');
     var alignIcons = { left: 'text-align-start', center: 'text-align-center', right: 'text-align-end' };
     var alignNames = { left: 'Linksbündig', center: 'Zentriert', right: 'Rechtsbündig' };
@@ -487,7 +475,7 @@
     var out = [];
     var chips = D.el('div', { class: 'dt-slotchips', role: 'group', 'aria-label': 'Plätze der Bildleiste' });
     e0.items.forEach(function (item, index) {
-      var thumb = D.el('button', { type: 'button', class: 'dt-slotchip' + (item ? '' : ' is-empty'), title: 'Platz ' + (index + 1) + ': ' + (item ? (item.asset ? item.asset : '{{' + item.field + '}}') : 'leer') + ' – Bild wählen', 'aria-label': 'Platz ' + (index + 1) + ' wählen', disabled: c.disabled, 'data-slot': index });
+      var thumb = D.el('button', { type: 'button', class: 'dt-slotchip' + (item ? '' : ' is-empty'), title: 'Platz ' + (index + 1) + ': ' + (item ? (item.asset ? item.asset : 'Feld „' + D.fieldLabel(item.field) + '“') : 'leer') + ' – Bild wählen', 'aria-label': 'Platz ' + (index + 1) + ' wählen', disabled: c.disabled, 'data-slot': index });
       if (item && item.asset) {
         var asset = app.assetByKey(item.asset);
         thumb.appendChild(D.el('img', { src: asset ? asset.url : '/media/' + encodeURIComponent(item.asset), alt: '', draggable: 'false' }));
@@ -923,14 +911,13 @@
     app.on('fonts', build);
     app.on('assets', function () { if (ctx && ctx.kind === 'strip') { build(); } });
     app.on('preview', refresh);
-    app.on('rendered', function () { if (ctx && (ctx.kind === 'qr' || ctx.kind === 'barcode')) { refresh(); } });
+    app.on('textrange', refresh);      // other words are marked in the open text field
+    app.on('rendered', function () { if (ctx && (ctx.kind === 'qr' || ctx.kind === 'barcode' || ctx.kind === 'text')) { refresh(); } });   // a text is measured right when its font has arrived
     // bold / italic / underline typed while a text is edited
     app.on('format', function (which) {
       var e = app.single();
       if (!e || e.type !== 'text') { return; }
-      if (which === 'b') { toggleBold([e.id]); }
-      else if (which === 'i') { app.setProps([e.id], textPatch(function () { return { italic: !e.italic }; }), { merge: false }); }
-      else if (which === 'u') { app.setProps([e.id], { underline: !e.underline }, { merge: false }); }
+      D.text.toggle([e.id], { b: 'bold', i: 'italic', u: 'underline' }[which]);
     });
     if (app.doc) { build(); }
   }
@@ -947,6 +934,6 @@
     setOverride: function (fn) { override = fn || null; if (app && app.doc) { build(); } },
     openBackgroundColour: function () { if (pageBgButton && document.contains(pageBgButton)) { pageBgButton.click(); } else { app.select([]); setTimeout(function () { if (pageBgButton) { pageBgButton.click(); } }, 30); } },
     kindOf: kindOf,
-    helpers: { applyProps: applyProps, textPatch: textPatch, toggleBold: toggleBold, opacityPopover: opacityPopover },
+    helpers: { applyProps: applyProps, textPatch: textPatch, opacityPopover: opacityPopover },
   };
 })();

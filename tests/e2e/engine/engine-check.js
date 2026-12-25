@@ -1699,6 +1699,92 @@ function code128Read(bars) {
     parsedShowcase.every(p => !p.error && p.scripts === 0 && p.hrefs.every(h => h.startsWith('data:image/'))) && parsedShowcase[0].textPaths === 1 && parsedShowcase[0].shadows >= 5 && parsedShowcase[0].gradients >= 2 && parsedShowcase[0].filters >= 5 && parsedShowcase[0].hrefs.length === 1 &&
     standaloneShowcase.every(text => !/https?:/i.test(text.replace(/xmlns(:\w+)?="[^"]*"/g, ''))), JSON.stringify(parsedShowcase[0]));
 
+  step = 'section 27';
+  // ---- 27. single words in another style (spans) ------------------------------------------------------------------------------------
+  const spans = await run(`
+    const span = (text, word, style) => { const i = text.indexOf(word); return Object.assign({ start: i, end: i + word.length }, style); };
+    const doc = (elements, fields) => ({ schema: 2, unit: 'mm', width: 200, height: 100, fields: fields || [], pages: [{ elements: [].concat(elements).map((e, i) => Object.assign({ type: 'text', id: 'e' + i, x: 10, y: 10, w: 60, h: 40, fontFamily: 'DtTest Sans', fontSize: 16, color: '#111111' }, e)) }] });
+    const draw = async (e, values, fields) => { const d = DtEngine.normalize(doc(e, fields)); const svg = await DtEngine.render(d, values === undefined ? null : values, { fonts: testFonts, idPrefix: 'x' }); document.getElementById('stage').replaceChildren(svg); return { svg, g: q(svg, 'e0'), e: d.pages[0].elements[0], d }; };
+    const xml = r => new XMLSerializer().serializeToString(r.svg);
+    // the lines of a drawing: every line is a tspan with a place, its words in another style are tspans without one
+    const lines = g => Array.from(g.querySelector('text').children).map(l => l.textContent);
+    const inner = g => Array.from(g.querySelectorAll('tspan tspan, textPath tspan')).map(t => [t.textContent, t.getAttribute('font-weight'), t.getAttribute('font-style'), t.getAttribute('fill')].join('/'));
+    // the width the browser draws and the place where every word in another style begins, against the layout
+    const off = r => { const l = DtEngine.layoutText(DtEngine.textSpec(r.e, r.d, null)); let worst = 0; Array.from(r.g.querySelector('text').children).forEach((t, i) => { const line = l.lines.filter(x => x.text !== '')[i];
+      worst = Math.max(worst, Math.abs(t.getComputedTextLength() - r.e.letterSpacing * l.fontSize - line.width)); let at = 0; const x0 = t.getStartPositionOfChar(0).x; for (const p of line.pieces || []) { worst = Math.max(worst, Math.abs(t.getStartPositionOfChar(at).x - x0 - p.x)); at += p.text.length; } }); return worst; };
+    const out = {};
+    const T = 'Ein Wort in fett und eins in rot';
+    const both = [span(T, 'fett', { weight: 700 }), span(T, 'rot', { color: '#ff0000' })];
+    const plain = await draw({ text: T });
+    out.plainKeys = 'spans' in plain.e;
+    out.same = [xml(await draw({ text: T, spans: [] })) === xml(plain), xml(await draw({ text: T, spans: [span(T, 'fett', { weight: 400, italic: false, color: '#111111' })] })) === xml(plain)];
+    const styled = await draw({ text: T, spans: both });
+    out.styled = { inner: inner(styled.g), lines: lines(styled.g), off: off(styled), texts: styled.g.querySelectorAll('text').length };
+    // a bold word is wider: the line breaks earlier
+    const W = 'Donau Donau Donau';
+    const room = DtEngine.layoutText({ text: W, fontFamily: 'DtTest Sans', fontSize: 16, wrap: false, unit: 'mm' }).width + 0.1;
+    out.wrap = [lines((await draw({ text: W, w: room })).g), lines((await draw({ text: W, w: room, spans: [{ start: 6, end: 11, weight: 700 }] })).g)];
+    // upper case: one letter becomes two and the style stays with its word
+    const up = await draw({ text: 'Die Straße lang', uppercase: true, w: 150, spans: [span('Die Straße lang', 'Straße', { color: '#ff0000' })] });
+    out.upper = [lines(up.g), inner(up.g), off(up)];
+    const spaced = await draw({ text: T, letterSpacing: 0.2, align: 'center', w: 180, spans: both });
+    out.spaced = [off(spaced), spaced.g.querySelector('text').getAttribute('text-anchor')];
+    const right = await draw({ text: T, align: 'right', w: 180, spans: both });
+    const end = right.g.querySelector('text').getBBox();
+    out.right = [off(right), Math.abs(end.x + end.width - 190)];
+    // lists: hanging lines, the marker keeps the look of the whole text
+    const list = await draw({ text: 'eins fett\\nzwei', list: 'number', w: 150, spans: [{ start: 0, end: 9, weight: 700, color: '#ff0000' }] });
+    out.list = [lines(list.g), Array.from(list.g.querySelectorAll('text')[1].children).map(t => t.textContent), list.g.querySelectorAll('text')[1].getAttribute('fill'), off(list)];
+    // shrink measures the bold words
+    const S = 'Eine Zeile die passen muss';
+    const thin = DtEngine.layoutText(DtEngine.textSpec(DtEngine.normalize(doc({ text: S, fit: 'shrink', wrap: false, fontSize: 40 })).pages[0].elements[0], doc([]), null));
+    const fat = await draw({ text: S, fit: 'shrink', wrap: false, fontSize: 40, spans: [{ start: 0, end: S.length, weight: 700 }] });
+    out.shrink = [thin.fontSizePt, DtEngine.layoutText(DtEngine.textSpec(fat.e, fat.d, null)).fontSizePt, fat.g.querySelector('text').getComputedTextLength()];
+    // a placeholder inside a span, across its edge, and a value of more lines
+    const fields = [{ key: 'Name', sample: 'Anna' }, { key: 'Adresse', type: 'multiline', sample: 'Weg 1\\nBerlin' }];
+    const P = 'Hallo {{Name}} und tschüss';
+    const names = async (spans_, values, text) => { const r = await draw({ text: text || P, w: 180, spans: spans_ }, values, fields); return [lines(r.g), inner(r.g)]; };
+    out.token = [await names([span(P, '{{Name}}', { weight: 700 })]), await names([span(P, '{{Name}}', { weight: 700 })], { Name: 'Maximilian von und zu' }), await names([span(P, '{{Name}}', { weight: 700 })], { Name: '' }),
+      await names([span(P, 'Hallo {{Na', { weight: 700 })]), await names([span(P, 'me}} und', { weight: 700 })]), await names([span('An {{Adresse}}!', '{{Adresse}}', { color: '#ff0000' })], undefined, 'An {{Adresse}}!')];
+    // on an arc: the whole length is measured with the bold word
+    const curve = await draw({ text: T, curve: 30, w: 150, h: 60, spans: both });
+    const flat = await draw({ text: T, curve: 30, w: 150, h: 60 });
+    out.curve = [inner(curve.g), curve.g.querySelector('textPath').textContent, curve.g.querySelector('path').getTotalLength() > flat.g.querySelector('path').getTotalLength() + 0.5];
+    // outline: all outlines lie below all letters; shadow as ever
+    const outlined = await draw({ text: T, w: 180, outline: { color: '#00ff00', width: 2 }, shadow: { color: '#000000', opacity: 0.5, blur: 1, x: 1, y: 1 }, spans: both });
+    out.outline = [Array.from(outlined.g.querySelectorAll('text')).map(t => [t.getAttribute('fill'), t.getAttribute('stroke'), Array.from(t.querySelectorAll('tspan tspan')).map(x => x.getAttribute('fill')).join()].join('/')), outlined.g.hasAttribute('filter')];
+    // lines below and through: only where they are asked for, in the colour of the word; neighbours of one colour are one line
+    const rules = g => Array.from(g.querySelectorAll('rect')).map(r => [r.getAttribute('fill'), Math.round(parseFloat(r.getAttribute('width')) * 10) / 10].join('@'));
+    const U = 'ab cd ef';
+    const under = await draw({ text: U, w: 180, spans: [span(U, 'cd', { underline: true, color: '#ff0000' }), span(U, ' ef', { underline: true, weight: 700 })] });
+    const except = await draw({ text: U, w: 180, underline: true, strike: true, spans: [span(U, 'cd', { underline: false })] });
+    const colours = await draw({ text: U, w: 180, underline: true, spans: [span(U, 'cd', { weight: 700 })] });
+    out.rules = [rules(under.g), rules(except.g), rules(colours.g)];
+    // a new colour inside a word does not break its kerning
+    out.kerning = DtEngine.layoutText({ text: 'AVAVAV', styles: [null, null, { color: '#ff0000' }, { color: '#ff0000' }, null, null], fontFamily: 'DtTest Sans', fontSize: 40, wrap: false, unit: 'mm' }).width - DtEngine.layoutText({ text: 'AVAVAV', fontFamily: 'DtTest Sans', fontSize: 40, wrap: false, unit: 'mm' }).width;
+    const file = await DtEngine.toStandaloneSvg(doc({ text: T, spans: both }), null, { fonts: testFonts });
+    out.file = (file.match(/@font-face\\{[^}]{0,80}/g) || []).map(f => /font-weight:(\\d+)/.exec(f)[1]).sort().join();
+    out.normal = DtEngine.normalize(DtEngine.normalize(doc({ text: 'a👩b', spans: [{ start: 3, end: 4, italic: true }, { start: 0, end: 2, weight: 700 }, { start: 2, end: 4, color: '#f00' }, { start: 9, end: 12, weight: 700 }] }))).pages[0].elements[0].spans;
+    return out;
+  `);
+  const pieces = 'fett/700//,rot///#ff0000';
+  check('spans: a text without them has no property, and one whose words look like the rest is drawn exactly the same', !spans.plainKeys && spans.same.every(Boolean), JSON.stringify(spans.same));
+  check('spans: nested tspans carry only what differs; the words and the places are those of the layout', spans.styled.inner.join() === pieces && spans.styled.lines.join(' ') === 'Ein Wort in fett und eins in rot' && spans.styled.off < 0.05 && spans.styled.texts === 1, JSON.stringify(spans.styled));
+  check('spans: a bold word is wider and the line breaks earlier', spans.wrap[0].length === 1 && spans.wrap[1].length === 2, JSON.stringify(spans.wrap));
+  check('spans: upper case (ß becomes SS) keeps the style with its word', spans.upper[0].join() === 'DIE STRASSE LANG' && spans.upper[1].join() === 'STRASSE///#ff0000' && spans.upper[2] < 0.05, JSON.stringify(spans.upper));
+  check('spans: letter spacing, centred and right', spans.spaced[0] < 0.05 && spans.spaced[1] === 'middle' && spans.right[0] < 0.05 && spans.right[1] < 0.2, JSON.stringify([spans.spaced, spans.right]));
+  check('spans: a list keeps its markers', spans.list[0].join('|') === 'eins fett|zwei' && spans.list[1].join() === '1.,2.' && spans.list[2] === '#111111' && spans.list[3] < 0.05, JSON.stringify(spans.list));
+  check('spans: shrink measures the bold words', spans.shrink[1] < spans.shrink[0] && spans.shrink[2] <= 60.05 && spans.shrink[2] > 57, JSON.stringify(spans.shrink));
+  check('spans: a value takes the style of its placeholder, however long it is; at the edge of a span the first character decides', JSON.stringify(spans.token) === JSON.stringify([
+    [['Hallo Anna und tschüss'], ['Anna/700//']], [['Hallo Maximilian von und zu und tschüss'], ['Maximilian von und zu/700//']], [['Hallo  und tschüss'], []],
+    [['Hallo Anna und tschüss'], ['Hallo Anna/700//']], [['Hallo Anna und tschüss'], [' und/700//']], [['An Weg 1', 'Berlin!'], ['Weg 1///#ff0000', 'Berlin///#ff0000']]]), JSON.stringify(spans.token));
+  check('spans: along a curve', spans.curve[0].join() === pieces && spans.curve[1] === 'Ein Wort in fett und eins in rot' && spans.curve[2], JSON.stringify(spans.curve));
+  check('spans: the outlines lie below all letters, the shadow stays', spans.outline[0].join() === 'none/#00ff00/,#111111//,#ff0000' && spans.outline[1], JSON.stringify(spans.outline));
+  check('spans: lines below and through a word', spans.rules[0].length === 2 && spans.rules[0][0].startsWith('#ff0000@') && spans.rules[0][1].startsWith('#111111@') && spans.rules[1].length === 3 && spans.rules[2].length === 1, JSON.stringify(spans.rules));
+  check('spans: a new colour inside a word changes no width', Math.abs(spans.kerning) < 0.001, String(spans.kerning));
+  check('spans: a file has the bold face too', spans.file === '400,700', spans.file);
+  check('spans: normalize sorts, clamps, keeps an emoji whole and is idempotent', JSON.stringify(spans.normal) === JSON.stringify([{ start: 0, end: 3, weight: 700 }, { start: 3, end: 4, color: '#f00' }]), JSON.stringify(spans.normal));
+
   await browser.close();
   server.close();
 

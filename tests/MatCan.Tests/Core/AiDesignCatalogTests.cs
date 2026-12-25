@@ -56,7 +56,8 @@ public sealed class AiDesignCatalogTests
     {
         foreach (var type in AiDesignCatalog.Types)
         {
-            var (element, _) = Validate("mm", ElementOf(type.Type));
+            // "spans" is only written when a word differs from the rest
+            var (element, _) = Validate("mm", type.Type == "text" ? ElementOf("text", ("text", "Hallo Welt"), ("spans", JsonNode.Parse("""[{"start":0,"end":5,"weight":700}]"""))) : ElementOf(type.Type));
             var written = element.Select(p => p.Key).Where(k => k is not ("id" or "type")).Order(StringComparer.Ordinal).ToList();
             var described = type.Props.Select(p => p.Name).Order(StringComparer.Ordinal).ToList();
             Assert.True(written.SequenceEqual(described), $"{type.Type}: the validator writes [{string.Join(", ", written)}], the catalogue describes [{string.Join(", ", described)}]");
@@ -133,6 +134,41 @@ public sealed class AiDesignCatalogTests
         }
 
         Assert.True(checkedProps > 40, "only " + checkedProps + " numbers were compared");
+    }
+
+    [Fact]
+    public void Spans_pass_but_are_not_offered_to_the_model()
+    {
+        var prop = AiDesignCatalog.Find("text")!.Find("spans")!;
+        var spans = JsonNode.Parse("""[{"start":0,"end":5,"weight":700}]""")!;
+        Assert.True(JsonNode.DeepEquals(spans, AiDesignCatalog.Coerce(prop, spans).Value));
+        Assert.False(AiDesignCatalog.Coerce(prop, null).Drop);
+        Assert.True(AiDesignCatalog.Coerce(prop, JsonValue.Create("fett")).Drop);
+        Assert.DoesNotContain("spans", AiDesignCatalog.PromptText(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("text", "Neue Worte", null)]
+    [InlineData("text", "Hallo Welt", """[{"start":0,"end":5,"weight":700,"color":"#ff0000"},{"start":6,"end":10,"italic":true}]""")]
+    [InlineData("color", "#00ff00", """[{"start":0,"end":5,"weight":700},{"start":6,"end":10,"italic":true}]""")]
+    [InlineData("fontWeight", "700", """[{"start":0,"end":5,"color":"#ff0000"},{"start":6,"end":10,"italic":true}]""")]
+    [InlineData("italic", "true", """[{"start":0,"end":5,"weight":700,"color":"#ff0000"}]""")]
+    [InlineData("fontSize", "30", """[{"start":0,"end":5,"weight":700,"color":"#ff0000"},{"start":6,"end":10,"italic":true}]""")]
+    public void A_change_of_a_text_keeps_only_the_spans_that_still_mean_something(string name, string value, string? left)
+    {
+        var element = ElementOf("text", ("text", "Hallo Welt"), ("spans", JsonNode.Parse("""[{"start":0,"end":5,"weight":700,"color":"#ff0000"},{"start":6,"end":10,"italic":true}]""")));
+        element[name] = name is "text" or "color" ? JsonValue.Create(value) : JsonNode.Parse(value);
+        AiDocOps.ClearSpans(element, [name], "Hallo Welt");
+        var (stored, _) = Validate("mm", element);
+        Assert.True(JsonNode.DeepEquals(left is null ? null : JsonNode.Parse(left), stored["spans"]), $"{name}: {stored["spans"]?.ToJsonString()}");
+    }
+
+    [Fact]
+    public void New_words_with_new_spans_keep_the_new_spans()
+    {
+        var element = ElementOf("text", ("text", "Neu hier"), ("spans", JsonNode.Parse("""[{"start":0,"end":3,"weight":700}]""")));
+        AiDocOps.ClearSpans(element, ["spans", "text"], "Hallo Welt");
+        Assert.Single((JsonArray)Validate("mm", element).Element["spans"]!);
     }
 
     [Fact]
@@ -290,7 +326,7 @@ public sealed class AiDesignCatalogTests
         foreach (var type in AiDesignCatalog.Types)
         {
             Assert.Contains("- " + type.Type + " –", text);
-            foreach (var prop in type.Props.Skip(AiDesignCatalog.Common.Count))
+            foreach (var prop in type.Props.Skip(AiDesignCatalog.Common.Count).Where(p => p.Kind != CatalogKind.Spans))    // the spans are not offered: the model would have to count letters
             {
                 Assert.Contains(prop.Name + ":", text);
             }

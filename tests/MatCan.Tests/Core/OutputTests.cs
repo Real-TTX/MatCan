@@ -76,7 +76,7 @@ public sealed class DesignPackageTests
              "background":{"color":"#ffffff","asset":"Back-Ground","fit":"cover"},
              "fields":[{"key":"Land","label":"Land","type":"image","sample":"FLAG-DE"},{"key":"Name","label":"Name","type":"text","sample":"Gouda"}],
              "elements":[
-               {"id":"a","type":"text","text":"{{Name}}","fontFamily":"Montserrat","fontSize":20},
+               {"id":"a","type":"text","text":"{{Name}}","fontFamily":"Montserrat","fontSize":20,"spans":[{"start":0,"end":8,"weight":700,"color":"#ff0000"}]},
                {"id":"b","type":"text","text":"x","fontFamily":"My Font"},
                {"id":"c","type":"text","text":"y","fontFamily":"montserrat"},
                {"id":"d","type":"image","source":{"asset":"logo"}},
