@@ -10,7 +10,7 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-designer-body { --dt-tabbar-h: 58px; background: var(--mat-bg); }
 /* Light paper in both looks: a preview of content (a shape, a line, a text combination) is drawn in the colours it gets on the page, mostly dark ink, and must not lie on the dark surface of the editor.
    Literal colours on purpose; on :root, because the picture under the finger (.dt-dragghost) hangs at the end of the body. ink and line: what is drawn there with the colours of the interface (icons, slots). */
-:root { --dt-paper: #f6f7f9; --dt-paper-hover: #fff; --dt-paper-ink: #5b6472; --dt-paper-line: #b4bcc8; }
+:root { --dt-halo: #fff; --dt-frame: var(--mat-app-accent, var(--mat-accent)); --dt-paper: #f6f7f9; --dt-paper-hover: #fff; --dt-paper-ink: #5b6472; --dt-paper-line: #b4bcc8; }
 
 .dt-ds { --dt-top-h: 52px; --dt-rail-w: 72px; --dt-panel-w: 340px; --dt-ctx-h: 48px; --dt-tabbar-h: 58px; display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; color: var(--mat-text); font-size: var(--mat-fs-md); }
 .dt-ds [hidden] { display: none !important; }
@@ -351,23 +351,28 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-dropzone strong { font-size: var(--mat-fs-xl); }
 .dt-dropzone span { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 
-.dt-ov-outline { fill: none; stroke: var(--mat-accent); stroke-width: 2; }
+/* the outline stands on a design of any colour: the light line around it keeps it visible on its own colour, in the dark look too */
+.dt-ov-halo { fill: none; stroke: var(--dt-halo); stroke-width: 1.5; }
+.dt-ov-halo.is-line { stroke-width: 5; }
+.dt-ov-outline { fill: none; stroke: var(--dt-frame); stroke-width: 2; }
 .dt-ov-outline.is-multi { stroke-width: 1.5; }
 .dt-ov-outline.is-locked { stroke-dasharray: 5 4; }
-.dt-ov-outline.is-group { stroke-dasharray: none; }
-.dt-ov-child { fill: none; stroke: var(--mat-accent); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; }
-.dt-ov-group { fill: none; stroke: var(--mat-accent); stroke-width: 1.5; }
-.dt-ov-hover { fill: none; stroke: var(--mat-accent); stroke-width: 1.5; opacity: .7; }
+.dt-ov-child { fill: none; stroke: var(--dt-frame); stroke-width: 1; stroke-dasharray: 3 3; opacity: .6; }
+.dt-ov-group { fill: none; stroke: var(--dt-frame); stroke-width: 1.5; }
+polygon.dt-ov-hover { fill: none; stroke: var(--dt-frame); stroke-width: 1.5; }
+polygon.dt-ov-hover.is-locked { stroke-dasharray: 5 4; }
 .dt-ov-hint { fill: color-mix(in srgb, var(--mat-surface) 60%, transparent); stroke: var(--mat-text-faint); stroke-width: 1; stroke-dasharray: 5 4; }
 .dt-ov-hinttext { fill: var(--mat-text-muted); font: 11px var(--mat-font); }
 .dt-ov-guide { stroke: var(--mat-danger); stroke-width: 1; }
 .dt-ov-gap { stroke: var(--mat-danger); stroke-width: 1; }
 .dt-ov-gaplabel rect { fill: var(--mat-danger); }
 .dt-ov-gaplabel text { fill: var(--mat-on-danger); font: 600 10px var(--mat-font); }
-.dt-ov-marquee { fill: var(--mat-accent-soft); stroke: var(--mat-accent); stroke-width: 1; }
-.dt-ov-stem { stroke: var(--mat-accent); stroke-width: 1; }
-.dt-handle { fill: var(--mat-surface); stroke: var(--mat-accent); stroke-width: 2; pointer-events: none; }
+.dt-ov-marquee { fill: var(--mat-accent-soft); stroke: var(--dt-frame); stroke-width: 1; }
+.dt-ov-stem { stroke: var(--dt-frame); stroke-width: 1; }
+.dt-handle { fill: var(--mat-surface); stroke: var(--dt-frame); stroke-width: 2; pointer-events: none; }
 .dt-handle.is-rotate { fill: var(--mat-surface); }
+.dt-ov-rot.is-away { opacity: 0; }
+.dt-handle__halo { fill: var(--dt-halo); stroke: none; pointer-events: none; }
 .dt-handle__glyph { width: 12px; height: 12px; color: var(--mat-accent-text); pointer-events: none; }
 .dt-handle__hit { fill: transparent; stroke: none; pointer-events: all; touch-action: none; }
 .dt-cursor-nw, .dt-cursor-se { cursor: nwse-resize; }
@@ -375,9 +380,10 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-cursor-n, .dt-cursor-s { cursor: ns-resize; }
 .dt-cursor-e, .dt-cursor-w { cursor: ew-resize; }
 .dt-cursor-rotate { cursor: grab; }
+.dt-cursor-lock { cursor: pointer; }
 .dt-ov-badge rect { fill: var(--mat-text); }
 .dt-ov-badge text { fill: var(--mat-surface); font: 600 11px var(--mat-font); }
-.dt-textedit { position: absolute; z-index: 3; display: block; margin: 0; padding: 0; border: 0; outline: 2px solid var(--mat-accent); outline-offset: 1px; resize: none; overflow: hidden; box-sizing: border-box; background: color-mix(in srgb, var(--mat-surface) 10%, transparent); -webkit-user-select: text; user-select: text; touch-action: auto; }
+.dt-textedit { position: absolute; z-index: 3; display: block; margin: 0; padding: 0; border: 0; outline: 2px solid var(--dt-frame); outline-offset: 1px; box-shadow: 0 0 0 4.7px var(--dt-halo); resize: none; overflow: hidden; box-sizing: border-box; background: color-mix(in srgb, var(--mat-surface) 10%, transparent); -webkit-user-select: text; user-select: text; touch-action: auto; }
 
 .dt-warnbar { position: absolute; left: var(--mat-space-4); bottom: var(--mat-space-3); z-index: 6; max-width: calc(100% - 2 * var(--mat-space-4)); }
 .dt-warnbar__btn { display: inline-flex; align-items: center; gap: var(--mat-space-2); max-width: 100%; padding: var(--mat-space-2) var(--mat-space-3); border: 1px solid var(--mat-warning); border-radius: var(--mat-radius-lg); background: var(--mat-surface); color: var(--mat-warning-text); font: inherit; font-size: var(--mat-fs-sm); font-weight: 500; cursor: pointer; text-align: left; }

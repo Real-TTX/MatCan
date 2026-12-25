@@ -301,9 +301,10 @@ async function typeInto(page, text) {
   await page.keyboard.press('Escape');
   g = await geometry(page, imageId);
   await page.mouse.click(g.cx, g.cy);
-  check('a locked element cannot be selected on the canvas', !(await state(page)).sel.includes(imageId));
+  check('a locked element can be selected on the canvas', (await state(page)).sel.join() === imageId);
+  await page.keyboard.press('Escape');
   await page.click(`.dt-layer[data-id="${imageId}"]`);
-  check('but through the layers panel', (await state(page)).sel.includes(imageId));
+  check('and through the layers panel', (await state(page)).sel.includes(imageId));
   check('a locked selection shows the lock in the toolbar', await page.isVisible('#dt-ctx button[aria-label="Entsperren"]'));
   await page.click(`.dt-layer[data-id="${imageId}"] .dt-layer__toggle[aria-label^="Entsperren"]`);
   await page.click(`.dt-layer[data-id="${imageId}"] .dt-layer__toggle[aria-label^="Ausblenden"]`);
@@ -824,7 +825,7 @@ async function typeInto(page, text) {
     && await hitAt(fine, 40, 60, 0, -3) === small[3] && await hitAt(fine, 100, 60, 0, 3) === small[4] && await hitAt(fine, 68, 62, -3) === small[5]);
   check('and further away the area itself, also in the middle of the ring', await hitAt(fine, 35, 32.5, 12) === small[0] && await hitAt(fine, 80, 40, 0, 12) === small[0] && await hitAt(fine, 100, 70) === small[0]);
   await fine.evaluate(async id => { const D = window.DtDesigner; D.app.setProps([id], { locked: true }, { merge: false }); await D.canvas.whenIdle(); }, small[1]);
-  check('a locked element is not in the way', await hitAt(fine, 32.5, 32.5) === small[0]);
+  check('a small locked element in front of a large one is hit, the large one beside it', await hitAt(fine, 32.5, 32.5) === small[1] && await hitAt(fine, 45, 32.5) === small[0]);
   const inGroup = await fine.evaluate(async ids => { const D = window.DtDesigner; D.app.select(ids); D.app.group(); const g = D.app.sel[0]; D.app.setProps([g], { rotation: 90 }, { merge: false }); D.app.select([]); await D.canvas.whenIdle(); return g; }, (await lay(fine, [
     { kind: 'text', text: 'oben', x: 40, y: 40, w: 30, h: lineH, fontSize: 3 }, { kind: 'text', text: 'unten', x: 40, y: 40 + lineH, w: 30, h: lineH, fontSize: 3 }])));
   const inner = await fine.evaluate(id => { const D = window.DtDesigner; const g = D.app.element(id); return g.children.map(c => { const at = D.toWorld([g], { x: c.x + c.w / 2, y: c.y + c.h / 2 }); return { id: c.id, x: at.x, y: at.y }; }); }, inGroup);
@@ -854,7 +855,155 @@ async function typeInto(page, text) {
   const untyped = await nodeOf(fine, grown);
   check('typing a long text and the taller box are one step', typed.h > 10 && untyped.text === 'kurz' && untyped.h === 10, `${typed.h} -> ${untyped.text} ${untyped.h}`);
 
+  current = 'text handles: ';
+  const names = p => p.$$eval('[data-handle]', l => l.map(h => h.getAttribute('data-handle')).sort().join());
+  const undoSize = p => p.evaluate(() => window.DtDesigner.app.undoStack.length);
+  /** The lines of a text as they are drawn, and the drawn font size (user units). */
+  const drawn = (p, id) => p.evaluate(i => { const t = document.querySelector(`#dt-page [data-el-id="${i}"] text`); return { lines: Array.from(t.querySelectorAll('tspan')).map(x => x.textContent).join('|'), size: Number(t.getAttribute('font-size')) }; }, id);
+  /** Drags a handle by screen pixels (Alt = no snapping) and says what the badge showed before the release. */
+  const pull = async (p, name, dx, dy) => { const c = await handleCentre(p, name); let badge = ''; await drag(p, c, { x: c.x + dx, y: c.y + dy }, { hold: ['Alt'], beforeUp: async () => { await raf2(p); badge = await p.evaluate(() => (document.querySelector('.dt-ov-badge text') || {}).textContent || ''); } }); await idle(p); return badge; };
+  const para = (await lay(fine, [{ kind: 'text', text: 'Ein Text, der in einem schmalen Kasten viele Zeilen braucht', x: 40, y: 20, w: 50, h: 24, fontSize: 18, outline: { color: '#ff0000', width: 1 } }]))[0];
+  await selectIds(fine, [para]);
+  check('a text has corners and side handles, none above and below', await names(fine) === 'e,ne,nw,rot,se,sw,w', await names(fine));
+  const p0 = await nodeOf(fine, para); const l0 = await drawn(fine, para); const n0 = await undoSize(fine);
+  const badge = await pull(fine, 'se', 120, 60);
+  const p1 = await nodeOf(fine, para); const l1 = await drawn(fine, para);
+  check('a corner scales the font size with the box and keeps the line breaks', p1.fontSize > 20 && near(p1.fontSize / p0.fontSize, p1.w / p0.w, 0.02) && near(p1.h / p0.h, p1.w / p0.w, 0.02) && l1.lines === l0.lines && l0.lines.includes('|'), JSON.stringify([p1.fontSize, p1.w, p1.h, l0.lines, l1.lines]));
+  check('its effects grow along', near(p1.outline.width, p1.fontSize / p0.fontSize, 0.05), String(p1.outline.width));
+  check('the badge names the font size', new RegExp('^' + String(p1.fontSize).replace('.', ',') + '\\s?pt$').test(badge), badge);
+  check('the opposite corner stays and it is one undo step', near(p1.x, p0.x, 0.01) && near(p1.y, p0.y, 0.01) && await undoSize(fine) === n0 + 1);
+  await pull(fine, 'e', -160, 0);
+  const p2 = await nodeOf(fine, para); const l2 = await drawn(fine, para);
+  check('a side handle keeps the font size, wraps the text anew and the box follows in height', p2.fontSize === p1.fontSize && p2.w < p1.w - 10 && p2.h > p1.h + 5 && l2.lines.split('|').length > l1.lines.split('|').length && p2.h >= await fine.evaluate(e => window.DtDesigner.canvas.neededTextHeight(e), p2) - 0.02, JSON.stringify([p2.w, p2.h, l2.lines]));
+  check('the growing of the box belongs to the same undo step', await undoSize(fine) === n0 + 2);
+  await fine.keyboard.press('Control+z'); await idle(fine);
+  const back1 = await nodeOf(fine, para);
+  await fine.keyboard.press('Control+z'); await idle(fine);
+  const back0 = await nodeOf(fine, para);
+  check('two undos lead back over both states', back1.w === p1.w && back1.h === p1.h && back1.fontSize === p1.fontSize && back0.w === p0.w && back0.h === p0.h && back0.fontSize === p0.fontSize && back0.outline.width === 1);
+  const shrinkId = (await lay(fine, [{ kind: 'text', text: 'Ein Text, der schrumpfen muss, weil er für seinen Kasten zu lang ist', x: 40, y: 20, w: 50, h: 14, fontSize: 24, minFontSize: 6, fit: 'shrink' }]))[0];
+  await selectIds(fine, [shrinkId]);
+  const s0 = await nodeOf(fine, shrinkId); const d0 = await drawn(fine, shrinkId);
+  await pull(fine, 'se', 150, 42);
+  const s1 = await nodeOf(fine, shrinkId); const d1 = await drawn(fine, shrinkId);
+  check('a text that shrinks to fit: size and minimum scale, the drawn text too, same line breaks', s1.fontSize > s0.fontSize * 1.2 && near(s1.minFontSize / s0.minFontSize, s1.fontSize / s0.fontSize, 0.06) && near(d1.size / d0.size, s1.w / s0.w, 0.06) && d1.lines === d0.lines, JSON.stringify([s1.fontSize, s1.minFontSize, d0, d1]));
+  const mixed = await lay(fine, [{ kind: 'rect', x: 20, y: 20, w: 60, h: 30, fill: '#1fb3d6' }, { kind: 'text', text: 'Zwei Zeilen Text in der Gruppe', x: 25, y: 25, w: 40, h: 20, fontSize: 14 }]);
+  await selectIds(fine, mixed);
+  check('several with a text among them: corners only', /^ne,nw,(rot,)?se,sw$/.test(await names(fine)), await names(fine));
+  const m0 = await drawn(fine, mixed[1]);
+  await pull(fine, 'se', 100, 50);
+  const m1 = await nodeOf(fine, mixed[1]);
+  check('the text of a multiple selection scales with it', near(m1.fontSize / 14, m1.w / 40, 0.02) && m1.fontSize > 16 && (await drawn(fine, mixed[1])).lines === m0.lines, JSON.stringify([m1.fontSize, m1.w]));
+  await fine.keyboard.press('Control+g'); await idle(fine);
+  const groupId = (await state(fine)).sel[0];
+  const beforeGroup = await undoSize(fine);
+  await pull(fine, 'nw', 90, 45);
+  const m2 = await fine.evaluate(([g, t]) => window.DtDesigner.app.element(g).children.find(c => c.id === t), [groupId, mixed[1]]);
+  check('and in a group, in one undo step', near(m2.fontSize / m1.fontSize, m2.w / m1.w, 0.02) && m2.fontSize < m1.fontSize - 1 && (await drawn(fine, mixed[1])).lines === m0.lines && await undoSize(fine) === beforeGroup + 1, JSON.stringify([m2.fontSize, m2.w]));
+
+  current = 'small frames: ';
+  const tiny = await lay(fine, [{ kind: 'icon', x: 30, y: 30, w: 3, h: 3 }, { kind: 'text', text: 'klein', x: 60, y: 30, w: 30, h: 3.5, fontSize: 8 }, { kind: 'rect', x: 40, y: 60, w: 40, h: 25 }, { kind: 'rect', x: 50, y: 87, w: 20, h: 8 }]);
+  /** What a press on these places of an element (parts of its box) would catch: the names of the handles, empty = the element itself. */
+  const caught = (p, id) => p.evaluate(i => { const r = window.DtDesigner.canvas.clientRectOf(i); return [[.5, .5], [.2, .5], [.8, .5], [.5, .2], [.5, .8]].map(a => { const h = document.elementFromPoint(r.left + r.width * a[0], r.top + r.height * a[1]); return h && h.closest('[data-handle]') ? h.closest('[data-handle]').getAttribute('data-handle') : ''; }).join(''); }, id);
+  await selectIds(fine, [tiny[0]]);
+  check('a very small icon has two corners and nothing over it', await names(fine) === 'nw,rot,se' && await caught(fine, tiny[0]) === '', await names(fine) + ' / ' + await caught(fine, tiny[0]));
+  await selectIds(fine, [tiny[1]]);
+  check('a thin line of text has nothing over it', await caught(fine, tiny[1]) === '', await names(fine) + ' / ' + await caught(fine, tiny[1]));
+  await selectIds(fine, [tiny[2]]);
+  const turn = await handleCentre(fine, 'rot'); const below = await geometry(fine, tiny[3]); const own = await geometry(fine, tiny[2]);
+  check('the rotate handle goes to the other side when a neighbour lies below', turn.y < own.rect.top && !(turn.y > below.rect.top), JSON.stringify(turn));
+  check('a frame has a white line around it', await fine.evaluate(() => { const h = document.querySelector('.dt-ov-sel polygon.dt-ov-halo'); return !!h && getComputedStyle(h).stroke === 'rgb(255, 255, 255)' && !!document.querySelector('.dt-ov-sel polygon.dt-ov-outline'); }));
+
+  current = 'locked: ';
+  const lockedIds = await lay(fine, [
+    { kind: 'image', x: 0, y: 0, w: 150, h: 100, source: { asset: 'deko-muster-konfettipunkte-bunt' }, fit: 'cover' }, { kind: 'image', x: 10, y: 10, w: 40, h: 40, source: { asset: 'flag-fr' }, fit: 'cover' },
+    { kind: 'text', text: 'Frei', x: 60, y: 10, w: 40, h: 12, fontSize: 24 }, { kind: 'rect', x: 60, y: 60, w: 30, h: 30 }]);
+  const [ground, picture, free, shut] = lockedIds;
+  await fine.evaluate(async ids => { const D = window.DtDesigner; D.app.setProps(ids, { locked: true }); D.app.select([]); await D.canvas.whenIdle(); }, [ground, picture, shut]);
+  const only = async () => (await state(fine)).sel.join();
+  const spot = (id, fx, fy) => fine.evaluate(([i, x, y]) => { const r = window.DtDesigner.canvas.clientRectOf(i); return { x: r.left + r.width * x, y: r.top + r.height * y }; }, [id, fx, fy]);
+  const at = await spot(picture, .5, .5);
+  await fine.mouse.move(at.x - 3, at.y); await fine.mouse.move(at.x, at.y); await raf2(fine);
+  check('hovering shows its dashed frame', (await fine.$$('.dt-ov-hover polygon.is-locked')).length === 1);
+  await fine.mouse.click(at.x, at.y); await raf2(fine);
+  check('a click selects it: a dashed frame with a lock, no handles', await only() === picture && await names(fine) === 'lock' && (await fine.$$('.dt-ov-sel polygon.dt-ov-outline.is-locked')).length === 1, await names(fine));
+  const steps0 = await undoSize(fine);
+  await drag(fine, at, { x: at.x + 120, y: at.y + 60 });
+  check('a drag does not move it', (await nodeOf(fine, picture)).x === 10 && await undoSize(fine) === steps0);
+  await fine.keyboard.press('Escape');
+  const middle = await spot(free, .2, .5);
+  await fine.mouse.click(middle.x, middle.y); await raf2(fine);
+  check('what is free wins over the locked ground', await only() === free);
+  await fine.keyboard.press('Escape');
+  const empty = await spot(ground, .5, .52);
+  await fine.mouse.click(empty.x, empty.y); await raf2(fine);
+  check('a click where nothing else lies selects the ground', await only() === ground);
+  await fine.keyboard.press('Escape');
+  const top = await geometry(fine, free);
+  let marqueeSeen = 0;
+  await drag(fine, empty, { x: top.rect.left - 8, y: top.rect.top - 8 }, { beforeUp: async () => { marqueeSeen = (await fine.$$('.dt-ov-marquee')).length; } });
+  check('a drag from the ground draws the marquee and takes the free ones', marqueeSeen === 1 && await only() === free && (await nodeOf(fine, ground)).x === 0, await only());
+  await fine.keyboard.press('Control+a');
+  check('Strg+A leaves the locked ones out', await only() === free, await only());
+  const kept = await fine.evaluate(async ([x, y]) => { const D = window.DtDesigner; const n = D.app.elements().length; await D.canvas.dropAsset(D.app.assetByKey('flag-de'), x, y); await D.canvas.whenIdle(); return D.app.elements().length === n; }, [at.x, at.y]);
+  check('a picture dropped onto a locked picture replaces it, it stays locked', kept && (await nodeOf(fine, picture)).source.asset === 'flag-de' && (await nodeOf(fine, picture)).locked === true);
+  await selectIds(fine, [picture]);
+  check('its button "Bild ersetzen" works, the others wait', await fine.isEnabled('#dt-ctx button[aria-label="Bild ersetzen"]') && await fine.isDisabled('#dt-ctx button[aria-label="Zuschneiden"]'));
+  await fine.keyboard.press('Escape');
+  await fine.mouse.click(at.x, at.y, { button: 'right' });
+  await fine.waitForSelector('.dt-menu');
+  check('the context menu opens for it and begins with Entsperren', (await fine.textContent('.dt-menu .dt-menu__label')) === 'Entsperren' && await only() === picture);
+  await fine.keyboard.press('Escape');
+  await selectIds(fine, [shut]);
+  const key = await handleCentre(fine, 'lock');
+  await fine.mouse.click(key.x, key.y); await idle(fine); await raf2(fine);
+  check('a click on the lock unlocks it, it stays selected with its handles', (await nodeOf(fine, shut)).locked === false && await only() === shut && (await names(fine)).includes('se'));
+
+  current = 'snapping: ';
+  const rim = await lay(fine, [{ kind: 'ellipse', x: -30, y: -30, w: 73, h: 73, fill: '#ff0000' }, { kind: 'rect', x: 100, y: 57, w: 30, h: 30, opacity: 0.2, fill: '#00ff00' }, { kind: 'text', text: 'Wort', x: 20, y: 70, w: 100, h: 12, fontSize: 24 }, { kind: 'rect', x: 60, y: 20, w: 20, h: 10 }]);
+  /** Moves an element by mm (snapping on) and returns it with the guide lines of the last moment (page units). */
+  const shove = async (id, dx, dy) => { await selectIds(fine, [id]); const sg = await geometry(fine, id); let seen = []; const from = { x: sg.cx, y: sg.cy }; await drag(fine, from, { x: from.x + dx * sg.k, y: from.y + dy * sg.k }, { beforeUp: async () => { await raf2(fine); seen = await fine.evaluate(() => { const k = window.DtDesigner.app.scale(); return Array.from(document.querySelectorAll('.dt-ov-guide')).map(l => ['x1', 'y1', 'x2', 'y2'].map(a => Number(l.getAttribute(a)) / k)); }); } }); return { e: await nodeOf(fine, id), seen }; };
+  await fine.evaluate(() => { window.DtDesigner.app.snapping = true; });
+  let shoved = await shove(rim[3], 39.6, 0);
+  check('nothing snaps to an almost transparent shape', near(shoved.e.x, 99.6, 0.25) && !shoved.seen.some(l => near(l[0], 100, 0.01) && near(l[2], 100, 0.01)), JSON.stringify([shoved.e.x, shoved.seen]));
+  await fine.keyboard.press('Control+z'); await idle(fine);
+  shoved = await shove(rim[3], -16.6, 0);
+  check('but to the edge of a visible one, and the line ends at the page', near(shoved.e.x, 43, 0.01) && shoved.seen.length > 0 && shoved.seen.every(l => l[0] >= -0.01 && l[1] >= -0.01 && l[2] <= 150.01 && l[3] <= 100.01), JSON.stringify([shoved.e.x, shoved.seen]));
+  const wordBox = await fine.evaluate(id => { const b = document.querySelector(`#dt-page [data-el-id="${id}"] text`).getBBox(); return { x: b.x, w: b.width }; }, rim[2]);
+  shoved = await shove(rim[2], 75 - (wordBox.x + wordBox.w / 2) + 0.5, 0);
+  check('a text snaps with the middle of its words, not of its box', near(shoved.e.x - 20 + wordBox.x + wordBox.w / 2, 75, 0.3) && shoved.seen.some(l => near(l[0], 75, 0.01)), JSON.stringify([shoved.e.x, wordBox, shoved.seen]));
+
+  current = 'touch: ';
+  const handContext = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  const hand = await handContext.newPage();
+  watch(hand, 'hand');
+  await login(hand, accounts.designer);
+  await openDesigner(hand, base, (await createDesign(hand, postJson, { preset: 'custom', width: 150, height: 100, unit: 'mm' })).id);
+  const fingers = await handContext.newCDPSession(hand);
+  const thin = await lay(hand, [{ kind: 'text', text: 'eine dünne Zeile', x: 30, y: 20, w: 80, h: 5, fontSize: 9 }, { kind: 'icon', x: 60, y: 45, w: 6, h: 6 }, { kind: 'rect', x: 20, y: 70, w: 60, h: 20 }]);
+  await hand.evaluate(() => { window.DtDesigner.app.snapping = false; });
+  for (const [i, what] of [[0, 'a thin line of text'], [1, 'a small icon']]) {
+    await selectIds(hand, [thin[i]]);
+    const h0 = await nodeOf(hand, thin[i]); const hg = await geometry(hand, thin[i]);
+    const over = await caught(hand, thin[i]);
+    await touchDrag(fingers, { x: hg.cx, y: hg.cy }, { x: hg.cx + 40, y: hg.cy + 20 });
+    await idle(hand);
+    const h1 = await nodeOf(hand, thin[i]);
+    check(what + ' is moved by the finger, no handle lies over it', over === '' && near(h1.x - h0.x, 40 / hg.k, 2) && h1.w === h0.w && h1.h === h0.h && (h1.rotation || 0) === (h0.rotation || 0), JSON.stringify([over, h1.x - h0.x, 40 / hg.k]));
+  }
+  await hand.evaluate(async id => { const D = window.DtDesigner; D.app.setProps([id], { locked: true }); D.app.select([]); await D.canvas.whenIdle(); }, thin[2]);
+  const hb = await geometry(hand, thin[2]);
+  await hand.touchscreen.tap(hb.cx, hb.cy); await idle(hand); await raf2(hand);
+  check('a tap selects a locked element', (await state(hand)).sel.join() === thin[2]);
+  const lockAt = await handleCentre(hand, 'lock');
+  check('its lock is as large as a finger', await hand.$eval('[data-handle="lock"]', h => h.getBoundingClientRect().width >= 44));
+  await shot(hand, 'designer-390-locked.png');
+  await hand.touchscreen.tap(lockAt.x, lockAt.y); await idle(hand);
+  check('and a tap on the lock unlocks it', (await nodeOf(hand, thin[2])).locked === false);
+  await handContext.close();
+
   current = 'empty text: ';
+  await fine.evaluate(() => { window.DtDesigner.app.snapping = true; });
   await lay(fine, []);
   const steps = () => fine.evaluate(() => ({ undo: window.DtDesigner.app.undoStack.length, redo: window.DtDesigner.app.redoStack.length, n: window.DtDesigner.app.elements().length }));
   const stepsBefore = await steps();
