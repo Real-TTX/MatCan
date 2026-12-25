@@ -334,13 +334,24 @@ sections.text = async ({ page }) => {
   await openPanel(page, 'text');
   await page.waitForSelector('.dt-combo');
   const combos = await page.$$eval('.dt-combo', c => c.map(x => x.getAttribute('data-combo')));
-  check('there are ten Schriftkombinationen', combos.length === 10, combos.join(','));
-  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 10, null, { timeout: 15000 });
-  check('every combination has a preview drawn by the engine', (await page.$$('.dt-combo__thumb svg')).length === 10);
+  check('there are at least thirty Schriftkombinationen, every one once', combos.length >= 30 && new Set(combos).size === combos.length, combos.length + ': ' + combos.join(','));
+  const occasions = await page.$$eval('.dt-combolist__title', t => t.map(x => x.textContent));
+  check('they stand under an occasion', ['Geburtstag', 'Hochzeit', 'Feste', 'Kinder', 'Social Media', 'Laden', 'Business'].join('|') === occasions.join('|'), occasions.join('|'));
+  // the previews are drawn when they come into view
+  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 4, null, { timeout: 15000 });
+  check('only the previews near the view are drawn at first', (await page.$$('.dt-combo__thumb svg')).length < combos.length);
+  await shot(page, 'content-1440-text-panel.png');
+  for (const id of combos) { await page.locator(`.dt-combo[data-combo="${id}"]`).scrollIntoViewIfNeeded(); await page.waitForSelector(`.dt-combo[data-combo="${id}"] svg`, { timeout: 15000 }); }
+  check('every combination has a preview drawn by the engine', (await page.$$('.dt-combo__thumb svg')).length === combos.length);
+  await page.click('.dt-chiprow__chip:text-is("Hochzeit")');
+  const wedding = await page.$$eval('.dt-combo', c => c.map(x => x.getAttribute('data-combo')));
+  check('a chip shows the combinations of one occasion', wedding.length >= 3 && wedding.every(id => id.startsWith('hochzeit')), wedding.join(','));
+  await page.waitForFunction(() => [...document.querySelectorAll('.dt-combo__thumb')].every(t => t.querySelector('svg')), null, { timeout: 15000 });
+  await shot(page, 'content-1440-text-hochzeit.png');
+  await page.click('.dt-chiprow__chip:text-is("Alle")');
   const names = await page.$$eval('.dt-combo', c => c.map(x => x.getAttribute('title')));
   check('they are named SALE −30 %, Frisch vom Markt, Angebot der Woche, Neu eingetroffen, Hausgemacht, Regional & frisch, Danke!, Einladung, Öffnungszeiten, Tagesangebot',
     ['SALE −30 %', 'Frisch vom Markt', 'Angebot der Woche', 'Neu eingetroffen', 'Hausgemacht', 'Regional & frisch', 'Danke!', 'Einladung', 'Öffnungszeiten', 'Tagesangebot'].every(n => names.includes(n)), names.join('|'));
-  await shot(page, 'content-1440-text-panel.png');
   const fonts = await page.evaluate(() => window.DtDesigner.app.fontIndex.map(f => f.family));
   let allFontsBundled = true;
   let allCentred = true;
@@ -362,10 +373,45 @@ sections.text = async ({ page }) => {
   check('every combination only uses fonts that ship with the app', allFontsBundled, detail.join(' | '));
   check('every combination is centred and fits on the page (at most 70 % of its width)', allCentred, detail.join(' | '));
   const warnings = await page.evaluate(() => window.DtDesigner.app.warnings.filter(w => w.kind === 'engine').map(w => w.text));
-  check('the engine draws all ten combinations without a warning', warnings.length === 0, warnings.join('|'));
-  await shot(page, 'content-1440-combos-inserted.png');
+  check('the engine draws all combinations without a warning', warnings.length === 0, warnings.join('|'));
   await undo(page);
-  check('undo takes the last combination away in one step', (await state(page)).elements.length === 9);
+  check('undo takes the last combination away in one step', (await state(page)).elements.length === combos.length - 1);
+  // no words are cut or wrapped by accident: every text of every combination has the lines it was written with
+  const wrapped = await page.evaluate(() => {
+    const out = [];
+    window.DtDesigner.textCombos.list.forEach(c => c.items.filter(i => i.type === 'text' && !i.curve).forEach(i => {
+      const lines = window.DtEngine.layoutText({ ...i, unit: 'mm', width: i.w, height: i.h }).lines.length;
+      if (lines !== i.text.split('\n').length) { out.push(c.id + ': ' + i.text + ' (' + lines + ')'); }
+    }));
+    return out;
+  });
+  check('no text of a combination breaks into more lines than it was written with', wrapped.length === 0, wrapped.join(' | '));
+  // a dark page: what stands on the page itself is light, what stands on a plate of the combination keeps its colour; still one undo step
+  await page.evaluate(() => { const a = window.DtDesigner.app; a.select(a.elements().map(x => x.id)); a.deleteSelection(); a.edit(doc => { doc.pages[0].background.color = '#14213d'; }); });
+  await settle(page);
+  const lum = hex => { const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ground = lum('#14213d');
+  const faint = [];
+  for (const id of combos.filter(c => !['hausgemacht', 'tages', 'feste-silvester', 'feste-sommer', 'laden-rabatt'].includes(c))) {
+    await page.click(`.dt-combo[data-combo="${id}"]`);
+    await settle(page);
+    const g = await el(page, await sel0(page));
+    const plates = [];
+    g.children.forEach(n => {
+      const x = n.x + n.w / 2;
+      const y = n.y + n.h / 2;
+      if (n.type === 'shape' && n.fill && n.h > g.h * 0.1 && n.w > g.w * 0.1) { plates.push(n); return; }
+      if (n.type === 'text' && !plates.some(p => x >= p.x && x <= p.x + p.w && y >= p.y && y <= p.y + p.h) && (lum(n.color) + 0.05) / (ground + 0.05) < 4.5) { faint.push(id + ': ' + n.text + ' ' + n.color); }
+    });
+    await undo(page);
+  }
+  check('on a dark page the words of a combination are light enough to read (4.5 : 1)', faint.length === 0 && (await state(page)).elements.length === 0, faint.join(' | '));
+  await page.click('.dt-combo[data-combo="hochzeit-namen"]');
+  await settle(page);
+  await shot(page, 'content-1440-combo-dark-page.png');
+  await undo(page);
+  await undo(page);
+  await undo(page);
   // a drop puts it at the point
   await page.evaluate(() => { const a = window.DtDesigner.app; a.select(a.elements().map(x => x.id)); a.deleteSelection(); });
   await settle(page);

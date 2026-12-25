@@ -543,7 +543,7 @@ async function catalogShots(browser, page) {
   await page.keyboard.press('Escape');
   // 3. The panel Text with the font combinations.
   await openPanel(page, 'text');
-  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 10, null, { timeout: 15000 }).catch(() => { });
+  await page.waitForFunction(() => document.querySelectorAll('.dt-combo__thumb svg').length >= 4, null, { timeout: 15000 }).catch(() => { });
   await page.waitForTimeout(500);
   await shot('text-combinations.png');
   // 4. The download dialog.

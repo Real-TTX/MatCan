@@ -137,6 +137,7 @@
   .dt-grid__scroll { max-height: 68vh; }
 }
 
-/* The way back into the editor, in the header bar beside "Teilen": on a phone there is room for one word. */
+/* The way back into the editor, in the header bar beside "Teilen": on a phone there is room for one word, and none for the breadcrumbs beside it (the name of the list is the heading below). */
 .dt-backdesign__long { white-space: pre; }
 @media (max-width: 720px) { .dt-backdesign__long { display: none; } }
+@media (max-width: 480px) { .mat-topbar:has(.dt-backdesign) .mat-crumbs ol { display: none; } }
