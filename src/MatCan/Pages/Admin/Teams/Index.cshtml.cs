@@ -52,6 +52,6 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             (new TableColumn("Erstellt", HideOnPhone: true), t => Ui.Text(Fmt.Date(t.Created))),
         ],
         t => [new RowAction("eye", "Ansehen", $"/Admin/Teams/Details?id={t.Id}")]);
-        Table = Table with { EmptyIcon = "users", EmptyTitle = "Keine Teams", EmptyText = "Es gibt noch keine Teams, oder die Suche findet keins." };
+        Table = Table with { List = Toolbar, First = new FirstItem("users", "Noch keine Teams", "Sobald jemand ein Team gründet, steht es hier.") };
     }
 }

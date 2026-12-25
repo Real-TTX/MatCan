@@ -101,7 +101,7 @@ const shot = async (page, name) => {
     const tabs = await A.$$eval('.dt-linktabs .mat-tab', els => els.map(e => e.textContent.replace(/\s+/g, ' ').trim()));
     check('an owner sees the five tabs', tabs.length === 5 && ['Projekte', 'Mitglieder', 'Marke', 'Vorlagen', 'Einstellungen'].every((t, i) => tabs[i].startsWith(t)), tabs.join('|'));
     const teams = await menuTeams(A);
-    check('the menu lists the team and "Team erstellen" and "Alle Teams"', teams.some(t => t.text === teamName && t.href === `/Teams/${slug}/Projekte`) && teams.some(t => t.href === '/Teams/Create') && teams.some(t => t.href === '/Teams'));
+    check('the menu lists the team and "Alle Teams"; "Team erstellen" is a button there, not an item', teams.some(t => t.text === teamName && t.href === `/Teams/${slug}/Projekte`) && !teams.some(t => t.href === '/Teams/Create') && teams.some(t => t.href === '/Teams'));
     check('the team\'s own address leads to its file browser', (await A.goto(base + `/Teams/${slug}`, { waitUntil: 'networkidle' })).url().endsWith(`/Teams/${slug}/Projekte`));
     check('the Projekte tab is the file browser with the tabs above it and the team name as the only heading', (await A.$$('[data-browser]')).length === 1 && (await A.$$('.dt-linktabs')).length === 1 && (await A.$$('h1')).length === 1 && (await A.textContent('h1')).trim() === teamName);
     await shot(A, 'team-projekte');
@@ -275,15 +275,16 @@ const shot = async (page, name) => {
     await go(A, `/Teams/${slug}/Vorlagen`);
     check('without templates the tab says so', (await A.$$('[data-team-templates-empty]')).length === 1);
     await shot(A, 'team-templates-empty');
+    await A.click('[data-team-templates-empty] [data-dialog-open="team-template-add"]');
     await A.selectOption('#team-template-design', String(designId));
-    await Promise.all([A.waitForNavigation(), A.click('button:has-text("Als Teamvorlage anbieten")')]);
-    check('the design is a team template: a tile with "Vorlage verwenden"', (await A.$$('[data-team-templates] [data-template]')).length === 1 && await A.isVisible('[data-team-templates] .dt-tpl__actions [data-use-template]'));
+    await Promise.all([A.waitForNavigation(), A.click('#team-template-add button[type=submit]')]);
+    check('the design is a team template: a tile with "Verwenden" on its picture', (await A.$$('[data-team-templates] [data-template]')).length === 1 && (await A.$$('[data-team-templates] .dt-tg__pic [data-use-template]')).length === 1);
     await A.waitForTimeout(600);
     await shot(A, 'team-templates');
     // the viewer of the team uses it: the copy is theirs
     await go(B, `/Teams/${slug}/Vorlagen`);
     check('a member who is a viewer sees the template and no form to add one', (await B.$$('[data-team-templates] [data-template]')).length === 1 && (await B.$$('#team-template-design')).length === 0);
-    await Promise.all([B.waitForURL(/\/Designs\/\d+\/Designer/), B.click('[data-team-templates] .dt-tpl__actions [data-use-template]')]);
+    await Promise.all([B.waitForURL(/\/Designs\/\d+\/Designer/), B.click('[data-team-templates] .dt-tg__pic [data-use-template]')]);
     const copyId = Number(/Designs\/(\d+)\/Designer/.exec(B.url())[1]);
     const copy = await get(B, `/api/designs/${copyId}`);
     check('"Vorlage verwenden" makes a copy in the personal area of the person', copy.status === 200 && copy.body.spaceId !== teamId && copy.body.isTemplate !== true, JSON.stringify([copy.body.spaceId, teamId]));
@@ -291,9 +292,11 @@ const shot = async (page, name) => {
     await postJson(B, '/api/items/purge', { items: [{ kind: 'design', id: copyId }] });
     // take it back
     await go(A, `/Teams/${slug}/Vorlagen`);
-    await A.click('.dt-tplwrap__remove button');
+    await A.hover('[data-team-templates] .dt-tg');
+    await A.click('[data-team-templates] [data-tile-menu]');
+    await A.click('.dt-menu [role=menuitem]:has-text("Nicht mehr als Vorlage anbieten")');
     await confirmOk(A);
-    check('"Keine Vorlage mehr" takes the template back (the design stays)', (await A.$$('[data-team-templates] [data-template]')).length === 0 && (await get(A, `/api/designs/${designId}`)).status === 200);
+    check('"Nicht mehr als Vorlage anbieten" in the menu of the tile takes the template back (the design stays)', (await A.$$('[data-team-templates] [data-template]')).length === 0 && (await get(A, `/api/designs/${designId}`)).status === 200);
   });
 
   // ------------------------------------------------------------------------------------------------ 5. the bell: a share with a message, the popover, an access request, the page

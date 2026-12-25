@@ -1,8 +1,11 @@
 /* MatCan editor, part 8d: the panel "Vorlagen". The templates of /api/templates as tiles, one per FAMILY (the variants of one kind: small dots switch between them; a stored thumbnail, else the
    template drawn by the engine when the tile comes into view, three at a time), a search field (names, tags, description) and the compact filters Anlass and Format ("Passend zur Seite" keeps the
-   templates of the proportions and the fold of the current page: the default while there is one, else "Alle Formate"; what the person chooses stays). A click opens a dialog: "Aktuelle Seite ersetzen" (the first page of the template replaces the page you are on) or "Als neue Seite
-   hinzufügen" (all pages of the template come after the current page). Both are one undo step; the fields of the template are added to the design. A template of another size or unit is
-   scaled to fit and centred on the page (the dialog says so). D.templates = { list(), apply(template, mode) } is what the browser checks use. */
+   templates of the size and the fold of the current page, or of its proportions when there is none of the size: the default while something fits, else "Alle Formate"; what the person chooses stays).
+   A click in a design that is still blank (D.isBlankDoc) takes the whole template at once: all pages, fields and the fold, one undo step, no question. In a design with content it opens a dialog:
+   "Aktuelle Seite ersetzen" (the first page of the template replaces the page you are on) or "Als neue Seite hinzufügen" (all pages of the template come after the current page). Both are one undo step;
+   the fields of the template are added to the design. A template of another size or unit is scaled to fit and centred on the page (the dialog says so).
+   A design that a click on a format just made opens with this panel (D.templates.startWith, called by the boot): "Leer beginnen" at the top is the other way and stays away for this design.
+   D.templates = { list(), apply(template, mode), dialog(template), startWith(id, doc) }; the browser checks use them too. */
 (function () {
   'use strict';
 
@@ -10,6 +13,8 @@
   var app = null;
   var templates = { list: null, loading: null, failed: false };
   var documents = new Map();
+  var start = null;          // { id } while the design is one a click on a format just made: the panel offers "Leer beginnen"; null once the person took a way
+  var taking = false;        // a template is on its way into the blank design (a double click must not ask for it twice)
   var chosenFormat = null;   // what the person chose in the filter Format ('' = all, '@page', a format); null = nothing yet. It outlives a rebuild of the panel.
 
   function loadList() {
@@ -43,8 +48,91 @@
     return { u: u, s: s, G: u * s, dx: (dst.width - src.width * u * s) / 2, dy: (dst.height - src.height * u * s) / 2 };
   }
 
-  /** Applies the template: mode 'replace' = its first page replaces the current page, 'add' = all its pages come after the current page. */
+  /** The same sheet of paper (a flat one and a folded one of one size are two things). A template people made themselves does not say its fold. */
+  function sameSize(t, doc) {
+    return t.unit === doc.unit && Math.abs(t.width - doc.width) < 0.5 && Math.abs(t.height - doc.height) < 0.5 && sameFold(t, doc);
+  }
+
+  function sameFold(t, doc) { return !t.format || (t.fold || 'none') === (doc.fold || 'none'); }
+
+  /** The proportions of the page and its fold: scaled it fills the page. */
+  function sameShape(t, doc) {
+    var a = t.width / t.height;
+    var b = doc.width / doc.height;
+    return Math.abs(a - b) / b < 0.03 && sameFold(t, doc);
+  }
+
+  /** The templates "passend zur Seite": those of its size first, and only those as long as nothing is on it (a business card begins with business cards, not with a price tag that happens to look alike). */
+  function fitting(list, doc) {
+    var exact = list.filter(function (t) { return sameSize(t, doc); });
+    var alike = list.filter(function (t) { return !sameSize(t, doc) && sameShape(t, doc); });
+    return D.isBlankDoc(doc) && exact.length ? exact : exact.concat(alike);
+  }
+
+  /**
+   * A blank design becomes the template: every page, the fields and the fold, in one undo step. A template of the size of the page (or of its proportions: then it is scaled) keeps the size of the
+   * design; one of another shape brings its own size along, because squeezing it into a page nobody has used yet helps nobody.
+   */
+  function takeWhole(t) {
+    if (taking) { return Promise.resolve(false); }
+    taking = true;
+    return loadDocument(t).then(function (src) {
+      taking = false;
+      // something came onto the page while the template was loading: that is a design with content
+      if (!D.isBlankDoc(app.doc)) { return templateDialog(t); }
+      var shape = { width: src.width, height: src.height, fold: src.fold, format: 'x' };
+      var keep = sameShape(shape, app.doc);
+      var sc = keep ? templateScale(src, app.doc) : { G: 1, s: 1, dx: 0, dy: 0 };
+      var done = app.edit(function (doc) {
+        if (!keep) { doc.unit = src.unit; doc.width = src.width; doc.height = src.height; doc.dpi = src.dpi; }
+        if (src.fold && src.fold !== 'none') { doc.fold = src.fold; } else { delete doc.fold; }
+        doc.fields = D.clone(src.fields);
+        doc.pages = D.clone(src.pages);
+        doc.pages.forEach(function (p) {
+          if (sc.G !== 1 || sc.s !== 1) { D.scaleNodes(p.elements, sc.G, sc.s); }
+          if (sc.dx || sc.dy) { p.elements.forEach(function (n) { D.translate(n, sc.dx, sc.dy); }); }
+        });
+        app.pageIndex = 0;
+        app.sel = [];
+      }, { structure: true, reason: 'template' });
+      if (!done) { return false; }
+      app.emit('pages');
+      app.emit('page');
+      app.emit('selection');
+      if (!keep) { D.toast('Dein Design hat jetzt das Format der Vorlage: ' + (t.formatName || t.size) + '.', 'success'); }
+      return true;
+    }, function () { taking = false; D.toast('Die Vorlage konnte nicht geladen werden (Verbindung prüfen).', 'warning'); return false; });
+  }
+
+  // ---------------------------------------------------------------------------------------- a design that begins
+
+  function startKey(id) { return 'dt-start-' + id; }
+
+  /**
+   * Called by the boot for a design that a click on a format just made: resolves true when the editor should open with this panel (there are templates of the format and the person has not said
+   * "Leer beginnen" to this design before).
+   */
+  function startWith(id, doc) {
+    var said = null;
+    try { said = sessionStorage.getItem(startKey(id)); } catch (e) { said = null; }
+    if (said || !D.isBlankDoc(doc)) { return Promise.resolve(false); }
+    return loadList().then(function (list) {
+      if (!fitting(list, doc).length) { return false; }
+      start = { id: id };
+      return true;
+    });
+  }
+
+  /** "Leer beginnen": the templates step aside; with room for it the shapes and pictures to begin with take their place, on a small screen the page is in view. */
+  function beginEmpty() {
+    if (start) { try { sessionStorage.setItem(startKey(start.id), 'leer'); } catch (e) { /* the panel comes back after a reload */ } }
+    start = null;
+    if (window.matchMedia('(min-width: 1024px)').matches) { D.panels.open('elements', false); } else { D.panels.close(); }
+  }
+
+  /** Applies the template: mode 'whole' = the blank design becomes it, 'replace' = its first page replaces the current page, 'add' = all its pages come after the current page. */
   function applyTemplate(t, mode) {
+    if (mode === 'whole') { return takeWhole(t); }
     return loadDocument(t).then(function (src) {
       var pages = mode === 'replace' ? [src.pages[0]] : src.pages;
       if (mode === 'add' && app.doc.pages.length + pages.length > D.MAX_PAGES) { D.toast('Es passen höchstens ' + D.MAX_PAGES + ' Seiten in ein Design.', 'warning'); return false; }
@@ -152,6 +240,9 @@
       var occasionSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': 'Anlass', 'data-filter': 'occasion' });
       var formatSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': 'Format', 'data-filter': 'format' });
       var filters = D.el('div', { class: 'dt-tplfilters' }, [occasionSelect, formatSelect]);
+      var empty = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-tplstart', 'data-start-empty': '', hidden: true }, [D.icon('file-plus'), D.el('span', { text: 'Leer beginnen' })]);
+      empty.addEventListener('click', beginEmpty);
+      host.appendChild(empty);
       host.appendChild(D.el('div', { class: 'dt-pbar' }, [search, filters]));
       var grid = D.el('div', { class: 'dt-tpl' });
       host.appendChild(grid);
@@ -177,24 +268,20 @@
         formats.forEach(function (f) { formatSelect.appendChild(D.el('option', { value: f.key, text: f.name })); });
       };
 
-      /** The proportions of the page and its fold (a flat sheet and a folded card of one size are two things; a template people made themselves does not say its fold). */
-      var fits = function (t) {
-        var a = t.width / t.height;
-        var b = app.doc.width / app.doc.height;
-        return Math.abs(a - b) / b < 0.03 && (!t.format || (t.fold || 'none') === (app.doc.fold || 'none'));
-      };
-      var pageKey = function () { return [app.doc.width, app.doc.height, app.doc.fold || 'none'].join('|'); };
+      var pageKey = function () { return [app.doc.unit, app.doc.width, app.doc.height, app.doc.fold || 'none'].join('|'); };
+      var showEmpty = function () { empty.hidden = !(start && app.editable() && D.isBlankDoc(app.doc)); };
 
       var matches = function (t, words, format) {
         if (state.occasion && t.occasion !== state.occasion) { return false; }
-        if (format === '@page' ? !fits(t) : (format && t.format !== format)) { return false; }
+        if (format && format !== '@page' && t.format !== format) { return false; }
         if (!words.length) { return true; }
         var hay = D.fold([t.name, t.familyName || '', t.category || '', t.description || '', t.occasion || '', t.variant || '', (t.tags || []).join(' ')].join(' '));
         return words.every(function (w) { return hay.indexOf(w) >= 0; });
       };
 
       /** One cell per family: the first variant, small dots to switch to the others (a hover or click). */
-      var cell = function (variants) {
+      // style: 'variant' = one tile per variant, named after it; sameFormat: every tile has the size of the page, so none needs to say it
+      var cell = function (variants, style, sameFormat) {
         var shown = 0;
         var boxes = {};
         var name = D.el('span', { class: 'dt-tpl__name' });
@@ -217,8 +304,9 @@
           Object.keys(boxes).forEach(function (k) { boxes[k].hidden = Number(k) !== t.id; });
           item.setAttribute('data-template', String(t.id));
           item.setAttribute('title', t.name + ' (' + t.size + ')' + (variants.length > 1 ? ', ' + variants.length + ' Varianten' : ''));
-          name.textContent = variants.length > 1 ? (t.familyName || t.name) : t.name;
-          meta.textContent = (variants.length > 1 && t.variant ? t.variant + ' · ' : '') + (t.formatName || t.size);
+          var single = style === 'variant' && t.variant;
+          name.textContent = single ? t.variant : t.familyName || t.name;
+          meta.textContent = [single ? t.familyName : t.variant, sameFormat ? '' : t.formatName || t.size].filter(Boolean).join(' · ') || t.size;
           if (dots) { Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('is-active', k === i); d.setAttribute('aria-pressed', String(k === i)); }); }
         };
         if (dots) {
@@ -229,7 +317,11 @@
             dots.appendChild(d);
           });
         }
-        item.addEventListener('click', function () { templateDialog(variants[shown]); });
+        item.addEventListener('click', function () {
+          if (!D.isBlankDoc(app.doc)) { templateDialog(variants[shown]); return; }
+          item.setAttribute('aria-busy', 'true');
+          takeWhole(variants[shown]).then(function () { item.removeAttribute('aria-busy'); });
+        });
         show(0);
         return wrap;
       };
@@ -238,6 +330,8 @@
       var draw = function () {
         token++;
         drawnFor = pageKey();
+        var blank = D.isBlankDoc(app.doc);
+        showEmpty();
         if (observer) { observer.disconnect(); observer = null; }
         waiting = [];
         D.empty(grid);
@@ -246,7 +340,7 @@
         var words = D.fold(state.q).split(/[ \t]+/).filter(Boolean);
         // nothing chosen: "Passend zur Seite", and all formats when none of the hits fits (the select always says which one it is)
         var format = chosenFormat === null ? '@page' : chosenFormat;
-        var items = list.filter(function (t) { return matches(t, words, format); });
+        var items = (format === '@page' ? fitting(list, app.doc) : list).filter(function (t) { return matches(t, words, format); });
         if (!items.length && chosenFormat === null) { format = ''; items = list.filter(function (t) { return matches(t, words, format); }); }
         formatSelect.value = format;
         if (!items.length) { grid.appendChild(D.el('p', { class: 'dt-empty', text: templates.failed ? 'Die Vorlagen konnten nicht geladen werden.' : (words.length || state.occasion || format ? 'Nichts gefunden.' : 'Es gibt noch keine Vorlagen. Markiere ein Design in den Eigenschaften als Vorlage.') })); return; }
@@ -262,7 +356,11 @@
           if (!byKey[key]) { byKey[key] = []; families.push(byKey[key]); }
           byKey[key].push(t);
         });
-        families.forEach(function (variants) { grid.appendChild(cell(variants)); });
+        // a handful is shown in full: one tile per variant says more than dots under a single picture
+        var handful = blank && format === '@page' && !words.length && families.length <= 3;
+        if (handful) { families = items.map(function (t) { return [t]; }); }
+        var sameFormat = format === '@page' && items.every(function (t) { return sameSize(t, app.doc); });
+        families.forEach(function (variants) { grid.appendChild(cell(variants, handful ? 'variant' : '', sameFormat)); });
         if (format === '@page' && chosenFormat === null) {
           var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-tpl__all', 'data-all-formats': '' }, D.el('span', { text: 'Alle Formate zeigen' }));
           more.addEventListener('click', function () { chosenFormat = ''; draw(); formatSelect.focus(); });
@@ -275,7 +373,7 @@
       occasionSelect.addEventListener('change', function () { state.occasion = occasionSelect.value; draw(); });
       formatSelect.addEventListener('change', function () { chosenFormat = formatSelect.value; draw(); });
       // another size or fold of the page: other templates fit
-      api.on('doc', function () { if (drawnFor !== pageKey() && (chosenFormat === null || chosenFormat === '@page')) { draw(); } });
+      api.on('doc', function () { showEmpty(); if (drawnFor !== pageKey() && (chosenFormat === null || chosenFormat === '@page')) { draw(); } });
       api.cleanup(function () { clearTimeout(timer); if (observer) { observer.disconnect(); } waiting = []; });
       api.on('readonly', function () { api.rebuild(); });
       filters.hidden = true;
@@ -288,5 +386,6 @@
     list: function () { return loadList(); },
     apply: function (t, mode) { app = app || D.app; return applyTemplate(t, mode); },
     dialog: function (t) { app = app || D.app; return templateDialog(t); },
+    startWith: function (id, doc) { app = app || D.app; return startWith(id, doc); },
   };
 })();

@@ -159,11 +159,10 @@ public static class OutputLogic
     /// <summary>Where the job is and what the person may do with it (the flags of the pages).</summary>
     public static Task<ItemPlace> PlaceAsync(Biz biz, long id) => Access.PlaceAsync(biz, ItemKind.OutputJob, id);
 
-    public static async Task<int> CountAsync(Biz biz)
-    {
-        biz.RequireSignedIn();
-        return await Access.Visible<OutputJob>(biz).CountAsync();
-    }
+    /// <summary>The designs the person's series print, for the filter of the list: offering all designs would offer the 700 templates, and nearly every choice would find nothing.</summary>
+    public static async Task<List<Choice>> UsedDesignsAsync(Biz biz)
+        => await Query(biz).Where(o => o.DesignName != null).Select(o => new { o.DesignId, o.DesignName }).Distinct().OrderBy(d => d.DesignName).ThenBy(d => d.DesignId)
+            .Select(d => new Choice(d.DesignId, d.DesignName!, null)).ToListAsync();
 
     /// <summary>The jobs worked on or run last, for the start page.</summary>
     public static async Task<List<OutputRow>> RecentAsync(Biz biz, int take)
@@ -268,7 +267,7 @@ public static class OutputLogic
             throw new BizException("Bitte gib den Namen ein.", "Input.Name");
         }
 
-        var design = await Access.Visible<Design>(biz).AsNoTracking().Where(d => d.Id == input.DesignId).Select(d => new { d.Id, d.DocumentJson }).FirstOrDefaultAsync()
+        var design = await Access.Visible<Design>(biz, blank: true).AsNoTracking().Where(d => d.Id == input.DesignId).Select(d => new { d.Id, d.DocumentJson }).FirstOrDefaultAsync()
             ?? throw new BizException("Bitte wähle ein Design aus.", "Input.DesignId");
         if (input.Copies is < 1 or > OutputPlan.MaxCopies)
         {
@@ -372,6 +371,7 @@ public static class OutputLogic
         job.Dpi = dpi;
         job.FileNamePattern = pattern.Length == 0 ? DefaultFileNamePattern : pattern;
         await biz.Db.SaveChangesAsync();
+        await DesignLogic.KeepAsync(biz.Db, design.Id);
         await biz.Log.LogAsync(id is null ? "Serienausgabe angelegt" : "Serienausgabe geändert", nameof(OutputJob), job.Id, $"{job.Name}: {Services.Fmt.Integer(count)} Etiketten");
         if (id is null)
         {

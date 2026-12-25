@@ -206,6 +206,9 @@ public sealed class SelectTagHelper : FieldTagHelper
     /// <summary>The text of an empty first option; without it the field has no empty choice.</summary>
     public string? Empty { get; set; }
 
+    /// <summary>The groups of the items become headings (<c>optgroup</c>). Not by itself: elsewhere the group of an item is its second line (<see cref="Options.From"/>), and a heading per option would be noise.</summary>
+    public bool Grouped { get; set; }
+
     protected override string Control(string id, TagHelperAttributeList attributes)
     {
         var current = ValueText();
@@ -216,14 +219,21 @@ public sealed class SelectTagHelper : FieldTagHelper
             sb.Append("<option value=\"\">").Append(WebUtility.HtmlEncode(Empty)).Append("</option>");
         }
 
+        string? group = null;
         foreach (var item in Items)
         {
+            if (Grouped && item.Group?.Name is { } name && name != group)
+            {
+                sb.Append(group is null ? "" : "</optgroup>").Append("<optgroup label=\"").Append(WebUtility.HtmlEncode(name)).Append("\">");
+                group = name;
+            }
+
             var selected = item.Selected || (current.Length > 0 && item.Value == current);
             sb.Append("<option value=\"").Append(WebUtility.HtmlEncode(item.Value)).Append('"').Append(selected ? " selected" : "").Append('>')
               .Append(WebUtility.HtmlEncode(item.Text)).Append("</option>");
         }
 
-        sb.Append("</select>");
+        sb.Append(group is null ? "" : "</optgroup>").Append("</select>");
         return sb.ToString();
     }
 }
@@ -335,6 +345,16 @@ public static class Options
         return [.. choices.Select(c => new SelectListItem(c.Name, c.Id.ToString(CultureInfo.InvariantCulture), chosen.Contains(c.Id))
         {
             Group = string.IsNullOrEmpty(c.Detail) ? null : new SelectListGroup { Name = c.Detail },
+        })];
+    }
+
+    /// <summary>The designs of a series under their headings, for a <c>dt-select</c> with <c>grouped</c>.</summary>
+    public static List<SelectListItem> From(IEnumerable<Logic.DesignChoice> designs)
+    {
+        var groups = new Dictionary<string, SelectListGroup>();
+        return [.. designs.Select(d => new SelectListItem(d.Label, d.Id.ToString(CultureInfo.InvariantCulture))
+        {
+            Group = groups.TryGetValue(d.Group, out var group) ? group : groups[d.Group] = new SelectListGroup { Name = d.Group },
         })];
     }
 

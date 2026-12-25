@@ -481,7 +481,7 @@ async function catalogShots(browser, page) {
   await waitPreviews(page);
   await shot('templates-hochzeit.png');
   const weddingTile = page.locator('.dt-tg[data-family="hochzeit-einladung-klappkarte"]');
-  await weddingTile.locator('[data-tile-preview]').click();
+  await weddingTile.locator('.dt-tg__open').click();
   await page.waitForSelector('dialog.dt-tpv[open]');
   await page.waitForFunction(() => { const pages = document.querySelectorAll('dialog.dt-tpv .dt-tpv__page'); return pages.length >= 2 && document.querySelectorAll('dialog.dt-tpv .dt-tpv__page .dt-designthumb.is-ready').length === pages.length; }, null, { timeout: 20000 });
   await page.waitForTimeout(400);
@@ -494,7 +494,7 @@ async function catalogShots(browser, page) {
   await page.goto(`${base}/DataLists/Edit/${listId}?tab=rows`, { waitUntil: 'networkidle' });
   await page.waitForSelector('[data-dt-grid][data-ready="true"]', { state: 'attached', timeout: 20000 });
   await shot('datalist.png');
-  await page.goto(base + '/Assets', { waitUntil: 'networkidle' });
+  await page.goto(base + '/Assets?art=mitgeliefert', { waitUntil: 'networkidle' });
   await shot('media.png');
   const jobHref = await hrefOf('/Outputs', 'a', 'Käsetheke – A4 mit 4 Etiketten');
   const jobId = Number(jobHref.match(/(\d+)/)[1]);

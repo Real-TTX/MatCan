@@ -74,13 +74,23 @@ public static class Access
     /// <summary>The level of the person on the item (None when it does not exist, is in the trash or may not be seen).</summary>
     public static Task<AccessLevel> LevelAsync(Biz biz, ItemKind kind, long id) => kind switch
     {
-        ItemKind.Design => LevelAsync<Design>(biz, id),
+        ItemKind.Design => DesignLevelAsync(biz, id),
         ItemKind.DataList => LevelAsync<DataList>(biz, id),
         ItemKind.OutputJob => LevelAsync<OutputJob>(biz, id),
         ItemKind.Asset => LevelAsync<Asset>(biz, id),
         ItemKind.Folder => LevelAsync<Folder>(biz, id),
         _ => Task.FromResult(AccessLevel.None),
     };
+
+    /// <summary>
+    /// A blank design that the purge took comes back when the person who made it asks for it again (<see cref="DesignLogic.BringBackBlankAsync"/>): every action on one design passes here, so a tab that
+    /// stood open over the weekend can rename, share or comment it, and the address leads to the changes that are still in the browser.
+    /// </summary>
+    private static async Task<AccessLevel> DesignLevelAsync(Biz biz, long id)
+    {
+        var level = await LevelAsync<Design>(biz, id);
+        return level == AccessLevel.None && await DesignLogic.BringBackBlankAsync(biz, id) ? await LevelAsync<Design>(biz, id) : level;
+    }
 
     public static async Task<AccessLevel> LevelAsync<T>(Biz biz, long id) where T : class
     {
@@ -160,19 +170,25 @@ public static class Access
 
     /// <summary>
     /// The items of kind <typeparamref name="T"/> (design, data list, output job, asset, folder) the person may see with at least <paramref name="min"/>, not in the trash. One SQL statement:
-    /// every list, search, picker and API that returns items goes through here. <see cref="AccessVia.Membership"/> leaves out what is only shared or linked.
+    /// every list, search, picker and API that returns items goes through here. <see cref="AccessVia.Membership"/> leaves out what is only shared or linked. A design nobody has done anything with
+    /// yet (<see cref="Design.IsBlank"/>) is in no list; a question about ONE design whose address the person has asks with <paramref name="blank"/>.
     /// </summary>
-    public static IQueryable<T> Visible<T>(Biz biz, AccessLevel min = AccessLevel.View, AccessVia via = AccessVia.Any) where T : class
+    public static IQueryable<T> Visible<T>(Biz biz, AccessLevel min = AccessLevel.View, AccessVia via = AccessVia.Any, bool blank = false) where T : class
     {
         biz.RequireSignedIn();
-        return biz.Db.Set<T>().Where(Predicate<T>(biz, min, via, Trash.Live));
+        var items = biz.Db.Set<T>().Where(Predicate<T>(biz, min, via, Trash.Live));
+        return blank ? items : WithoutBlank(items);
     }
+
+    /// <summary>Leaves the untouched designs out (every other kind is what it was).</summary>
+    private static IQueryable<T> WithoutBlank<T>(IQueryable<T> items) where T : class
+        => typeof(T) == typeof(Design) ? (IQueryable<T>)((IQueryable<Design>)items).Where(d => !d.IsBlank) : items;
 
     /// <summary>The items in the trash that the person manages (membership of the area; a platform administrator also the trashed system items).</summary>
     public static IQueryable<T> VisibleTrashed<T>(Biz biz) where T : class
     {
         biz.RequireSignedIn();
-        return biz.Db.Set<T>().Where(Predicate<T>(biz, AccessLevel.Manage, AccessVia.Membership, Trash.Trashed));
+        return WithoutBlank(biz.Db.Set<T>().Where(Predicate<T>(biz, AccessLevel.Manage, AccessVia.Membership, Trash.Trashed)));
     }
 
     /// <summary>
@@ -201,7 +217,7 @@ public static class Access
             || db.LinkGrant.Any(g => g.UserId == uid && db.ShareLink.Any(l => l.Id == g.ShareLinkId && l.ItemKind == kind && l.ItemId == id && l.Audience == LinkAudience.SignedIn && l.RevokedDate == null && (l.ExpiresDate == null || l.ExpiresDate > now)));
         Expression<Func<long, long?, long?, bool>> member = (id, space, folder) => db.SpaceMember.Any(m => m.SpaceId == space && m.UserId == uid);
         var predicate = For<T>(Combine(shared, Not(member)), Trash.Live);
-        return db.Set<T>().Where(predicate);
+        return WithoutBlank(db.Set<T>().Where(predicate));
     }
 
     /// <summary>The areas the person may write in (their own, and the teams where they are Owner, Admin or Editor).</summary>

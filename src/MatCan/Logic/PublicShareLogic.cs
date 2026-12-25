@@ -208,8 +208,8 @@ public static class PublicShareLogic
         crumbs.AddRange(chain.Select(c => new PublicCrumb(c, names.GetValueOrDefault(c, ""))));
 
         var subs = await db.Folder.AsNoTracking().Where(f => f.ParentId == current && f.TrashedDate == null).OrderBy(f => f.Name).Take(MaxFolderItems)
-            .Select(f => new { f.Id, f.Name, Designs = db.Design.Count(d => d.FolderId == f.Id && d.TrashedDate == null) }).ToListAsync();
-        var designs = await db.Design.AsNoTracking().Where(d => d.FolderId == current && d.TrashedDate == null).OrderBy(d => d.Name).Take(MaxFolderItems)
+            .Select(f => new { f.Id, f.Name, Designs = db.Design.Count(d => d.FolderId == f.Id && d.TrashedDate == null && !d.IsBlank) }).ToListAsync();
+        var designs = await db.Design.AsNoTracking().Where(d => d.FolderId == current && d.TrashedDate == null && !d.IsBlank).OrderBy(d => d.Name).Take(MaxFolderItems)
             .Select(d => new { d.Id, d.Name, d.ThumbnailHash }).ToListAsync();
         var items = new List<PublicFolderItem>();
         items.AddRange(subs.Select(s => new PublicFolderItem("folder", s.Id, s.Name, null, s.Designs)));

@@ -247,6 +247,8 @@ public static partial class AiAgentLogic
         try
         {
             await EnsureNotBusyAsync(biz, designId, runner);
+            // a design the assistant is asked about is in use, whatever becomes of the answer
+            await DesignLogic.KeepAsync(db, designId);
             var scope = await CheckedScopeAsync(biz, designId, input.Scope ?? AiScope.Whole);
             var runNumber = conv.Runs + 1;
             var attached = files.Count == 0 && refs.Count == 0

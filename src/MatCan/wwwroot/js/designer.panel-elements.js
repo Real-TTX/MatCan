@@ -207,7 +207,7 @@
       shown = 0;
       D.empty(grid);
       status.hidden = names.length > 0;
-      status.textContent = 'Kein Icon gefunden. Versuche ein anderes Wort, zum Beispiel „Herz“, „Käse“ oder „Telefon“.';
+      status.textContent = 'Kein Icon gefunden. Versuche ein anderes Wort, zum Beispiel „Herz“, „Blume“ oder „Telefon“.';
       more();
       requestAnimationFrame(fill);
     };
@@ -321,7 +321,7 @@
       var o = options || {};
       return D.popover.open(anchor, function (el, api) {
         el.classList.add('dt-iconpick');
-        var search = D.el('input', { type: 'search', class: 'mat-input mat-input--sm dt-iconpick__search', placeholder: 'Icon suchen: Herz, Käse, Telefon …', 'aria-label': 'Icon suchen', autocomplete: 'off', spellcheck: 'false' });
+        var search = D.el('input', { type: 'search', class: 'mat-input mat-input--sm dt-iconpick__search', placeholder: 'Icon suchen: Herz, Blume, Telefon …', 'aria-label': 'Icon suchen', autocomplete: 'off', spellcheck: 'false' });
         var scroll = D.el('div', { class: 'dt-iconpick__scroll' });
         el.appendChild(D.el('div', { class: 'dt-fontpop__top' }, search));
         el.appendChild(scroll);
@@ -508,8 +508,8 @@
             body.appendChild(section);
           });
           body.setAttribute('data-query', state.q);
-          if (!anyTiles) { body.appendChild(D.el('p', { class: 'dt-empty', text: 'Nichts gefunden. Probiere „Herz“, „Pfeil“, „Käse“ oder „QR“.' })); }
-          else if (!view) { body.appendChild(D.el('p', { class: 'dt-pnote', text: 'Ein Klick setzt das Element in die Mitte der Seite, Ziehen setzt es dorthin, wo du es loslässt. Ein Bild auf einen Rahmen gezogen füllt ihn.' })); }
+          if (!anyTiles) { body.appendChild(D.el('p', { class: 'dt-empty', text: 'Nichts gefunden. Probiere „Herz“, „Pfeil“, „Blume“ oder „QR“.' })); }
+          else if (!view) { body.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Element oder ziehe es auf die Seite. Ein Bild auf einen Rahmen gezogen füllt ihn.' })); }
         });
         });
       };

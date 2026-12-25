@@ -742,6 +742,9 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-fold__safe { position: absolute; left: var(--dt-fx); top: var(--dt-fy); width: var(--dt-fw); height: var(--dt-fh); border: 1px dashed var(--mat-accent-text); opacity: .45; box-sizing: border-box; }
 
 /* ---- the panel Vorlagen: one cell per family with dots for the variants, compact filters (plan 6) ---- */
+.dt-tplstart { width: 100%; margin-bottom: var(--mat-space-3); }
+.dt-tplstart[hidden] { display: none; }
+.dt-tpl__item[aria-busy="true"] .dt-tpl__thumb { opacity: .55; }
 .dt-tplfilters { display: grid; grid-template-columns: 1fr 1fr; gap: var(--mat-space-2); }
 .dt-tplfilters[hidden] { display: none; }
 .dt-tplfilter.mat-select { min-width: 0; font-size: var(--mat-fs-sm); }

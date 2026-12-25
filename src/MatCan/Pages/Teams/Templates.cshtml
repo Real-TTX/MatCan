@@ -2,48 +2,69 @@
 @model MatCan.Pages.Teams.TemplatesModel
 
 <link rel="stylesheet" href="~/css/designs.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/dt-menu.css" asp-append-version="true" />
 <link rel="stylesheet" href="~/css/templates.css" asp-append-version="true" />
 <partial name="_TeamHeader" model="Model.Header" />
 
 @if (Model.Items.Count == 0)
 {
-    <div class="mat-empty" data-team-templates-empty>
+    <div class="mat-empty mat-empty--first" data-team-templates-empty>
         <span class="mat-empty__icon">@Ui.Icon("template")</span>
         <div class="mat-empty__title">Noch keine Teamvorlagen</div>
-        <p>@(Model.CanEdit ? "Biete ein Design des Teams als Vorlage an: Alle im Team können dann eine Kopie davon als Ausgangspunkt benutzen." : "Das Team hat noch keine Vorlagen. Wer im Team bearbeiten darf, kann ein Design als Vorlage anbieten.")</p>
+        @if (Model.CanEdit)
+        {
+            <p>Wähle ein Design des Teams, das alle als Vorlage nutzen dürfen.</p>
+            <button type="button" class="mat-btn mat-btn--primary" data-dialog-open="team-template-add" aria-haspopup="dialog">@Ui.Icon("plus")<span>Teamvorlage hinzufügen</span></button>
+        }
+        else
+        {
+            <p>Bitte jemanden mit Bearbeitungsrecht, ein Design als Vorlage anzubieten.</p>
+        }
     </div>
 }
 else
 {
-    <div class="dt-tplgrid" data-team-templates>
+    <div class="dt-tg__grid" data-team-templates>
         @foreach (var t in Model.Items)
         {
             <div class="dt-tplwrap">
                 <partial name="_TemplateTile" model="(t, true, Model.Manageable.Contains(t.Id))" />
                 @if (Model.Manageable.Contains(t.Id))
                 {
-                    <form method="post" asp-page-handler="Remove" asp-route-slug="@Model.Team.Slug" class="dt-tplwrap__remove">
+                    @* the entry "Nicht mehr als Vorlage anbieten" in the menu of the tile presses this button (js/template-preview.js), so the question and the post are the ones of every form *@
+                    <form method="post" asp-page-handler="Remove" asp-route-slug="@Model.Team.Slug" data-tile-remove hidden>
                         <input type="hidden" name="id" value="@t.Id" />
-                        <button type="submit" class="mat-btn mat-btn--ghost mat-btn--sm" data-confirm="„@t.Name“ nicht mehr als Vorlage anbieten? Das Design bleibt im Team." data-confirm-ok="Nicht mehr anbieten">@Ui.Icon("x")<span>Keine Vorlage mehr</span></button>
+                        <button type="submit" data-confirm="„@t.Name“ nicht mehr als Vorlage anbieten? Das Design bleibt im Team." data-confirm-ok="Nicht mehr anbieten">Nicht mehr als Vorlage anbieten</button>
                     </form>
                 }
             </div>
         }
     </div>
+    @if (Model.CanEdit)
+    {
+        <div class="mat-actions">
+            <button type="button" class="mat-btn mat-btn--primary" data-dialog-open="team-template-add" aria-haspopup="dialog">@Ui.Icon("plus")<span>Teamvorlage hinzufügen</span></button>
+        </div>
+    }
 }
 
 @if (Model.CanEdit)
 {
-    <dt-card title="Als Teamvorlage anbieten" icon="template">
-        @if (Model.Candidates.Count == 0)
-        {
-            <p class="mat-hint">Es gibt keine Designs im Teambereich, die du als Vorlage anbieten könntest. Lege zuerst im Teambereich ein Design an.</p>
-        }
-        else
-        {
-            <form class="mat-form" method="post" asp-page-handler="Add" asp-route-slug="@Model.Team.Slug">
-                <div class="mat-form__grid">
-                    <div class="mat-field mat-field--full">
+    <dialog class="mat-dialog mat-dialog--sm" id="team-template-add" aria-labelledby="team-template-add-title">
+        <form class="mat-dialog__form" method="post" asp-page-handler="Add" asp-route-slug="@Model.Team.Slug">
+            <div class="mat-dialog__head">
+                @Ui.Icon("template")
+                <h2 class="mat-dialog__title" id="team-template-add-title">Teamvorlage hinzufügen</h2>
+                <button type="button" class="mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close" data-dialog-close aria-label="Schließen">@Ui.Icon("x")</button>
+            </div>
+            <div class="mat-dialog__body mat-form">
+                @if (Model.Candidates.Count == 0)
+                {
+                    <p class="mat-hint">Lege zuerst in den Projekten des Teams ein Design an.</p>
+                }
+                else
+                {
+                    <div class="mat-field">
                         <label class="mat-label" for="team-template-design">Design</label>
                         <select class="mat-select" id="team-template-design" name="id" required>
                             @foreach (var c in Model.Candidates)
@@ -51,17 +72,29 @@ else
                                 <option value="@c.Value">@c.Text</option>
                             }
                         </select>
-                        <span class="mat-hint">Das Design bleibt, wo es ist. Zusätzlich erscheint es hier und in der Galerie „Vorlagen“ für alle im Team.</span>
                     </div>
+                }
+            </div>
+            <div class="mat-dialog__foot">
+                <div class="mat-btn-row mat-btn-row--plain">
+                    @if (Model.Candidates.Count == 0)
+                    {
+                        <a class="mat-btn mat-btn--primary" href="/Teams/@Model.Team.Slug/Projekte">@Ui.Icon("folder")<span>Zu den Projekten</span></a>
+                    }
+                    else
+                    {
+                        <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("plus")<span>Hinzufügen</span></button>
+                    }
+                    <button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>Abbrechen</button>
                 </div>
-                <div class="mat-actions"><button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("plus")<span>Als Teamvorlage anbieten</span></button></div>
-            </form>
-        }
-    </dt-card>
+            </div>
+        </form>
+    </dialog>
 }
 
 @section Scripts {
     <script src="~/js/dt-ui.js" asp-append-version="true"></script>
+    <script src="~/js/dt-menu.js" asp-append-version="true"></script>
     <script src="~/js/dt-engine.js" asp-append-version="true"></script>
     <script src="~/js/designs.js" asp-append-version="true"></script>
     <script src="~/js/template-preview.js" asp-append-version="true"></script>

@@ -16,7 +16,7 @@
       var list = D.el('ul', { class: 'dt-layers', role: 'tree', 'aria-labelledby': 'dt-layers-title' });
       host.appendChild(head);
       host.appendChild(list);
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Oben liegt vorn. Ziehe am Griff, um die Reihenfolge zu ändern – auch in eine Gruppe hinein oder aus ihr heraus. Doppelklick auf den Namen benennt um.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Oben liegt vorn. Ziehe am Griff, um umzuordnen. Ein Doppelklick auf den Namen benennt um.' }));
 
       var rows = [];
 

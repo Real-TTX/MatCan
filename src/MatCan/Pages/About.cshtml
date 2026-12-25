@@ -11,15 +11,17 @@
 }
 
 <dt-card title="MatCan" icon="palette">
-    <div class="mat-auth__brand">@Ui.Logo("lg")</div>
-    <p>Gestalte Etiketten, Karten, Flyer, Poster und Beiträge für soziale Medien im Designer, starte mit fertigen Vorlagen und lade oder drucke das Ergebnis. Bei Bedarf befüllst du ein Design über Platzhalter aus Datenlisten: ein Design, viele Etiketten. Läuft offline-fähig als installierbare App für Desktop und Handy.</p>
-    <dl class="mat-kv">
-        <dt>Version</dt><dd class="mat-mono">@version</dd>
-        <dt>Kanal</dt><dd>@channel</dd>
-        <dt>Laufzeit</dt><dd>@System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription</dd>
-        <dt>Design</dt><dd>MatUi @Sprite.MatUiVersion aus MatDesign</dd>
-        <dt>Autor</dt><dd>Matthias Schmoldt</dd>
-    </dl>
+    <div class="dt-stack">
+        <div class="mat-auth__brand">@Ui.Logo("lg")</div>
+        <p>Gestalte Karten, Flyer, Poster, Etiketten und Beiträge für soziale Medien. Starte mit einer Vorlage, lade das Ergebnis herunter oder drucke es, auf Wunsch als Serie aus einer Datenliste. Läuft auch offline, als App auf Computer und Handy.</p>
+        <dl class="mat-kv">
+            <dt>Version</dt><dd class="mat-mono">@version</dd>
+            <dt>Kanal</dt><dd>@channel</dd>
+            <dt>Laufzeit</dt><dd>@System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription</dd>
+            <dt>Design</dt><dd>MatUi @Sprite.MatUiVersion aus MatDesign</dd>
+            <dt>Autor</dt><dd>Matthias Schmoldt</dd>
+        </dl>
+    </div>
 </dt-card>
 
 <dt-card title="Bausteine und Lizenzen" icon="book">

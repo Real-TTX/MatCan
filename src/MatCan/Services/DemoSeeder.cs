@@ -113,8 +113,8 @@ public static class DemoSeeder
     }
 
     /// <summary>
-    /// Puts the data list and the output job of the demo into the personal area of <paramref name="user"/> (the first administrator), once per database. The demo design must be there as a system template;
-    /// without it, or when the demo was seeded for somebody already, nothing happens.
+    /// Puts the data list and the output job of the demo into the folder "Beispiele" of the personal area of <paramref name="user"/> (the first administrator), once per database. The demo design must be there
+    /// as a system template; without it, or when the demo was seeded for somebody already, nothing happens. Called by <see cref="ExampleSeeder"/> after the designs of that folder.
     /// </summary>
     public static async Task SeedPersonalAsync(DtDbContext db, User user, ILogger logger, CancellationToken ct = default)
     {
@@ -140,12 +140,18 @@ public static class DemoSeeder
             if (check.Ok && check.Document is not null)
             {
                 var listMeta = root.GetProperty("list");
+                var folder = await ExampleSeeder.FolderAsync(db, personal, user.Id, ct);
+                // a little older than the designs of the folder: the pictures come first there
+                var made = DateTime.UtcNow.AddSeconds(-2);
                 var list = new DataList
                 {
                     Name = listMeta.GetProperty("name").GetString() ?? "Demo",
                     Description = listMeta.GetProperty("description").GetString(),
                     ColumnsJson = ColumnDefs.ToJson(ColumnDefs.FromFields(check.Document.Fields)),
                     SpaceId = personal,
+                    FolderId = folder,
+                    CreateDate = made,
+                    CreateUserId = user.Id,
                 };
                 var position = 0;
                 foreach (var row in root.GetProperty("rows").EnumerateArray())
@@ -170,6 +176,9 @@ public static class DemoSeeder
                     Format = OutputFormat.Print,
                     Scale = OutputScale.Fit,
                     SpaceId = personal,
+                    FolderId = folder,
+                    CreateDate = made,
+                    CreateUserId = user.Id,
                 });
                 await db.SaveChangesAsync(ct);
                 await DataListLogic.RebuildRefsAsync(db, list);

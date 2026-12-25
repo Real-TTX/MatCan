@@ -142,6 +142,8 @@ public static class RegistrationLogic
                 throw new BizException(NotPossible);
             }
 
+            // the person is signed in right away: the examples are there when they look at their projects
+            await ExampleSeeder.WelcomeAsync(biz.Services, created.Id);
             var row = await db.Invitation.FirstAsync(i => i.Token == input.InvitationToken!.Value);
             var accepted = await InviteLogic.ClaimAsync(biz, row, created);
             await biz.Log.LogAsync("Registrierung über Einladung", nameof(User), created.Id, created.Email);
@@ -150,6 +152,8 @@ public static class RegistrationLogic
 
         if (created is not null)
         {
+            // not waited for: the time of the answer must not tell a new address from one that has an account
+            ExampleSeeder.WelcomeLater(biz.Services, created.Id);
             await biz.Log.LogAsync("Registrierung", nameof(User), created.Id, $"{created.Email} ({approval})");
             if (approval == ApprovalState.Pending)
             {

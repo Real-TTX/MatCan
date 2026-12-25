@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Demo\kaesetheke.json" LogicalName="MatCan.Demo.kaesetheke.json" />
+    <!-- What a new account starts with (Services/ExampleSeeder): documents and their pictures, written by tools/examples-build.js -->
+    <EmbeddedResource Include="Demo\examples\*.json;Demo\examples\*.png" LogicalName="MatCan.Demo.examples.%(Filename)%(Extension)" />
     <!-- The built-in templates (Services/TemplateSeeder): one file per template, written by tools/templates-build.js -->
     <EmbeddedResource Include="Demo\templates\*.json" LogicalName="MatCan.Demo.templates.%(Filename)%(Extension)" />
   </ItemGroup>

@@ -45,9 +45,16 @@ public sealed record ListResult<T>(IReadOnlyList<T> Items, ToolbarModel Toolbar,
 public static class ListBuilder
 {
     /// <summary>Applies search, filters, sort and the page of the request to <paramref name="all"/> and returns the rows with the models of the toolbar and the pager.</summary>
-    public static async Task<ListResult<T>> RunAsync<T>(IQueryable<T> all, HttpRequest request, ListSpec<T> spec, CancellationToken ct = default)
+    public static Task<ListResult<T>> RunAsync<T>(IQueryable<T> all, HttpRequest request, ListSpec<T> spec, CancellationToken ct = default)
+        => RunAsync(all, request, spec, q => q.CountAsync(ct), q => q.ToListAsync(ct));
+
+    /// <summary>The same for a list that is worked out in memory (the motifs of the built-in images are groups of rows): search, filters and sorts then run on objects, so they must not use the functions of the database.</summary>
+    public static ListResult<T> Run<T>(IEnumerable<T> all, HttpRequest request, ListSpec<T> spec)
+        => RunAsync(all.AsQueryable(), request, spec, q => Task.FromResult(q.Count()), q => Task.FromResult(q.ToList())).GetAwaiter().GetResult();
+
+    private static async Task<ListResult<T>> RunAsync<T>(IQueryable<T> all, HttpRequest request, ListSpec<T> spec, Func<IQueryable<T>, Task<int>> count, Func<IQueryable<T>, Task<List<T>>> list)
     {
-        var total = await all.CountAsync(ct);
+        var total = await count(all);
         var query = all;
 
         var search = ListQuery.Text(request, "q");
@@ -74,14 +81,14 @@ public static class ListBuilder
         }
 
         var descending = request.Query.ContainsKey("dir") ? ListQuery.Descending(request) : sort == spec.DefaultSort && spec.DefaultDescending;
-        var matching = await query.CountAsync(ct);
+        var matching = await count(query);
 
         var pageSize = spec.PageSize;
         var pages = Math.Max(1, (int)Math.Ceiling(matching / (double)pageSize));
         var page = Math.Min(ListQuery.Page(request), pages);
 
         IQueryable<T> ordered = spec.Sorts.TryGetValue(sort, out var order) ? order.Order(query, descending) : query;
-        var items = await ordered.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        var items = await list(ordered.Skip((page - 1) * pageSize).Take(pageSize));
 
         var toolbar = new ToolbarModel
         {

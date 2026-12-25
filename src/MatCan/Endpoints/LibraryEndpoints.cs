@@ -174,7 +174,7 @@ public static partial class LibraryEndpoints
             }
 
             using var document = JsonDocument.Parse(design.DocumentJson);
-            return Results.Json(new { id = design.Id, name = design.Name, revision = design.Revision, document = document.RootElement.Clone(), canEdit = design.CanEdit, canManage = design.CanManage, spaceId = design.SpaceId, folderId = design.FolderId }, Web);
+            return Results.Json(new { id = design.Id, name = design.Name, revision = design.Revision, document = document.RootElement.Clone(), canEdit = design.CanEdit, canManage = design.CanManage, spaceId = design.SpaceId, folderId = design.FolderId, blank = design.Blank }, Web);
         }).RequireAuthorization("SignedIn");
 
         app.MapPost("/api/designs/{id:long}", (long id, HttpContext http, IAntiforgery antiforgery, Biz biz) => Guard(http, antiforgery, async () =>

@@ -71,6 +71,6 @@ public sealed class ActivityModel(Biz biz) : PageModelBase
             (new TableColumn("Adresse", HideOnPhone: true, Mono: true), a => Ui.Text(a.IpAddress)),
         ],
         a => []);
-        Table = Table with { EmptyTitle = Toolbar.Total == 0 ? "Noch nichts protokolliert" : "Nichts gefunden", EmptyText = Toolbar.Total == 0 ? "Sobald etwas geschieht, erscheint es hier." : "Ändere die Suche oder den Filter.", EmptyIcon = "activity" };
+        Table = Table with { List = Toolbar, First = new FirstItem("activity", "Noch nichts protokolliert", "Sobald etwas geschieht, erscheint es hier.") };
     }
 }

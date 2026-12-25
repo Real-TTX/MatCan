@@ -45,7 +45,7 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             (new TableColumn("Tokens", Numeric: true, HideOnPhone: true), r => Ui.Text(Fmt.Integer(r.TotalTokens) + (r.TokensEstimated ? " ≈" : ""))),
             (new TableColumn("Für", HideOnPhone: true), r => subjects.TryGetValue(r.Id, out var subject) ? Ui.NameWithSub(subject.Name, subject.Href, subject.Kind) : r.SubjectType is { } kind ? Ui.Text(r.SubjectId is { } id ? $"{kind} #{id} (gelöscht)" : kind) : Ui.None()),
         ],
-        r => [new RowAction("eye", "Ansehen", $"/Admin/Ai/Runs/Details?id={r.Id}")]) with { EmptyTitle = "Noch keine Läufe", EmptyText = "Hier erscheint jeder Aufruf der KI.", EmptyIcon = "activity" };
+        r => [new RowAction("eye", "Ansehen", $"/Admin/Ai/Runs/Details?id={r.Id}")]) with { List = result.Toolbar, First = new FirstItem("activity", "Noch keine Läufe", "Hier erscheint jeder Aufruf der KI.") };
         List = new ListPageModel(result.Toolbar, table, result.Pager);
     }
 }

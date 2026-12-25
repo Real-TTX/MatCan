@@ -160,7 +160,7 @@
         });
         combos.appendChild(tile);
       });
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Doppelklick auf einen Text bearbeitet ihn direkt auf der Seite. Eine Kombination kommt als Gruppe auf die Seite: doppelklicke einen Text darin, um ihn zu ändern.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Doppelklicke einen Text auf der Seite, um ihn zu ändern.' }));
       api.on('readonly', function () { api.rebuild(); });
       api.on('brand', function () { api.rebuild(); });
       api.on('fonts', function () { api.rebuild(); });

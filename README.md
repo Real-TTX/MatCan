@@ -18,9 +18,9 @@ MatCan ist ein Docker-Container mit einer PostgreSQL-Datenbank. Es läuft auf de
 
 ## Was MatCan kann
 
-- **Start mit einem Klick:** Die Startseite fragt „Was möchtest du heute gestalten?“. Ein Klick auf ein Format (Preisschild, Etikett, Regaletikett, Visitenkarte, Flyer A5, Poster A3, Karte A6, Instagram-Beitrag
-  und -Story, Präsentation oder eine eigene Größe in mm oder px; unter **„Mehr Formate“** weitere wie Klappkarten mit Falzlinie, Postkarte, DIN lang, Tischkarte, Urkunde, Gutschein, Lesezeichen) legt das leere Design an und öffnet den Designer. Darunter stehen die Vorlagen und die zuletzt bearbeiteten Designs; die Suche findet Designs und Vorlagen.
-- **Vorlagen:** **333 fertige Entwürfe in 110 Familien**, jede in mindestens drei Varianten: Grußkarten, Hochzeit, Kindergeburtstag, Feste, Flyer und Plakate, Visitenkarten, Etiketten, Instagram, Formulare und Planer.
+- **Start mit einem Klick:** Die Startseite fragt „Was möchtest du heute gestalten?“. Ein Klick auf ein Format (Instagram-Beitrag und -Story, Flyer, Einladung, Karte, Visitenkarte, Poster,
+  Präsentation, Preisschild, Etikett, Regaletikett oder eine eigene Größe in mm oder px; unter **„Mehr Formate“** weitere wie Klappkarten mit Falzlinie, Postkarte, DIN lang, Tischkarte, Urkunde, Gutschein, Lesezeichen) öffnet den Designer mit den passenden Vorlagen; *Leer beginnen* fängt mit dem weißen Blatt an. Solange nichts darauf ist, taucht das Design in keiner Liste auf. Darunter stehen die zuletzt bearbeiteten Designs und Vorlagen, die zur Jahreszeit passen; die Suche findet Designs und Vorlagen.
+- **Vorlagen:** **691 fertige Entwürfe in 206 Familien**, jede in mindestens drei Varianten: Grußkarten, Hochzeit, Kindergeburtstag, Feste, Flyer und Plakate, Visitenkarten, Etiketten, Instagram, Formulare und Planer.
   Sortiert nach Anlass, mit Suche über Namen und Stichwörter, Vorschau aller Seiten und Wechsel zwischen den Varianten. „Vorlage verwenden“ macht eine Kopie; die Vorlage bleibt, wie sie ist. Siehe *Vorlagen* unten.
 - **Designer:** Eine Leiste mit Reitern (Vorlagen, KI, Elemente, Text, Uploads, Fotos, Marke, Ebenen, Kommentare, Daten; KI und Fotos nur, wenn eingeschaltet) und eine Werkzeugleiste, die zur Auswahl passt. Mehrere Seiten je Design, Gruppen, Ebenen, Ausrichten und Einrasten
   mit Abstandshilfen, Kontextmenü mit der rechten Maustaste, Tastenkürzel, Rückgängig, **automatisches Speichern**. Mit Maus, Stift und Finger; auf dem Handy mit Reiterleiste unten.
@@ -40,7 +40,7 @@ MatCan ist ein Docker-Container mit einer PostgreSQL-Datenbank. Es läuft auf de
 
 ### Zusatz: Serien mit Daten
 
-Wer viele ähnliche Etiketten oder Karten braucht, nutzt zusätzlich (Menü *Serien (Zusatz)*):
+Wer viele ähnliche Etiketten oder Karten braucht, nutzt zusätzlich (Menü *Serien*):
 
 - **Datenlisten und Platzhalter:** Felder wie Name, Preis, Herkunftsland in einem Design (`{{Name}}`); Datenlisten mit Tabellen-Editor, CSV-Import und -Export, Einfügen aus Excel.
 - **Serienausgaben:** Druck oder PDF über den Browser (ein Etikett pro Seite oder mehrere auf einem Druckbogen, mit Schnittmarken und Startposition) und PNG-ZIP. Dazu der **Einzeldruck**
@@ -50,7 +50,9 @@ Wer viele ähnliche Etiketten oder Karten braucht, nutzt zusätzlich (Menü *Ser
 
 ## So sieht es aus
 
-Beim ersten Start sind die Vorlagen da, dazu ein Beispiel für die Serien mit Daten: die Vorlage **Käsetheke – Preisschild**, die Datenliste **Käsetheke (Beispiel)** mit sechs Käsen und die Serienausgabe
+Jedes neue Konto beginnt mit dem Ordner **Beispiele** und vier Designs darin: eine Einladung, ein Poster, ein Instagram-Beitrag und eine Visitenkarte. Ändere sie oder lösche den Ordner, er kommt nicht wieder.
+
+Beim ersten Start sind die Vorlagen da, dazu im Ordner **Beispiele** des ersten Administrators ein Beispiel für die Serien mit Daten: die Vorlage **Käsetheke – Preisschild**, die Datenliste **Käsetheke (Beispiel)** mit sechs Käsen und die Serienausgabe
 **Käsetheke – A4 mit 4 Etiketten**. Damit kannst du alles ausprobieren; was du löschst, kommt nicht wieder (eine Vorlage, die eine spätere Version neu mitbringt, wird einmal ergänzt).
 
 **Gestalten**
@@ -58,13 +60,13 @@ Beim ersten Start sind die Vorlagen da, dazu ein Beispiel für die Serien mit Da
 | | |
 |---|---|
 | ![Start](docs/images/start.png) | ![Vorlagen](docs/images/templates.png) |
-| **Start:** „Was möchtest du heute gestalten?“, Formate mit einem Klick, Vorlagen und zuletzt bearbeitete Designs | **Vorlagen:** eine Kachel je Familie mit „3 Varianten“, nach Anlass sortiert, mit Suche |
+| **Start:** „Was möchtest du heute gestalten?“, Formate mit einem Klick, Vorlagen und zuletzt bearbeitete Designs | **Vorlagen:** eine Kachel je Familie mit den Farben ihrer Varianten, nach Anlass sortiert, mit Suche |
 | ![Kontextmenü](docs/images/context-menu.png) | ![Schriftkombinationen](docs/images/text-combinations.png) |
 | **Kontextmenü** mit der rechten Maustaste: Kopieren, Stil übertragen, Ebene, Ausrichten, Gruppieren, Sperren | **Text:** Überschriften und zehn fertige Schriftkombinationen |
 | ![Texteffekte](docs/images/text-effects.png) | ![Medienbrowser](docs/images/media-browser.png) |
 | **Texteffekte:** Schatten, Kontur, Hintergrund, Kreisbogen – mit Vorschau | **Medienbrowser:** Uploads, Flaggen, Siegel, Logos und der Reiter *Deko* (Rahmen, Blumen, Konfetti, Muster …) mit Suche; Bilder auch per Ziehen und Strg+V |
 | ![Design erstellen](docs/images/create-dialog.png) | ![Herunterladen](docs/images/download.png) |
-| **Design erstellen:** ein Format wählen oder eine eigene Größe in mm oder px eingeben | **Herunterladen:** PNG, JPG, SVG oder PDF, Größe und transparenter Hintergrund |
+| **Design erstellen:** mit einer Vorlage, einem Format oder einer eigenen Größe in mm oder px | **Herunterladen:** PNG, JPG, SVG oder PDF, Größe und transparenter Hintergrund |
 | ![Handy](docs/images/phone-editor.png) | ![Start auf dem Handy](docs/images/phone-start.png) |
 | **Auf dem Handy:** der Designer mit Reiterleiste unten und einer Werkzeugleiste zum Wischen | **Start auf dem Handy:** dieselben Formate, Vorlagen und Designs, einspaltig |
 
@@ -95,7 +97,7 @@ Beim ersten Start sind die Vorlagen da, dazu ein Beispiel für die Serien mit Da
 | ![Fotos in der Medienauswahl](docs/images/catalogs-photos.png) | ![Verwaltung der Kataloge](docs/images/catalogs-admin.png) |
 | **Fotos:** ein Reiter je Katalog mit Sammlungen, Format- und Farbfilter und dem Hinweis des Anbieters; ein Klick übernimmt das Foto | **Verwaltung > Kataloge:** einschalten, Schlüssel, Grenzen, erlaubte Lizenzen und Sätze; die Regeln des Anbieters stehen dabei |
 
-**Serien (Zusatz)**
+**Serien**
 
 | | |
 |---|---|
@@ -103,8 +105,8 @@ Beim ersten Start sind die Vorlagen da, dazu ein Beispiel für die Serien mit Da
 | **Daten im Designer:** Vorschau mit einer Zeile der Datenliste, Felder und Anzeigebedingungen | **Datenliste:** eine Zeile je Etikett, Bilder aus der Medienbibliothek |
 | ![Serienausgabe](docs/images/output.png) | ![Serienausgabe einrichten](docs/images/output-job.png) |
 | **Ausgabe:** das Preisschild der Käsetheke, sechs Käse auf zwei Druckbögen | **Serienausgabe:** Design, Datenliste, Auswahl, Druckbogen und Format |
-| ![Uploads und Medien](docs/images/media.png) | ![KI](docs/images/ai-import.png) |
-| **Uploads & Medien:** Flaggen, Siegel, Logos und Fotos mit eindeutigem Schlüssel | **KI-Vorschlag:** neue Zeilen aus einem eingefügten Text, du übernimmst, was stimmt |
+| ![Bilder](docs/images/media.png) | ![KI](docs/images/ai-import.png) |
+| **Bilder:** deine eigenen und die mitgelieferten Flaggen, Siegel und Motive | **KI-Vorschlag:** neue Zeilen aus einem eingefügten Text, du übernimmst, was stimmt |
 
 ## Starten
 
@@ -151,10 +153,10 @@ Major und Minor stehen in `Directory.Build.props`, die Build-Nummer ist die Numm
 Die Vorlagen sind fertige Entwürfe zum Anpassen: Du wählst eine, bekommst eine Kopie in deinem Bereich und änderst Texte, Farben und Bilder im Designer. Die Vorlage selbst bleibt unverändert (bearbeiten darf sie nur die Administration).
 Alles funktioniert **ohne Internet und ohne Fotos**: Schmuck kommt aus dem eingebauten Deko-Paket und aus Symbolen, Bildflächen sind Rahmen, in die du dein Foto ziehst.
 
-- **333 Vorlagen in 110 Familien.** Eine Familie ist eine Art von Vorlage (zum Beispiel „Hochzeit: Einladung (Klappkarte)“) in **mindestens drei Varianten**, die sich in Aufbau, Schrift und Schmuck unterscheiden (klassisch, modern, verspielt; bei Kindergeburtstagen die Motive Pirat, Einhorn, Dino, Weltall, Fußball, Feuerwehr, Unterwasser).
-  Die Galerie zeigt eine Kachel je Familie mit „3 Varianten“ und drei Punkten; ein Klick auf einen Punkt zeigt die Variante, **Ansehen** öffnet alle Seiten und lässt dich mit den Pfeiltasten zwischen den Varianten wechseln.
+- **691 Vorlagen in 206 Familien.** Eine Familie ist eine Art von Vorlage (zum Beispiel „Hochzeit: Einladung (Klappkarte)“) in **mindestens drei Varianten**, die sich in Aufbau, Schrift und Schmuck unterscheiden (klassisch, modern, verspielt; bei Kindergeburtstagen die Motive Pirat, Einhorn, Dino, Weltall, Fußball, Feuerwehr, Unterwasser).
+  Die Galerie zeigt eine Kachel je Familie mit den Farben ihrer Varianten; ein Klick auf eine Farbe zeigt die Variante, ein Klick auf das Bild öffnet alle Seiten und lässt dich mit den Pfeiltasten zwischen den Varianten wechseln.
 - **Zwölf Anlässe** (Filter und Überschriften der Galerie): Geburtstag (3 Familien), Hochzeit (10), Kinder & Familie (10), Feiertage (9), Feste & Events (15), Trauer (1), Business (11), Gastronomie (4), Verein & Schule (12), Handel & Preise (14), Social Media (9), Formulare & Planer (11).
-  Dazu der Filter nach Format (37 Formate) und die Suche, die Namen, Stichwörter und Beschreibungen durchsucht (Umlaute egal: „grusskarte“ findet Grußkarte).
+  Dazu der Filter nach Format (37 Formate) und die Suche nach Namen, Stichwörtern und Beschreibungen, das Passendste zuerst (Umlaute, Mehrzahl und ein Tippfehler sind egal: „grusskarten“ findet Grußkarte).
 - **Karten:** Grußkarten für Geburtstag, Danke, Glückwunsch, Gute Besserung, Weihnachten, Ostern, Neujahr, Mutter- und Vatertag, Beileid; **Hochzeit** komplett (Save the Date, Einladung als Klappkarte und flach, Antwortkarte, Programm, Menükarte, Tischkarte mit `{{Name}}`, Tischnummer, Danksagung, Willkommensschild); Taufe, Kommunion, Konfirmation, Einschulung, Babyparty, Geburtsanzeige, Jubiläum, Abschluss, Halloween, Silvester, Sommerfest, Grillfest, Weihnachtsfeier.
 - **Gefaltete Karten:** Das Dokument hat eine **Falz** (senkrecht oder waagerecht). Die Seite ist das offene Blatt (zum Beispiel 210 × 148 mm für eine Klappkarte A6), die Seiten heißen „Außen (Rückseite | Vorderseite)“ und „Innen“. Der Designer zeichnet die Falzlinie und den Sicherheitsrand als Hilfslinien (an- und abschaltbar); Druck, Download und Vorschau kennen sie nicht.
 - **Flyer, Plakate, Business:** Veranstaltung, Vereinsfest, Flohmarkt, Konzert, Kurse, Mittagstisch, Lieferdienst, Handwerker, Reinigung, Nachhilfe, Aushänge mit Abreißzetteln, Eröffnung, Sale, Spendenaufruf, Tag der offenen Tür, Plakate; Visitenkarten, Briefpapier, Gutschein (`{{Code}}`, `{{Betrag}}`), Urkunde, Speisekarte, Etiketten für Marmelade, Gewürz, Seife, Kerze und Honig, Namensschilder, Lesezeichen, Instagram (Beitrag und Story), Facebook-Titelbild, Präsentation.

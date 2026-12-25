@@ -138,7 +138,7 @@ public sealed class MailComposer(IServiceScopeFactory scopes, SettingStore setti
         }
 
         return MailContent.Build(invitation.Email, $"{who} lädt dich zu MatCan ein",
-            [$"{MailContent.Line(who)} hat dich zu MatCan eingeladen: Entwirf Etiketten, Karten, Flyer und Beiträge und arbeite mit anderen zusammen.", $"Der Link gilt bis {until}."], link, "Einladung annehmen");
+            [$"{MailContent.Line(who)} hat dich zu MatCan eingeladen: Entwirf Karten, Flyer, Poster und Beiträge und arbeite mit anderen zusammen.", $"Der Link gilt bis {until}."], link, "Einladung annehmen");
     }
 
     private async Task<OutgoingMail?> NotificationAsync(DtDbContext db, long id, CancellationToken ct)

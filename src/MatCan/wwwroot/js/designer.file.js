@@ -397,6 +397,22 @@
     refs.fileButton.addEventListener('click', function () { D.menu.open(fileMenuItems(), { anchor: refs.fileButton }); });
     refs.downloadButton.addEventListener('click', downloadDialog);
     refs.printButton.addEventListener('click', print);
+    deepLink();
+  }
+
+  /** ?download=1 ("Herunterladen" in the menu of a tile): the dialog opens as soon as the design is there. The address loses the word, so a reload does not ask again. */
+  function deepLink() {
+    var p = new URLSearchParams(window.location.search);
+    if (!p.has('download')) { return; }
+    p.delete('download');
+    var rest = p.toString();
+    window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? '?' + rest : '') + window.location.hash);
+    var waiting = true;
+    app.on('doc', function () {
+      if (!waiting) { return; }
+      waiting = false;
+      setTimeout(downloadDialog, 0);
+    });
   }
 
   D.file = { init: init, resizeDialog: resizeDialog, downloadDialog: downloadDialog, print: print, newDesignDialog: newDesignDialog, makeCopy: makeCopy, leave: leave, menuItems: fileMenuItems, loadFormats: loadFormats };

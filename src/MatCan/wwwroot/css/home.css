@@ -1,54 +1,109 @@
 /* MatCan: the start page, the gallery of templates and the "Design erstellen" dialog (format tiles, template tiles, recent designs). Tokens only; flat (borders instead of
-   shadows); no inline styles anywhere: the proportions of a format tile come from the attribute selectors below, which know the keys of the tiles. */
+   shadows); no inline styles anywhere: the proportions and the colour of a format tile come from the attribute selectors below, which know the keys of the tiles. */
 
 /* ---- The head of the start page: a question and a search field ---- */
-.dt-start__hero { display: grid; gap: var(--mat-space-4); padding-block: var(--mat-space-4) var(--mat-space-2); }
-.dt-start__hello { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+.dt-start__hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-4); }
+.dt-start__ask { display: grid; gap: 2px; min-width: 0; }
+.dt-start__hello { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-md); }
 .dt-start__title { margin: 0; font-size: var(--mat-fs-3xl); line-height: 1.15; font-weight: 700; letter-spacing: -.01em; }
-.dt-start__search { display: flex; gap: var(--mat-space-2); max-width: 44rem; }
-.dt-start__search .mat-input-icon { flex: 1; min-width: 0; }
+.dt-start__search { max-width: 44rem; min-width: 0; }
 .dt-start__search .mat-input { height: 3rem; font-size: var(--mat-fs-lg); }
-.dt-start__search .mat-btn { height: 3rem; }
-@media (max-width: 719px) { .dt-start__title { font-size: var(--mat-fs-2xl); } .dt-start__search .mat-btn span { display: none; } }
+@media (max-width: 719px) { .dt-start__hero { gap: var(--mat-space-3); } .dt-start__title { font-size: var(--mat-fs-2xl); } }
+/* with the prompt of the assistant below them the question and the search share one line, so the formats and the first pictures stay above the fold */
+@media (min-width: 1024px) {
+  .dt-start__hero--ai { grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); align-items: end; }
+  .dt-start__hero--ai .dt-start__search { width: 100%; }
+  .dt-start__hero--ai > .dt-aip { grid-column: 1 / -1; max-width: none; }
+}
 
 /* ---- A section of the start page: a heading with a link on the right ---- */
-.dt-section { display: grid; gap: var(--mat-space-3); margin-top: var(--mat-space-8); min-width: 0; }
+.dt-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-3); margin-top: var(--mat-space-3); min-width: 0; }
+@media (max-width: 719px) { .dt-section { margin-top: var(--mat-space-1); } }
 .dt-section__head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--mat-space-3); }
 .dt-section__title { margin: 0; font-size: var(--mat-fs-xl); font-weight: 650; }
-.dt-section__more { font-size: var(--mat-fs-sm); }
+.dt-section__more { font-size: var(--mat-fs-sm); white-space: nowrap; }
+/* a finger needs more than the line of the text; the heading keeps its height */
+@media (hover: none) { .dt-section__more { padding-block: .85rem; margin-block: -.85rem; } }
 
-/* ---- Format tiles: a silhouette of the page in the right proportions, the name and the size ---- */
-.dt-formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr)); gap: var(--mat-space-3); list-style: none; margin: 0; padding: 0; }
-.dt-formattile {
-  display: flex; flex-direction: column; align-items: center; gap: var(--mat-space-2); padding: var(--mat-space-3) var(--mat-space-2) var(--mat-space-3);
-  background: var(--mat-surface); border: 1px solid var(--mat-border); border-radius: var(--mat-radius-lg); color: var(--mat-text); text-decoration: none; text-align: center;
-  cursor: pointer; font: inherit; width: 100%;
-  transition: border-color var(--mat-dur) var(--mat-ease), background var(--mat-dur) var(--mat-ease);
+/* ---- A row that is wider than the page (js/rows.js): a finger swipes it, a mouse has a round button at each end. On a phone it runs to both edges of the screen, so that the cut tile says "there is more". ---- */
+.dt-row { position: relative; min-width: 0; --dt-row-center: 50%; }
+.dt-row .dt-formats, .dt-row .dt-tilerow, .dt-row .dt-browser--compact.is-grid .dt-bgrid {
+  display: grid; grid-auto-flow: column; grid-template-columns: none; align-items: stretch; gap: var(--mat-space-3);
+  overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity; scrollbar-width: none;
+  /* room for the focus ring, which the scroller would cut */
+  margin: calc(var(--mat-space-1) * -1); padding: var(--mat-space-1); scroll-padding-inline: var(--mat-space-1);
 }
-.dt-formattile:hover { border-color: var(--mat-accent); background: var(--mat-accent-soft); text-decoration: none; }
-.dt-formattile:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); border-color: var(--mat-accent); }
+.dt-row .dt-formats { grid-auto-columns: 7.5rem; --dt-row-center: 3rem; }
+.dt-row .dt-tilerow { grid-auto-columns: 12.5rem; gap: var(--mat-gap); }
+/* no snapping here: this row changes while it is looked at (a copy, a rename), and the browser would follow the tile it had snapped to, so that a new one in front of it stays out of sight */
+.dt-row .dt-browser--compact.is-grid .dt-bgrid { grid-auto-columns: 12.5rem; gap: var(--mat-gap); scroll-snap-type: none; }
+.dt-row .dt-formats::-webkit-scrollbar, .dt-row .dt-tilerow::-webkit-scrollbar, .dt-row .dt-bgrid::-webkit-scrollbar { display: none; }
+.dt-row .dt-formats > *, .dt-row .dt-tilerow > *, .dt-row .dt-bgrid > * { scroll-snap-align: start; min-width: 0; }
+/* the row is a look back, not the list: "Alle Projekte" above it has the rest */
+.dt-row .dt-bmore { display: none; }
+.dt-row__btn {
+  position: absolute; z-index: 2; top: var(--dt-row-center); display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-top: -1.25rem; padding: 0;
+  border: 1px solid var(--mat-border-strong); border-radius: 50%; background: var(--mat-surface); color: var(--mat-text); cursor: pointer; box-shadow: var(--mat-shadow-2);
+}
+.dt-row__btn[hidden] { display: none; }
+.dt-row__btn--prev { left: -1rem; }
+.dt-row__btn--next { right: -1rem; }
+.dt-row__btn .mat-icon { width: 1.25rem; height: 1.25rem; }
+.dt-row__btn:hover { border-color: var(--mat-accent); color: var(--mat-accent-text); }
+.dt-row__btn:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
+@media (hover: none), (max-width: 719px) { .dt-row__btn { display: none; } }
+@media (max-width: 719px) {
+  .dt-row .dt-formats, .dt-row .dt-tilerow, .dt-row .dt-browser--compact.is-grid .dt-bgrid { margin-inline: calc(var(--mat-content-pad) * -1); padding-inline: var(--mat-content-pad); scroll-padding-inline: var(--mat-content-pad); }
+  .dt-row .dt-formats { grid-auto-columns: 6.5rem; gap: var(--mat-space-2); }
+  .dt-row .dt-tilerow, .dt-row .dt-browser--compact.is-grid .dt-bgrid { grid-auto-columns: 10.5rem; gap: var(--mat-space-3); }
+}
+
+/* ---- Format tiles: the page as a coloured shape in its true proportions, the name and the size. --dt-tone is the colour of the format (mixed from the tokens of the toolkit, so light and dark follow);
+   the symbol on the shape has the colour of the surface: white on the strong tones of the light look, dark on the bright ones of the dark look. ---- */
+.dt-formats { display: grid; grid-template-columns: repeat(auto-fill, minmax(6.6rem, 1fr)); gap: var(--mat-space-4) var(--mat-space-2); list-style: none; margin: 0; padding: 0; }
+:root { --dt-amber: var(--mat-warning); }
+/* the warning colour of the light look is a brown (it is made for text): the same hue, as bright as an orange */
+@supports (color: oklch(from red l c h)) { :root { --dt-amber: oklch(from var(--mat-warning) max(l, .75) max(c, .165) h); } }
+.dt-formattile {
+  --dt-tone: var(--mat-accent);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; width: 100%; min-width: 0; border-radius: var(--mat-radius-xl); color: var(--mat-text); text-decoration: none; text-align: center; cursor: pointer; font: inherit;
+}
+.dt-formattile:hover { text-decoration: none; }
+.dt-formattile:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .dt-formattile[aria-busy="true"] { opacity: .6; pointer-events: none; }
-.dt-formattile__stage { display: grid; place-items: center; width: 100%; height: 4.4rem; }
-.dt-formattile__shape { display: grid; place-items: center; width: 3.4rem; height: 3rem; background: var(--mat-surface-3); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius-xs); color: var(--mat-text-muted); }
-.dt-formattile:hover .dt-formattile__shape { background: var(--mat-surface); border-color: var(--mat-accent-text); color: var(--mat-accent-text); }
-.dt-formattile__shape .mat-icon { width: 1.1rem; height: 1.1rem; }
-.dt-formattile__title { font-weight: 650; font-size: var(--mat-fs-sm); line-height: 1.25; overflow-wrap: anywhere; }
-.dt-formattile__size { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
-.dt-formattile--custom .dt-formattile__shape { border-style: dashed; }
-[data-format="price-tag"] .dt-formattile__shape { width: 4.5rem; height: 3rem; }
-[data-format="label-100x70"] .dt-formattile__shape { width: 4.3rem; height: 3rem; }
-[data-format="shelf-strip"] .dt-formattile__shape { width: 5.2rem; height: 1.6rem; }
-[data-format="business-card"] .dt-formattile__shape { width: 4.5rem; height: 2.9rem; }
-[data-format="a5-portrait"] .dt-formattile__shape { width: 2.7rem; height: 3.8rem; }
-[data-format="poster-a3-portrait"] .dt-formattile__shape { width: 2.9rem; height: 4.1rem; }
-[data-format="a6-landscape"] .dt-formattile__shape { width: 4.4rem; height: 3.1rem; }
-[data-format="instagram-post"] .dt-formattile__shape { width: 3.4rem; height: 3.4rem; }
-[data-format="instagram-story"] .dt-formattile__shape { width: 2.2rem; height: 3.9rem; }
-[data-format="presentation"] .dt-formattile__shape { width: 5.2rem; height: 2.9rem; }
+.dt-formattile__stage { display: grid; place-items: center; width: 100%; height: 6rem; margin-bottom: var(--mat-space-1); border-radius: var(--mat-radius-xl); background: color-mix(in srgb, var(--dt-tone) 15%, var(--mat-surface)); transition: background var(--mat-dur) var(--mat-ease); }
+.dt-formattile__shape { display: grid; place-items: center; height: 3.6rem; aspect-ratio: 1; border-radius: var(--mat-radius-sm); background: var(--dt-tone); color: var(--mat-surface); transition: transform var(--mat-dur) var(--mat-ease); }
+.dt-formattile:hover .dt-formattile__stage { background: color-mix(in srgb, var(--dt-tone) 26%, var(--mat-surface)); }
+.dt-formattile:hover .dt-formattile__shape { transform: translateY(-2px) scale(1.05); }
+.dt-formattile__shape .mat-icon { width: 1.25rem; height: 1.25rem; }
+.dt-formattile__title { font-weight: 650; font-size: var(--mat-fs-sm); line-height: 1.25; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.dt-formattile__size { color: var(--mat-text-muted); font-size: var(--mat-fs-xs); white-space: nowrap; }
+[data-format="instagram-post"] { --dt-tone: color-mix(in oklch, var(--mat-danger) 72%, var(--mat-info)); }
+[data-format="a5-portrait"] { --dt-tone: var(--dt-amber); }
+[data-format="a6-portrait"] { --dt-tone: var(--mat-danger); }
+[data-format="a6-landscape"] { --dt-tone: var(--mat-success); }
+[data-format="poster-a3-portrait"] { --dt-tone: var(--mat-info); }
+[data-format="instagram-story"] { --dt-tone: color-mix(in oklch, var(--mat-danger) 28%, var(--mat-info)); }
+[data-format="presentation"] { --dt-tone: color-mix(in oklch, var(--mat-danger) 50%, var(--dt-amber)); }
+[data-format="price-tag"] { --dt-tone: var(--mat-success); }
+[data-format="label-100x70"] { --dt-tone: var(--dt-amber); }
+[data-format="shelf-strip"] { --dt-tone: var(--mat-info); }
+[data-format="a5-portrait"] .dt-formattile__shape { height: 4.2rem; aspect-ratio: 148 / 210; }
+[data-format="a6-portrait"] .dt-formattile__shape { height: 3.7rem; aspect-ratio: 105 / 148; }
+[data-format="a6-landscape"] .dt-formattile__shape { height: 2.9rem; aspect-ratio: 148 / 105; }
+[data-format="business-card"] .dt-formattile__shape { height: 2.7rem; aspect-ratio: 85 / 55; }
+[data-format="poster-a3-portrait"] .dt-formattile__shape { height: 4.7rem; aspect-ratio: 297 / 420; }
+[data-format="instagram-story"] .dt-formattile__shape { height: 4.6rem; aspect-ratio: 1080 / 1920; }
+[data-format="presentation"] .dt-formattile__shape { height: 2.7rem; aspect-ratio: 1920 / 1080; }
+[data-format="price-tag"] .dt-formattile__shape { height: 2.9rem; aspect-ratio: 150 / 100; }
+[data-format="label-100x70"] .dt-formattile__shape { height: 2.7rem; aspect-ratio: 100 / 70; }
+[data-format="shelf-strip"] .dt-formattile__shape { height: 1.45rem; aspect-ratio: 100 / 30; }
+[data-format="shelf-strip"] .dt-formattile__shape .mat-icon { width: 1rem; height: 1rem; }
+/* "Eigene Größe" has no proportions: an outline that is still to be drawn */
+.dt-formattile--custom .dt-formattile__shape { background: transparent; color: var(--mat-accent-text); border: 2px dashed var(--dt-tone); }
 
 /* ---- Tiles of templates and of recent designs: the thumbnail, the name, the size; the actions appear on hover and focus ---- */
-.dt-tilerow { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(13rem, 15rem); gap: var(--mat-gap); overflow-x: auto; padding-bottom: var(--mat-space-2); scroll-snap-type: x proximity; }
-.dt-tilerow > * { scroll-snap-align: start; }
+.dt-tilerow { display: grid; grid-auto-flow: column; grid-auto-columns: 12.5rem; gap: var(--mat-gap); overflow-x: auto; }
 .dt-tplgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: var(--mat-gap); }
 .dt-tpl, .dt-recent { position: relative; }
 .dt-tpl .dt-tpl__media, .dt-recent .dt-recent__media { display: grid; place-items: center; aspect-ratio: 4 / 3; padding: var(--mat-space-3); background: var(--mat-surface-3); color: inherit; text-decoration: none; overflow: hidden; }
@@ -67,18 +122,28 @@ a.dt-tile__title:hover { color: var(--mat-accent-text); text-decoration: none; }
 @media (hover: none) { .dt-recent__actions { opacity: 1; } }
 .dt-recent.is-busy { opacity: .55; pointer-events: none; }
 
-/* ---- Key figures at the bottom: small, a line of links ---- */
-.dt-facts { display: flex; flex-wrap: wrap; gap: var(--mat-space-2) var(--mat-space-6); list-style: none; margin: var(--mat-space-10) 0 0; padding: var(--mat-space-4) 0 0; border-top: 1px solid var(--mat-border); }
-.dt-fact { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); text-decoration: none; }
-.dt-fact strong { color: var(--mat-text); font-variant-numeric: tabular-nums; }
-a.dt-fact:hover { color: var(--mat-accent-text); text-decoration: none; }
+/* ---- The series at the end of the start page ---- */
 .dt-series { margin-top: var(--mat-space-6); }
 .dt-series__title { margin: 0 0 var(--mat-space-2); font-size: var(--mat-fs-sm); font-weight: 650; color: var(--mat-text-muted); }
 
 /* ---- The "Design erstellen" dialog ---- */
-.dt-create .mat-dialog__body { display: grid; gap: var(--mat-space-4); }
-.dt-create .dt-formats { grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); }
-.dt-create__custom { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--mat-space-3); align-items: end; }
+.dt-create .mat-dialog__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-4); }
+.dt-create__title { margin: var(--mat-space-2) 0 0; font-size: var(--mat-fs-md); font-weight: 650; }
+/* the ways to begin that are no format: a template, a prompt */
+.dt-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: var(--mat-space-3); }
+.dt-way { display: flex; align-items: center; gap: var(--mat-space-3); min-width: 0; padding: var(--mat-space-3) var(--mat-space-4) var(--mat-space-3) var(--mat-space-3); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius-xl); background: var(--mat-surface); color: var(--mat-text); font: inherit; text-align: left; text-decoration: none; cursor: pointer; transition: border-color var(--mat-dur) var(--mat-ease), background var(--mat-dur) var(--mat-ease); }
+.dt-way:hover { border-color: var(--mat-accent); background: var(--mat-accent-soft); text-decoration: none; }
+.dt-way:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); border-color: var(--mat-accent); }
+.dt-way__icon { --dt-tone: var(--mat-accent); display: grid; place-items: center; flex: none; width: 3rem; height: 3rem; border-radius: var(--mat-radius-lg); background: var(--dt-tone); color: var(--mat-app-on-accent, var(--mat-surface)); }
+.dt-way__icon--ai { --dt-tone: color-mix(in oklch, var(--mat-danger) 28%, var(--mat-info)); color: var(--mat-surface); }
+.dt-way__icon .mat-icon { width: 1.5rem; height: 1.5rem; }
+.dt-way__text { display: grid; flex: 1 1 auto; min-width: 0; }
+.dt-way__title { font-weight: 650; font-size: var(--mat-fs-lg); line-height: 1.3; }
+.dt-way__sub { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+.dt-way > .mat-icon { flex: none; width: 1.25rem; height: 1.25rem; color: var(--mat-text-muted); transition: transform var(--mat-dur) var(--mat-ease); }
+.dt-way[aria-expanded="true"] > .mat-icon { transform: rotate(180deg); }
+.dt-way[aria-expanded="true"] { border-color: var(--mat-accent); }
+.dt-create__custom { padding: var(--mat-space-2) var(--mat-space-4) var(--mat-space-4); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: var(--mat-space-3); align-items: end; }
 .dt-create__custom .mat-field { margin: 0; }
 @media (max-width: 559px) { .dt-create__custom { grid-template-columns: repeat(3, minmax(0, 1fr)); } .dt-create__custom .mat-btn { grid-column: 1 / -1; } }
 .dt-create__error { margin: 0; color: var(--mat-danger-text); font-size: var(--mat-fs-sm); }
@@ -89,12 +154,12 @@ a.dt-fact:hover { color: var(--mat-accent-text); text-decoration: none; }
 .dt-category__title { margin: 0; font-size: var(--mat-fs-lg); font-weight: 650; }
 .dt-category__count { color: var(--mat-text-muted); font-weight: 400; font-size: var(--mat-fs-sm); margin-left: var(--mat-space-2); }
 
-/* ---- On a phone the tiles are smaller (three rows fewer to scroll) ---- */
+/* ---- On a phone three tiles stand side by side in the dialog, and all of them are a little smaller ---- */
 @media (max-width: 559px) {
-  .dt-formats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-2); }
-  .dt-formattile { padding-block: var(--mat-space-2); gap: var(--mat-space-1); }
-  .dt-formattile__stage { height: 3.2rem; }
-  .dt-formattile__shape { transform: scale(.72); }
+  .dt-formats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--mat-space-3) var(--mat-space-2); }
+  .dt-row .dt-formattile__title { font-size: var(--mat-fs-xs); }
+  .dt-formattile__stage { height: 5rem; }
+  .dt-formattile__shape { zoom: .84; }
 }
 
 /* ---- "Speichern in" of the dialog (a person who belongs to teams) ---- */
@@ -140,17 +205,24 @@ a.dt-fact:hover { color: var(--mat-accent-text); text-decoration: none; }
 .dt-aip__example:hover { border-color: var(--mat-accent); color: var(--mat-accent-text); background: var(--mat-accent-soft); }
 .dt-aip__example:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .dt-aip__file { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.dt-aip--hero .dt-aip__text.mat-input { font-size: var(--mat-fs-xl); min-height: 4.2rem; }
+.dt-aip--hero .dt-aip__text.mat-input { font-size: var(--mat-fs-xl); min-height: 3.6rem; }
 .dt-aip--dialog .dt-aip__card { border-radius: var(--mat-radius-lg); }
-.dt-create__ai { display: grid; gap: var(--mat-space-3); margin-bottom: var(--mat-space-5); padding-bottom: var(--mat-space-5); border-bottom: 1px solid var(--mat-border); }
-.dt-create__ai-title { margin: 0; font-size: var(--mat-fs-md); font-weight: 650; }
-.dt-create__or { margin: 0 0 var(--mat-space-3); font-size: var(--mat-fs-sm); font-weight: 650; color: var(--mat-text-muted); }
+/* the button "Mit KI" right above it says so already */
+.dt-aip--dialog .dt-aip__head { display: none; }
+.dt-create__ai { display: grid; grid-template-columns: minmax(0, 1fr); }
+.dt-create__ai[hidden] { display: none; }
+.dt-create__ai .dt-aip { max-width: none; }
 @media (max-width: 719px) {
   .dt-aip--hero .dt-aip__text.mat-input { font-size: var(--mat-fs-lg); }
   .dt-aip__format { flex: 1 1 10rem; }
   .dt-aip__submit { margin-left: auto; }
   .dt-aip__spacer { display: none; }
+  /* one line that is swiped: three lines of examples would push the formats and the pictures off the first screen */
+  .dt-aip__examples { flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; margin-inline: calc(var(--mat-content-pad) * -1); padding-inline: var(--mat-content-pad); }
+  .dt-aip__examples::-webkit-scrollbar { display: none; }
+  .dt-aip__example { flex: none; }
 }
+@media (hover: none) { .dt-aip__example, .dt-aip__row .mat-btn, .dt-aip__row .mat-select, .dt-aip__row .mat-input { min-height: 2.75rem; } }
 .dt-aip[hidden] { display: none; }
 
 /* ---- "Mehr Formate" of the dialog "Design erstellen": the sizes that are no tile, in groups (plan 6) ---- */
@@ -162,7 +234,7 @@ a.dt-fact:hover { color: var(--mat-accent-text); text-decoration: none; }
 .dt-moreformats__summary .mat-icon { width: 1rem; height: 1rem; transition: transform var(--mat-dur) var(--mat-ease); }
 .dt-moreformats[open] > .dt-moreformats__summary .mat-icon { transform: rotate(90deg); }
 .dt-moreformats__count { color: var(--mat-text-muted); font-weight: 500; font-size: var(--mat-fs-sm); }
-.dt-moreformats__groups { display: grid; gap: var(--mat-space-4); padding: 0 var(--mat-space-4) var(--mat-space-4); max-height: 22rem; overflow-y: auto; }
+.dt-moreformats__groups { display: grid; gap: var(--mat-space-4); padding: 0 var(--mat-space-4) var(--mat-space-4); }
 .dt-moreformats__title { margin: 0 0 var(--mat-space-2); font-size: var(--mat-fs-xs); font-weight: 650; letter-spacing: .04em; text-transform: uppercase; color: var(--mat-text-muted); }
 .dt-moreformats__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: var(--mat-space-2); list-style: none; margin: 0; padding: 0; }
 .dt-moreformats__item { display: flex; align-items: center; gap: var(--mat-space-3); padding: var(--mat-space-2) var(--mat-space-3); border: 1px solid var(--mat-border); border-radius: var(--mat-radius); color: var(--mat-text); text-decoration: none; min-width: 0; }

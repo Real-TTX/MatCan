@@ -1,7 +1,8 @@
 @using MatCan.Core.Documents
 @model ShellModel
 @*
-    The dialog "Design erstellen": the same format tiles as the start page and fields for an own size. Every page of the shell carries it for designers and administrators
+    The dialog "Design erstellen": the ways to begin on top (a template; with an AI also a prompt, folded in), then the format tiles of the start page; more formats and an own size are folded in. Every
+    page of the shell carries it for designers and administrators
     (the menu item "Design erstellen" and every link to /Designs/Create open it: create.js); without script those links lead to the page of the same name.
     A person who belongs to teams also chooses where the design is saved ("Speichern in": Meine Projekte or a team where they may write); the default is the area they are in.
 *@
@@ -25,41 +26,52 @@
                     </select>
                 </div>
             }
+            <div class="dt-ways">
+                <a class="dt-way" href="/Templates" data-way-templates>
+                    <span class="dt-way__icon">@Ui.Icon("template")</span>
+                    <span class="dt-way__text"><span class="dt-way__title">Mit Vorlage</span><span class="dt-way__sub">Fertige Entwürfe zum Anpassen</span></span>
+                    @Ui.Icon("chevron-right")
+                </a>
+                @if (Model.AiDesign)
+                {
+                    <button type="button" class="dt-way" data-create-ai aria-expanded="false" aria-controls="dt-create-ai-part">
+                        <span class="dt-way__icon dt-way__icon--ai">@Ui.Icon("sparkles")</span>
+                        <span class="dt-way__text"><span class="dt-way__title">Mit KI</span><span class="dt-way__sub">Beschreibe, was du brauchst</span></span>
+                        @Ui.Icon("chevron-down")
+                    </button>
+                }
+            </div>
             @if (Model.AiDesign)
             {
-                <section class="dt-create__ai" aria-labelledby="dt-create-ai-title">
-                    <h3 class="dt-create__ai-title" id="dt-create-ai-title">Die KI entwirft es für dich</h3>
+                <section class="dt-create__ai" id="dt-create-ai-part" aria-label="Mit KI entwerfen" hidden>
                     <partial name="_AiPrompt" model='("dt-create-ai", "dialog")' />
                 </section>
-                <p class="dt-create__or">Oder wähle selbst ein Format</p>
             }
-            else
-            {
-                <p class="mat-muted">Wähle ein Format: Das neue Design öffnet sich gleich im Designer.</p>
-            }
+            <h3 class="dt-create__title">Oder wähle ein Format</h3>
             <partial name="_FormatTiles" model="(FormatPresets.Tiles, false)" />
-            <partial name="_FormatList" model="FormatPresets.All.Where(p => !FormatPresets.IsTile(p.Key)).OrderBy(p => FormatPresets.GroupOrder(p.Group)).ToList()" />
-            <h3 class="dt-subhead">Eigene Größe</h3>
-            <form class="dt-create__custom" id="dt-create-custom" novalidate>
-                <div class="mat-field">
-                    <label class="mat-label" for="dt-create-width">Breite</label>
-                    <input class="mat-input" type="number" id="dt-create-width" name="width" value="100" min="1" step="any" inputmode="decimal" />
-                </div>
-                <div class="mat-field">
-                    <label class="mat-label" for="dt-create-height">Höhe</label>
-                    <input class="mat-input" type="number" id="dt-create-height" name="height" value="100" min="1" step="any" inputmode="decimal" />
-                </div>
-                <div class="mat-field">
-                    <label class="mat-label" for="dt-create-unit">Einheit</label>
-                    <select class="mat-select" id="dt-create-unit" name="unit">
-                        <option value="mm" selected>Millimeter</option>
-                        <option value="px">Pixel</option>
-                    </select>
-                </div>
-                <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("plus")<span>Anlegen</span></button>
-            </form>
             <p class="dt-create__error" id="dt-create-error" role="alert" hidden></p>
-            <p class="mat-hint">Millimeter für Druck, Pixel für Bildschirm und soziale Medien. Du fängst lieber mit einem Entwurf an? Schau in die <a href="/Templates">Vorlagen</a>.</p>
+            <partial name="_FormatList" model="FormatPresets.All.Where(p => !FormatPresets.IsTile(p.Key)).OrderBy(p => FormatPresets.GroupOrder(p.Group)).ToList()" />
+            <details class="dt-moreformats" data-own-size>
+                <summary class="dt-moreformats__summary">@Ui.Icon("chevron-right")<span>Eigene Größe</span></summary>
+                <form class="dt-create__custom" id="dt-create-custom" novalidate>
+                    <div class="mat-field">
+                        <label class="mat-label" for="dt-create-width">Breite</label>
+                        <input class="mat-input" type="number" id="dt-create-width" name="width" value="100" min="1" step="any" inputmode="decimal" />
+                    </div>
+                    <div class="mat-field">
+                        <label class="mat-label" for="dt-create-height">Höhe</label>
+                        <input class="mat-input" type="number" id="dt-create-height" name="height" value="100" min="1" step="any" inputmode="decimal" />
+                    </div>
+                    <div class="mat-field">
+                        <label class="mat-label" for="dt-create-unit">Einheit</label>
+                        <select class="mat-select" id="dt-create-unit" name="unit">
+                            <option value="mm" selected>mm</option>
+                            <option value="px">px</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("plus")<span>Anlegen</span></button>
+                </form>
+            </details>
         </div>
     </div>
 </dialog>

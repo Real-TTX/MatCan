@@ -40,8 +40,8 @@ public static class UserLogic
         }
 
         var admin = await CreateAsync(biz.Db, email, displayName, UserRole.Admin, password, biz.Now);
-        // the demo's data list and output job go into the first administrator's personal area (the demo design is a system template that was seeded at start-up)
-        await DemoSeeder.SeedPersonalAsync(biz.Db, admin, biz.Service<ILoggerFactory>().CreateLogger("Demo"));
+        // the folder "Beispiele"; the first administrator also gets the demo's data list and output job in it (the demo design is a system template that was seeded at start-up)
+        await ExampleSeeder.WelcomeAsync(biz.Services, admin.Id, series: true);
         return admin;
     }
 
@@ -145,6 +145,11 @@ public static class UserLogic
         var deactivated = user.IsActive && !input.IsActive;
         user.IsActive = input.IsActive;
         await biz.Db.SaveChangesAsync();
+
+        if (id is null)
+        {
+            await ExampleSeeder.WelcomeAsync(biz.Services, user.Id);
+        }
 
         cache.InvalidateUser(user.Id);
         if (deactivated || (id is not null && !string.IsNullOrEmpty(input.Password)))

@@ -66,7 +66,7 @@ public sealed class CreateModel(Biz biz) : PageModelBase
         {
             Input.Start = "format";
             Input.PresetKey = FormatPresets.Find(Format)?.Key ?? CustomPreset;
-            Input.Name = FormatPresets.Find(Format) is { } chosen ? chosen.ShortName : "";
+            Input.Name = FormatPresets.Find(Format) is { } chosen ? chosen.TileName : "";
         }
 
         if (Template is { } id && Templates.Any(t => t.Value == id.ToString(System.Globalization.CultureInfo.InvariantCulture)))
@@ -106,7 +106,7 @@ public sealed class CreateModel(Biz biz) : PageModelBase
 
     private async Task PrepareAsync()
     {
-        Head("Design erstellen", "Fange mit einem Format an oder kopiere eine Vorlage.", ("Gestalten", null), ("Designs", "/Designs"), ("Design erstellen", null));
+        Head("Design erstellen", "Fange mit einem Format an oder kopiere eine Vorlage.", ("Projekte", "/Projekte"), ("Design erstellen", null));
         ViewData["Width"] = "narrow";
         ViewData["ActiveHref"] = "/Designs/Create";
         Presets = [.. FormatPresets.All.Select(p => new SelectListItem(p.Name, p.Key) { Group = new SelectListGroup { Name = p.Group } }), new SelectListItem("Eigene Größe ...", CustomPreset)];

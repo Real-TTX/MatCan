@@ -15,12 +15,9 @@ public sealed class IndexModel(Biz biz) : PageModelBase
 
     public TableModel Table { get; private set; } = null!;
 
-    /// <summary>Everybody who is signed in may make things (in their own area), so the buttons that make something new are always there; what a person may do with one item is decided on its page.</summary>
-    public bool CanEdit => true;
-
     public async Task OnGetAsync()
     {
-        Head("Druckbögen", "Wie die Etiketten auf dem Papier sitzen: Anzahl, Größe, Ränder und Abstände.", ("Serien (Zusatz)", null), ("Druckbögen", null));
+        Head("Druckbögen", "Wie die Etiketten auf dem Papier sitzen.", ("Serien", "/DataLists"), ("Druckbögen", null));
 
         var spec = new ListSpec<SheetLayout>
         {
@@ -28,7 +25,7 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             Action = "/Sheets",
             Label = "Druckbögen",
             Noun = "Druckbögen",
-            SearchPlaceholder = "Name des Druckbogens ...",
+            SearchPlaceholder = "Druckbögen suchen",
             Search = (q, text) => q.Where(s => EF.Functions.ILike(s.Name, Like.Contains(text))),
             Filters = [new FilterSpec<SheetLayout>("herkunft", "Herkunft", [new("mitgeliefert", "Mitgeliefert"), new("eigene", "Eigene")], (q, v) => v == "eigene" ? q.Where(s => !s.IsBuiltIn) : q.Where(s => s.IsBuiltIn)), await AreaFilter.CreateAsync<SheetLayout>(biz, s => s.SpaceId, withShared: false)],
             Sorts = new Dictionary<string, (string, Func<IQueryable<SheetLayout>, bool, IOrderedQueryable<SheetLayout>>)>
@@ -43,6 +40,8 @@ public sealed class IndexModel(Biz biz) : PageModelBase
         var result = await ListBuilder.RunAsync(SheetLogic.Query(biz), Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
+        var manageable = await RowRights.LibraryAsync<SheetLayout>(biz, result.Items.Select(s => s.Id));
+        HideSubWhenEmpty(Toolbar);
         Table = TableModel.Of("sheet-table", "Druckbögen", result.Items,
         [
             (new TableColumn("Druckbogen"), s => Ui.NameWithSub(s.Name, $"/Sheets/Edit/{s.Id}", $"Papier {Mm(s.PaperWidth)} × {Mm(s.PaperHeight)} mm")),
@@ -51,7 +50,11 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             (new TableColumn("Schnittmarken", HideOnPhone: true), s => s.CropMarks ? Ui.Pill("ja", "ok") : Ui.Pill("nein", "plain")),
             (new TableColumn("Herkunft"), s => s.IsBuiltIn ? Ui.Pill("mitgeliefert", "plain") : Ui.Pill("eigener", "accent")),
         ],
-        s => [new RowAction("edit", CanEdit ? "Bearbeiten" : "Ansehen", $"/Sheets/Edit/{s.Id}")]) with { EmptyIcon = "dt:tags", EmptyTitle = "Keine Druckbögen gefunden" };
+        s => [RowAction.EditOrView(manageable.Contains(s.Id), $"/Sheets/Edit/{s.Id}")]) with
+        {
+            List = Toolbar,
+            First = new FirstItem("dt:tags", "Noch keine Druckbögen", "Lege fest, wie viele Etiketten auf ein Blatt passen.", "/Sheets/Edit", "Neuer Druckbogen"),
+        };
     }
 
     public static string Mm(double value) => Math.Round(value, 2).ToString("0.##", Fmt.Culture);

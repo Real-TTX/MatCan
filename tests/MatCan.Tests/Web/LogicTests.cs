@@ -65,4 +65,39 @@ public sealed class RoleLabelTests
         Assert.Equal("/", Navigation.ActiveHref(menus, "/"));
         Assert.Equal("/Admin/Users", Navigation.ActiveHref(menus, "/Admin/Users/Edit"));
     }
+
+    [Theory]
+    [InlineData("/Projekte/Ordner/5", "/Projekte")]
+    [InlineData("/Papierkorb", "/Projekte")]
+    [InlineData("/papierkorb/", "/Projekte")]
+    [InlineData("/Designs/Edit/7", "/Projekte")]
+    [InlineData("/Designs/Create", "/Designs/Create")]   // the longer address wins: the item of its own, not the parent of /Designs
+    [InlineData("/Outputs/3/Run", "/DataLists")]
+    [InlineData("/Account/Profile", null)]
+    [InlineData("/ProjekteX", null)]
+    public void A_page_without_an_item_of_its_own_marks_the_item_that_names_its_address(string path, string? expected)
+    {
+        var menus = new[]
+        {
+            new NavSet("main", "Test", "home",
+            [
+                new(null,
+                [
+                    new("Design erstellen", "/Designs/Create", "plus", Primary: true),
+                    new("Start", "/", "dashboard"),
+                    new("Projekte", "/Projekte", "folder", Also: ["/Papierkorb", "/Designs"]),
+                    new("Serien", "/DataLists", "table", Also: ["/Outputs", "/Sheets"]),
+                ]),
+            ]),
+        };
+        Assert.Equal(expected, Navigation.ActiveHref(menus, path));
+    }
+
+    [Fact]
+    public void The_three_lists_of_a_series_are_tabs()
+    {
+        var tabs = SeriesTabs.For(SeriesTabs.Outputs);
+        Assert.Equal(["/DataLists", "/Outputs", "/Sheets"], tabs.Tabs.Select(t => t.Href).ToArray());
+        Assert.Equal("Serienausgaben", Assert.Single(tabs.Tabs, t => t.Key == tabs.Selected).Title);
+    }
 }

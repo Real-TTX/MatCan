@@ -5,11 +5,15 @@ namespace MatCan.Core.Documents;
 /// <see cref="Icon"/> the icon of the tile: a name of the MatUi sprite ("tag") or of the app's own sprite with the prefix <c>dt:</c> ("dt:tags").
 /// A folded card (plan 6) has <see cref="Fold"/> <c>vertical</c> or <c>horizontal</c>: the size is the one of the OPEN sheet (the fold line runs through the middle), the page is made twice (outside, inside)
 /// and <see cref="Note"/> says the folded size ("gefaltet 105 × 148 mm"). <see cref="PageNames"/> names the pages of a preset that starts with more than one (a postcard: front, back).
+/// <see cref="Tile"/> is what the tile of the start page calls the format when that is not the short name: people look for an invitation, not for "A6 Hochformat" (the size stands below it).
 /// </summary>
-public sealed record FormatPreset(string Key, string Name, string Group, double Width, double Height, string Unit, string Title = "", string Icon = "layers", string Fold = "none", string Note = "", IReadOnlyList<string>? PageNames = null)
+public sealed record FormatPreset(string Key, string Name, string Group, double Width, double Height, string Unit, string Title = "", string Icon = "layers", string Fold = "none", string Note = "", IReadOnlyList<string>? PageNames = null, string Tile = "")
 {
     /// <summary>The short name for tiles; the full name when none is set.</summary>
     public string ShortName => string.IsNullOrEmpty(Title) ? Name : Title;
+
+    /// <summary>The name on the tile of the start page and in the name of a design that a click on it made.</summary>
+    public string TileName => string.IsNullOrEmpty(Tile) ? ShortName : Tile;
 }
 
 /// <summary>The sizes offered in "Neues Design" (paper, labels and cards, screen, posters) and the tiles of the start page.</summary>
@@ -31,10 +35,10 @@ public static class FormatPresets
     [
         new("a4-portrait", "A4 Hochformat", Paper, 210, 297, "mm", "A4 Hochformat", "file-text"),
         new("a4-landscape", "A4 Querformat", Paper, 297, 210, "mm", "A4 Querformat", "file-text"),
-        new("a5-portrait", "A5 Hochformat", Paper, 148, 210, "mm", "Flyer A5", "file-text"),
+        new("a5-portrait", "A5 Hochformat", Paper, 148, 210, "mm", "Flyer A5", "file-text", Tile: "Flyer"),
         new("a5-landscape", "A5 Querformat", Paper, 210, 148, "mm", "A5 Querformat", "file-text"),
-        new("a6-portrait", "A6 Hochformat", Paper, 105, 148, "mm", "A6 Hochformat", "file"),
-        new("a6-landscape", "A6 Querformat", Paper, 148, 105, "mm", "Karte A6", "heart"),
+        new("a6-portrait", "A6 Hochformat", Paper, 105, 148, "mm", "A6 Hochformat", "mail", Tile: "Einladung"),
+        new("a6-landscape", "A6 Querformat", Paper, 148, 105, "mm", "Karte A6", "heart", Tile: "Karte"),
         new("din-lang-landscape", "DIN lang Querformat", Paper, 210, 99, "mm", "DIN lang Querformat", "mail"),
         new("din-lang-portrait", "DIN lang Hochformat", Paper, 99, 210, "mm", "DIN lang Hochformat", "mail"),
         new("business-card", "Visitenkarte 85 × 55 mm", Labels, 85, 55, "mm", "Visitenkarte", "user-circle"),
@@ -65,14 +69,17 @@ public static class FormatPresets
         new("instagram-story", "Story 1080 × 1920 px", Screen, 1080, 1920, "px", "Instagram-Story", "smartphone"),
         new("facebook-cover", "Facebook-Titelbild 1640 × 624 px", Screen, 1640, 624, "px", "Facebook-Titelbild", "monitor"),
         new("presentation", "Präsentation 1920 × 1080 px", Screen, 1920, 1080, "px", "Präsentation", "monitor"),
-        new("poster-a3-portrait", "Plakat A3 Hochformat", Posters, 297, 420, "mm", "Poster A3", "image"),
+        new("poster-a3-portrait", "Plakat A3 Hochformat", Posters, 297, 420, "mm", "Poster A3", "image", Tile: "Poster"),
         new("poster-a2-portrait", "Plakat A2 Hochformat", Posters, 420, 594, "mm", "Poster A2", "image"),
         new("poster-a3-landscape", "Plakat A3 Querformat", Posters, 420, 297, "mm", "Plakat A3 Querformat", "image"),
     ];
 
-    /// <summary>The keys of the tiles of the start page, in order (docs/PLAN-CANVA.md section 1.1); the last tile is "Eigene Größe" (<see cref="CustomKey"/>).</summary>
+    /// <summary>
+    /// The keys of the tiles of the start page, in order: what most people come for first (a post, a flyer, an invitation, a card), the labels of a shop last; the last tile is "Eigene Größe"
+    /// (<see cref="CustomKey"/>). A new tile needs its proportions and its colour in <c>home.css</c>.
+    /// </summary>
     public static IReadOnlyList<string> TileKeys { get; } =
-        ["price-tag", "label-100x70", "shelf-strip", "business-card", "a5-portrait", "poster-a3-portrait", "a6-landscape", "instagram-post", "instagram-story", "presentation"];
+        ["instagram-post", "a5-portrait", "a6-portrait", "a6-landscape", "business-card", "poster-a3-portrait", "instagram-story", "presentation", "price-tag", "label-100x70", "shelf-strip"];
 
     /// <summary>The presets of the tiles, in the order of <see cref="TileKeys"/>.</summary>
     public static IReadOnlyList<FormatPreset> Tiles { get; } = [.. TileKeys.Select(key => All.First(p => p.Key == key))];

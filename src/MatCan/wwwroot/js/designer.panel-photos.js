@@ -76,7 +76,7 @@
       host.appendChild(info);
       host.appendChild(grid);
       host.appendChild(D.el('div', { class: 'dt-pbar' }, moreBtn));
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicken setzt das Foto in die Seite, Ziehen setzt es an die Stelle. Was du benutzt, wird in die Bibliothek deines Bereichs übernommen; die Bildnachweise stehen unter Datei.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Foto oder ziehe es auf die Seite. Die Bildnachweise stehen unter „Datei“.' }));
 
       function choose(id) {
         state.catalogId = id;
@@ -285,10 +285,10 @@
         title: 'Bildnachweise', icon: 'images', size: 'lg', className: 'dt-credits',
         body: function (body) {
           if (!items.length) {
-            body.appendChild(D.el('p', { class: 'mat-muted', text: 'Dieses Design benutzt keine Bilder aus externen Katalogen. Eigene Uploads und mitgelieferte Bilder brauchen keinen Nachweis.' }));
+            body.appendChild(D.el('p', { class: 'mat-muted', text: 'Dieses Design braucht keinen Nachweis: Es benutzt keine Bilder aus externen Katalogen.' }));
             return;
           }
-          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Diese Bilder kommen aus Katalogen. Wo ihre Lizenz es verlangt, gehört der Nachweis zum Design, wenn du es veröffentlichst.' }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Wo die Lizenz es verlangt, gehört der Nachweis dazu, wenn du das Design veröffentlichst.' }));
           var list = D.el('ul', { class: 'dt-credits__list', 'data-credits': '' });
           items.forEach(function (c) {
             var meta = [];

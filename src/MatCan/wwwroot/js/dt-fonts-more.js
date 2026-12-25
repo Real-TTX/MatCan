@@ -188,7 +188,7 @@
     window.MatUi.dialog.open(dlg);
     catalog().then(function (c) {
       if (!c) {
-        status.textContent = 'Es ist kein Katalog mit Schriften eingeschaltet. Eine Administratorin oder ein Administrator kann Google Fonts unter Verwaltung → Kataloge einschalten.';
+        status.textContent = 'Kein Schriftkatalog eingeschaltet. Die Administration kann ihn unter „Kataloge“ einschalten.';
         return null;
       }
 

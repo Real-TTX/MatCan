@@ -26,7 +26,7 @@ public sealed class TemplatesModel(Biz biz) : TeamPageBase(biz)
     private async Task LoadAsync(string slug)
     {
         await LoadTeamAsync(slug, TeamTabs.Templates, "Vorlagen");
-        Items = await SpaceLogic.TeamTemplates(Biz, Team.Id).OrderBy(d => d.Name).Take(200).ToListAsync();
+        Items = await TemplateLooks.FillAsync(Biz, await SpaceLogic.TeamTemplates(Biz, Team.Id).OrderBy(d => d.Name).Take(200).ToListAsync());
         Manageable = await DesignLogic.ManageableAsync(Biz, Items.Select(d => d.Id));
         Candidates = CanEdit ? [.. (await DesignLogic.TemplateCandidatesAsync(Biz, Team.Id)).Select(c => new SelectListItem($"{c.Name} ({c.Detail})", c.Id.ToString()))] : [];
     }

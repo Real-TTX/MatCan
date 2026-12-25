@@ -15,7 +15,7 @@
                             @if (r.Asset is { } a)
                             {
                                 <a class="dt-note__title" href="/Assets/Edit/@a.Id">@r.FileName</a>
-                                <span class="dt-note__meta">Hochgeladen als <span class="mat-mono">@a.Key</span>@(r.Cleaned.Count > 0 ? ". Die Datei wurde bereinigt: " + string.Join(", ", r.Cleaned.Take(6)) + (r.Cleaned.Count > 6 ? " ..." : "") : "")</span>
+                                <span class="dt-note__meta">Hochgeladen@(r.Cleaned.Count > 0 ? ". Die Datei wurde bereinigt: " + string.Join(", ", r.Cleaned.Take(6)) + (r.Cleaned.Count > 6 ? " ..." : "") : "")</span>
                             }
                             else
                             {
@@ -36,10 +36,9 @@
                 <div class="mat-upload" data-upload data-max-size="12MB" data-max-files="40" data-paste>
                     <input class="mat-upload__input" type="file" id="Files" name="Files" multiple accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,.png,.jpg,.jpeg,.webp,.gif,.svg" />
                 </div>
-                <span class="mat-hint">Mehrere Dateien auf einmal sind möglich. SVG-Dateien werden geprüft und von Skripten und Verweisen nach außen befreit.</span>
                 <span class="mat-error" aria-live="polite">@Html.ValidationMessage("Files")</span>
             </div>
-            <dt-select name="Category" label="Kategorie für alle" items="Model.CategoryItems" value="@Model.Category" hint="Die Kategorie hilft beim Suchen und in den Auswahllisten." />
+            <dt-select name="Category" label="Kategorie für alle" items="Model.CategoryItems" value="@Model.Category" />
         </div>
     </dt-card>
 

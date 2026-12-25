@@ -13,7 +13,7 @@
     <div class="dt-aip__card">
         <div class="dt-aip__head">@Ui.Icon("sparkles")<span>Mit KI entwerfen</span></div>
         <label class="mat-sr-only" for="@p-text">Was möchtest du gestalten?</label>
-        <textarea class="mat-input dt-aip__text" id="@p-text" data-ai-text rows="@(hero ? 3 : 2)" maxlength="20000" placeholder="Was möchtest du gestalten? Zum Beispiel: Ein Plakat für unser Sommerfest am 12. Juli"></textarea>
+        <textarea class="mat-input dt-aip__text" id="@p-text" data-ai-text rows="2" maxlength="20000" placeholder="Was möchtest du gestalten? Zum Beispiel: Ein Plakat für unser Sommerfest am 12. Juli"></textarea>
         <div class="dt-agfiles" data-ai-files hidden></div>
         <div class="dt-aip__row">
             <button type="button" class="mat-btn mat-btn--ghost mat-btn--sm" data-ai-attach title="Bilder, PDF, Word, Excel oder Texte anhängen (auch per Ziehen oder Einfügen)">@Ui.Icon("paperclip")<span>Anhängen</span></button>
@@ -22,7 +22,7 @@
                 <option value="auto" selected>Format: Automatisch</option>
                 @foreach (var f in FormatPresets.Tiles)
                 {
-                    <option value="@f.Key">@f.ShortName · @Fmt.Number((decimal)f.Width, 0) × @Fmt.Number((decimal)f.Height, 0) @f.Unit</option>
+                    <option value="@f.Key">@f.TileName · @Fmt.Number((decimal)f.Width, 0) × @Fmt.Number((decimal)f.Height, 0) @f.Unit</option>
                 }
                 <option value="custom">Eigene Größe …</option>
             </select>
@@ -46,7 +46,7 @@
         <div class="dt-aip__examples" aria-label="Beispiele">
             <button type="button" class="dt-aip__example" data-ai-example>Ein Plakat für ein Sommerfest</button>
             <button type="button" class="dt-aip__example" data-ai-example>Eine Einladungskarte zum Geburtstag</button>
-            <button type="button" class="dt-aip__example" data-ai-example>Ein Instagram-Post für unser neues Menü</button>
+            <button type="button" class="dt-aip__example" data-ai-example>Ein Instagram-Post für unser Menü</button>
         </div>
     }
 </form>

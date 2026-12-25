@@ -45,7 +45,7 @@ public sealed class DesignerModel(Biz biz) : PageModelBase
 
         await ItemLogic.VisitAsync(biz, Data.Entities.ItemKind.Design, Id);
         ViewData["FontsHref"] = $"/fonts.css?design={Id}";
-        Head(design.Name, null, ("Designs", "/Designs"), (design.Name, $"/Designs/{design.Id}"), ("Designer", null));
+        Head(design.Name, null, ("Projekte", "/Projekte"), (design.Name, null));
         return Page();
     }
 }

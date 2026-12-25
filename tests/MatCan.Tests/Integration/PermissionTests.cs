@@ -587,6 +587,7 @@ public sealed class PermissionTests(AppTests.AppFactory factory) : PlatformTestB
             ["CatalogLogic.SearchAsync"] = biz => CatalogLogic.SearchAsync(biz, "builtin", new CatalogQuery { Text = "de" }),
             ["DesignLogic.TemplatesAsync"] = biz => DesignLogic.TemplatesAsync(biz),
             ["DesignLogic.FeaturedTemplatesAsync"] = biz => DesignLogic.FeaturedTemplatesAsync(biz, 4),
+            ["TemplatePicks.RowAsync"] = biz => TemplatePicks.RowAsync(biz, 4, biz.Now),
             ["DesignLogic.TemplateCategoriesAsync"] = biz => DesignLogic.TemplateCategoriesAsync(biz),
             ["DesignLogic.RecentAsync"] = biz => DesignLogic.RecentAsync(biz, 4),
             ["DesignLogic.SearchAsync"] = biz => DesignLogic.SearchAsync(biz, "x"),

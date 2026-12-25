@@ -76,13 +76,14 @@
     app.emit('panel');
   }
 
-  function open(id) {
+  /** remember === false: the editor opened it for this one moment (the templates of a new design), so the next design still starts with the panel the person used last. */
+  function open(id, remember) {
     var d = def(id);
     if (!d) { return; }
     state.stack = [];
     show(id);
     setOpen(true);
-    save();
+    if (remember !== false) { save(); }
   }
 
   function close() {

@@ -296,6 +296,83 @@ public sealed class BrowserTests(AppTests.AppFactory factory) : PlatformTestBase
     }
 
     [Fact]
+    public async Task The_four_pages_of_projekte_share_a_heading_and_their_tabs_and_a_folder_has_none()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        await As(Role.Designer, async biz =>
+        {
+            var mine = (await SpaceLogic.MySpacesAsync(biz)).First(s => s.Kind == SpaceKind.Personal);
+            var folder = await FolderLogic.CreateAsync(biz, null, null, "Fach");
+            foreach (var (view, tab) in new[] { (await BrowserViews.ForSpaceAsync(biz, mine, null), ProjectTabs.Mine), (await BrowserViews.ForSharedAsync(biz), ProjectTabs.Shared), (await BrowserViews.ForStarredAsync(biz), ProjectTabs.Starred), (await BrowserViews.ForTrashAsync(biz), ProjectTabs.Trash) })
+            {
+                Assert.Equal([ProjectTabs.Heading], view.Crumbs.Select(c => c.Text).ToArray());
+                Assert.Equal(tab, view.Tabs!.Selected);
+            }
+
+            var inside = await BrowserViews.ForSpaceAsync(biz, mine, folder.Id);
+            Assert.Null(inside.Tabs);
+            Assert.Equal([SpaceLogic.PersonalName, "Fach"], inside.Crumbs.Select(c => c.Text).ToArray());
+        });
+    }
+
+    [Fact]
+    public async Task The_way_to_a_design_is_its_area_and_its_folder()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        var team = await TeamAsync(Role.Designer);
+        await As(Role.Designer, async biz =>
+        {
+            var teamRow = (await SpaceLogic.MyTeamsAsync(biz)).First(s => s.Id == team);
+            var folder = await FolderLogic.CreateAsync(biz, team, null, "Plakate");
+            Assert.Equal([(teamRow.Name, $"/Teams/{teamRow.Slug}/Projekte"), ("Plakate", $"/Teams/{teamRow.Slug}/Projekte/Ordner/{folder.Id}")], await BrowserViews.WayToAsync(biz, team, folder.Id));
+            Assert.Equal([("Projekte", (string?)"/Projekte")], await BrowserViews.WayToAsync(biz, await biz.PersonalSpaceIdAsync(), null));
+            Assert.Equal([("Vorlagen", (string?)"/Templates")], await BrowserViews.WayToAsync(biz, null, null));
+        });
+
+        // somebody who is no member got it shared: the area is not theirs to open, and its name is not told
+        var folderId = await As(Role.Designer, async biz => (await FolderLogic.CreateAsync(biz, team, null, "Geheim")).Id);
+        await As(Role.Stranger, async biz => Assert.Equal([("Projekte", (string?)"/Projekte"), ("Freigegeben", "/Freigegeben")], await BrowserViews.WayToAsync(biz, team, folderId)));
+    }
+
+    [Fact]
+    public async Task The_old_list_of_designs_leads_to_projekte_and_the_menu_of_a_tile_offers_a_template()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        await using var gate = await RealAdminsAsync();
+        var design = await As(Role.Designer, biz => DesignIn(biz, "Wird Vorlage"));
+        await ShareAsync(Role.Designer, ItemKind.Design, design, Role.Viewer, SharePermission.Edit);
+        var owner = await SignInAsync(await UserAsync(Role.Designer));
+        var editor = await SignInAsync(await UserAsync(Role.Viewer));
+
+        async Task<string> LeadsTo(string url) => (await owner.GetAsync(url)).Headers.Location!.OriginalString;
+        Assert.Equal("/Projekte?art=design", await LeadsTo("/Designs"));
+        Assert.Equal("/Projekte?art=design&q=Sommer%20%26%20Fest", await LeadsTo("/Designs?q=Sommer%20%26%20Fest"));
+        Assert.Equal("/Templates", await LeadsTo("/Designs?filter=templates"));
+        Assert.Equal("/Templates?q=Fest", await LeadsTo("/Designs?filter=templates&q=Fest"));
+
+        // only who manages the design offers it as a template; a share to edit is not enough, and a folder is none
+        Assert.Equal(System.Net.HttpStatusCode.Forbidden, (await ApiPostAsync(editor, "/api/items/template", new { kind = "design", id = design, on = true })).StatusCode);
+        Assert.False(await Db(db => db.Design.Where(d => d.Id == design).Select(d => d.IsTemplate).SingleAsync()));
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await ApiPostAsync(owner, "/api/items/template", new { kind = "design", id = design, on = true })).StatusCode);
+        Assert.True(await Db(db => db.Design.Where(d => d.Id == design).Select(d => d.IsTemplate).SingleAsync()));
+        Assert.Equal(System.Net.HttpStatusCode.OK, (await ApiPostAsync(owner, "/api/items/template", new { kind = "design", id = design, on = false })).StatusCode);
+        Assert.False(await Db(db => db.Design.Where(d => d.Id == design).Select(d => d.IsTemplate).SingleAsync()));
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await ApiPostAsync(owner, "/api/items/template", new { kind = "folder", id = 1, on = true })).StatusCode);
+    }
+
+    [Fact]
     public async Task A_shared_folder_starts_the_path_at_the_folder_that_was_given()
     {
         if (!Enabled)

@@ -296,10 +296,10 @@ per-item audit trail beyond the existing activity log and design history.
 ## P2 status (what the result does differently)
 
 - The browser pages are `Pages/Projects` (four small pages over one base class: area and team area, each with and without a folder), `Pages/Shared/Freigegeben*` (the folder `Pages/Shared` is also the folder of the layouts: the pages there are `/Freigegeben` and `/Freigegeben/Ordner/{id}`), `Pages/Starred`, `Pages/Trash`. The start page row "Zuletzt verwendet" and its search use the same control (modes "recent" and "search").
-- The menu keeps "Designs" (the flat list with the filter "Bereich") in the group Gestalten next to Vorlagen; "Papierkorb" sits in a group "Aufräumen". "Alle Teams" links to `/Teams` (page of P4).
+- The menu is shorter than planned (since December 2026): Freigegeben, Mit Stern and Papierkorb are tabs of Projekte, the three series lists are tabs of one item "Serien", and "Designs" is Projekte with the filter Art (`/Designs` leads there). "Alle Teams" links to `/Teams` (page of P4).
 - Dragging items uses mouse and pen; on a touch screen the long press opens the menu and "Verschieben nach …" does the move. "Herunterladen" in the item menu exists for images only (the editor has no address that opens its download dialog).
 - `DtMenu` (`js/dt-menu.js`) is the menu control of the shell; the editor still has its own copy in `designer.menu.js`. A right click or long press does not select the item (the menu acts on the item, or on the selection when the item is part of it).
-- "Zuletzt verwendet" holds what the person opened or made (`ItemVisit`, also written by creating, copying and duplicating); it is not the newest-first list of the older start page. The storage bar of the page Uploads & Medien shows the personal area; the browser header shows the area that is open.
+- "Zuletzt verwendet" holds what the person opened or made (`ItemVisit`, also written by creating, copying and duplicating); it is not the newest-first list of the older start page. The storage bar of the page Bilder (`/Assets`) shows the personal area; the browser header shows the area that is open.
 - New logic: `ItemLogic.RenameAsync`, `DuplicateAsync` (next to the original), `ItemQuery.ExcludeTemplates`, `ItemRow.Level/Previews/TrashedWithFolderId`; endpoints `/api/items/duplicate|rename|new-datalist`; the personal area of somebody else is called "Projekte von {Name}" in lists.
 
 ## P4 status (what the result does differently)

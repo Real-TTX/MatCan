@@ -1,28 +1,64 @@
 @page
 @model MatCan.Pages.Assets.IndexModel
 
-<div class="mat-list" data-view-scope>
-    <link rel="stylesheet" href="~/css/browser.css" asp-append-version="true" />
-    <partial name="_Storage" model="(Model.Usage, SpaceLogic.PersonalName)" />
+<link rel="stylesheet" href="~/css/browser.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
+<div class="mat-page__head dt-assethead">
+    <div class="mat-page__title"><h1>Bilder</h1></div>
+    @if (!Model.ShowsBuiltIn && !Model.Toolbar.NothingYet)
+    {
+        <partial name="_Storage" model="(Model.Usage, SpaceLogic.PersonalName)" />
+    }
+</div>
+<partial name="_LinkTabs" model="AssetTabs.For(Model.ShowsBuiltIn ? AssetTabs.BuiltIn : AssetTabs.Mine)" />
+@* Files dropped anywhere on the page, and "Hochladen", upload into this area (assets.js); without a script the button goes to the page with the form. *@
+<div class="mat-list" data-view-scope data-asset-upload data-space-id="@Model.UploadTo.Id" data-space-name="@Model.UploadTo.Name" data-after="@(Model.UploadTo.Name == SpaceLogic.PersonalName ? "/Assets" : $"/Assets?{AreaFilter.Name}=team-{Model.UploadTo.Id}")">
     <partial name="_Toolbar" model="Model.Toolbar" />
     @if (Model.Items.Count > 0)
     {
-        <div class="mat-gallery dt-gallery" data-view="gallery">
+        <div class="mat-gallery dt-assetgrid" data-view="gallery">
+            @* a photo fills its tile; a picture that may be see-through (a logo) stands whole on a chequered ground *@
             @foreach (var a in Model.Items)
             {
-                <a class="mat-tile dt-tile--contain" href="/Assets/Edit/@a.Id">
+                <a class="mat-tile @(a.Extension == "jpg" ? "" : "dt-tile--contain")" href="@Model.Href(a)">
                     <span class="mat-tile__media"><img src="@a.Url" alt="" loading="lazy" decoding="async" /></span>
                     <span class="mat-tile__body">
-                        <span class="mat-tile__title">@a.Name</span>
-                        <span class="mat-tile__meta">@a.Category · <span class="mat-mono">@a.Key</span></span>
+                        <span class="mat-tile__title" title="@a.Name">@a.Name</span>
+                        <span class="mat-tile__meta">@Model.Meta(a)</span>
                     </span>
                 </a>
             }
         </div>
     }
-    <partial name="_Table" model="Model.Table" />
+    @if (Model.Motifs.Count > 0)
+    {
+        <div class="mat-gallery dt-assetgrid">
+            @foreach (var m in Model.Motifs)
+            {
+                <a class="mat-tile dt-tile--contain" href="/Assets/@m.Cover.Id">
+                    <span class="mat-tile__media @LibraryUi.Ground(m.Variants[0].Colour)"><img src="@m.Cover.Url" alt="" loading="lazy" decoding="async" /></span>
+                    <span class="mat-tile__body">
+                        <span class="mat-tile__title" title="@m.Name">@m.Name</span>
+                        <span class="mat-tile__meta dt-assetmeta"><span class="dt-assetmeta__text">@m.Group</span>@LibraryUi.Swatches(m)</span>
+                    </span>
+                </a>
+            }
+        </div>
+    }
+    @if (Model.Items.Count > 0 || Model.Motifs.Count == 0)
+    {
+        <partial name="_Table" model="Model.Table" />
+    }
     <partial name="_Pager" model="Model.Pager" />
-    <div class="mat-actions">
-        <a class="mat-btn mat-btn--primary" href="/Assets/Upload">@Ui.Icon("upload")<span>Hochladen</span></a>
-    </div>
+    @if (!Model.ShowsBuiltIn)
+    {
+        <div class="mat-actions">
+            <a class="mat-btn mat-btn--primary" href="/Assets/Upload">@Ui.Icon("upload")<span>Hochladen</span></a>
+        </div>
+    }
 </div>
+
+@section Scripts {
+    <script src="~/js/dt-ui.js" asp-append-version="true"></script>
+    <script src="~/js/assets.js" asp-append-version="true"></script>
+}

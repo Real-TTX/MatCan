@@ -2,7 +2,9 @@
    drag ghost); no inline styles anywhere: what is data (the colour of a folder, the depth of a tree row) is a custom property set through the CSSOM. */
 
 /* ---- The head: the path (every step but the last is a drop target), the sub line, storage and buttons ---- */
-.dt-bhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--mat-space-3) var(--mat-space-6); padding-block: var(--mat-space-2) var(--mat-space-4); }
+.dt-bhead { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--mat-space-3) var(--mat-space-6); }
+/* the style sheets of the partial stand before the head: without this they would push it lower than the heading of every other page */
+.mat-page > link + .dt-bhead, .mat-page > .dt-bhead + .dt-browser, .mat-page > .dt-browser + .dt-bactions { margin-top: 0; }
 .dt-bhead__main { min-width: 0; display: grid; gap: var(--mat-space-1); }
 .dt-bhead__side { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-3); }
 .dt-bhead__sub { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); max-width: 46rem; }
@@ -16,46 +18,77 @@
 .dt-storage { display: grid; gap: 6px; min-width: 11rem; }
 .dt-storage__line { display: flex; align-items: center; gap: var(--mat-space-2); color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
 .dt-storage__line .mat-icon { width: 1rem; height: 1rem; }
+.dt-storage .mat-meter { background: color-mix(in srgb, var(--mat-text) 12%, transparent); }
 .dt-storage__text strong { color: var(--mat-text); font-variant-numeric: tabular-nums; }
 @media (max-width: 719px) { .dt-bcrumbs__current { font-size: var(--mat-fs-xl); } .dt-bcrumbs a { font-size: var(--mat-fs-md); } }
 
 /* ---- The browser ---- */
-.dt-browser { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-3); min-height: 12rem; align-content: start; }
+.dt-browser { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-4); min-height: 12rem; align-content: start; }
 .dt-browser[hidden], .dt-browser [hidden] { display: none !important; }
 
-/* the toolbar: Neu, the filter by kind, the search, the sort, the view */
-.dt-btool { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-3); }
-.dt-btool__chips { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); min-width: 0; order: 3; flex-basis: 100%; }
-.dt-btool__right { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2); flex: 1 1 auto; justify-content: flex-end; }
-.dt-btool__search { flex: 1 1 14rem; max-width: 26rem; min-width: 0; }
-.dt-btool__sort { width: auto; min-width: 10.5rem; }
-.dt-chip { display: inline-flex; align-items: center; min-height: var(--mat-control-h-sm); padding: 0 var(--mat-space-3); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius-pill); background: var(--mat-surface); color: var(--mat-text); font: inherit; font-size: var(--mat-fs-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
-.dt-chip:hover { background: var(--mat-surface-3); }
-.dt-chip:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
-.dt-chip.is-active { background: var(--mat-accent-soft-strong); border-color: var(--mat-accent); color: var(--mat-accent-text); }
-@media (pointer: coarse) { .dt-chip { min-height: 44px; } }
+/* one short sentence between the tabs and the list */
+.dt-bhint { margin-bottom: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+
+/* the toolbar is the mat-toolbar of every list, always ONE row; what has no room gives up its word (the frame is measured, not the window: the menu takes its share of a tablet).
+   It is not shown before the first answer: over an area with nothing in it there is none. */
+.dt-btools { container: dt-btools / inline-size; display: grid; gap: var(--mat-space-3); }
+.dt-browser:not([data-count]) .dt-btools { visibility: hidden; }
+.dt-btool { flex-wrap: nowrap; }
+@container dt-btools (max-width: 820px) {
+  .dt-btool .mat-toolbar__btn { position: relative; padding: 0; width: var(--mat-btn-height, var(--mat-control-h)); }
+  .dt-btool .mat-toolbar__btn > span:not(.mat-badge), .dt-btool .mat-toolbar__btn > small { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dt-btool .mat-toolbar__btn > .mat-badge { position: absolute; top: -4px; right: -4px; box-shadow: 0 0 0 2px var(--mat-surface); }
+}
+@container dt-btools (max-width: 560px) {
+  .dt-btool .mat-toolbar__search { flex: 1 1 0; max-width: none; }
+  .dt-btool .mat-toolbar__spacer { display: none; }
+  .dt-btool .mat-toolbar__info, .dt-btool__new > span { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .dt-btool__new { padding: 0; width: var(--mat-btn-height, var(--mat-control-h)); flex: none; }
+  .dt-btool .mat-toolbar__end { gap: 2px; }
+  /* the switch of the views is one button: it shows the other view */
+  .dt-btool__view { padding: 0; background: transparent; border-color: transparent; }
+  .dt-btool__view .mat-seg__btn { min-height: var(--mat-btn-height, var(--mat-control-h)); }
+  .dt-btool__view .mat-seg__btn[aria-pressed="true"] { display: none; }
+}
 
 /* the selection bar: sticks to the top while scrolling, at the bottom of the screen on a phone */
-.dt-bselwrap { position: sticky; top: var(--mat-space-2); z-index: 20; height: 0; margin-bottom: calc(-1 * var(--mat-space-3)); }
+.dt-bselwrap { position: sticky; top: var(--mat-space-2); z-index: 20; height: 0; }
+/* the frame is a row of the grid without height: the row after it gives the gap back */
+.dt-bselwrap + .dt-btools, .dt-browser.is-bare .dt-bempty { margin-top: calc(-1 * var(--mat-space-4)); }
 .dt-bselwrap .dt-bsel { position: absolute; top: 0; left: 0; right: 0; }
 .dt-browser.has-selection .dt-btool { visibility: hidden; }
 .dt-bsel { display: flex; flex-wrap: wrap; align-items: center; gap: var(--mat-space-2) var(--mat-space-3); padding: var(--mat-space-2) var(--mat-space-3); background: var(--mat-accent-soft-strong); border: 1px solid var(--mat-accent); border-radius: var(--mat-radius-lg); }
-.dt-bsel__count { font-weight: 650; color: var(--mat-accent-text); margin-right: var(--mat-space-2); }
+.dt-bsel__count { font-weight: 650; color: var(--mat-accent-text); margin-right: var(--mat-space-2); white-space: nowrap; }
+.dt-bsel__all { margin-left: auto; }
+.dt-bsel .mat-btn--ghost { color: var(--mat-text); }
 .dt-bsel__buttons { display: flex; flex-wrap: wrap; gap: var(--mat-space-1); }
 .dt-bsel__btn.is-danger, .dt-bsel__btn.is-danger .mat-icon { color: var(--mat-danger-text); }
 @media (max-width: 719px) {
   .dt-browser.has-selection .dt-btool { visibility: visible; }
-  .dt-bselwrap .dt-bsel { position: fixed; z-index: 60; left: var(--mat-space-2); right: var(--mat-space-2); top: auto; bottom: calc(var(--mat-space-2) + env(safe-area-inset-bottom, 0px)); flex-wrap: nowrap; overflow-x: auto; box-shadow: var(--mat-shadow-2); background: var(--mat-surface); }
-  .dt-bsel__count { white-space: nowrap; }
-  .dt-bsel__buttons { flex-wrap: nowrap; }
-  .dt-bsel__btn { white-space: nowrap; min-width: 44px; justify-content: center; }
-  .dt-bsel__btn span { display: none; }
-  .dt-bhead { padding-block: 0 var(--mat-space-2); gap: var(--mat-space-2); }
-  .dt-browser.has-selection { padding-bottom: 4.5rem; }
+  /* two rows at the thumb: how many (and "alle"), then the actions as icons with their word, all of the same width */
+  .dt-bselwrap .dt-bsel { position: fixed; z-index: 60; left: var(--mat-space-2); right: var(--mat-space-2); top: auto; bottom: calc(var(--mat-space-2) + env(safe-area-inset-bottom, 0px)); display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--mat-space-1); padding: var(--mat-space-2); box-shadow: var(--mat-shadow-2); background: var(--mat-surface); }
+  .dt-bsel__all { grid-column: 3; grid-row: 1; margin-left: 0; }
+  .dt-bsel__all .mat-icon { display: none; }
+  .dt-bsel__buttons { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: var(--mat-space-1); }
+  .dt-bsel__btn { flex-direction: column; gap: 2px; min-height: 3.25rem; padding: var(--mat-space-1) 2px; justify-content: center; }
+  .dt-bsel__btn span { font-size: 0; }
+  .dt-bsel__btn span::after { content: attr(data-short); font-size: var(--mat-fs-xs); }
+  .dt-bhead { gap: var(--mat-space-2); }
+  /* inside a folder the room belongs to the path and "Teilen"; the storage stands on the page of the area */
+  .dt-bhead__side > .mat-btn ~ .dt-storage { display: none; }
+  .dt-bempty__actions { display: grid; }
+  .dt-bempty__actions > .mat-btn { width: 100%; }
+  .dt-browser.has-selection { padding-bottom: 8rem; }
 }
 
 .dt-bstatus { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); text-align: center; padding: var(--mat-space-3); }
-.dt-bempty { padding-block: var(--mat-space-8); }
+/* most answers come faster than an eye reads "Wird geladen …": it shows only when one takes longer */
+.dt-browser[data-state="loading"] .dt-bstatus { animation: dt-late 1ms linear .4s both; }
+@keyframes dt-late { from { opacity: 0; } }
+/* changes that are only in this browser (js/drafts.js; the start page has the line too) */
+.dt-drafts__links { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); margin-top: var(--mat-space-2); }
+.dt-drafts__links .mat-btn { max-width: 100%; }
+.dt-drafts__links .mat-btn > span { overflow: hidden; text-overflow: ellipsis; }
 .dt-bempty__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--mat-space-2); margin-top: var(--mat-space-3); }
 .dt-bmore { display: flex; justify-content: center; padding: var(--mat-space-3); }
 
@@ -76,7 +109,9 @@
 a.dt-bitem__name:hover { color: var(--mat-accent-text); text-decoration: none; }
 .dt-bitem__meta { display: flex; flex-wrap: wrap; gap: 0 var(--mat-space-2); color: var(--mat-text-muted); font-size: var(--mat-fs-xs); min-width: 0; }
 .dt-bitem__area { flex-basis: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dt-browser.is-list .dt-bitem__area { flex-basis: auto; }
+.dt-browser.is-list .dt-bitem__meta { flex-wrap: nowrap; }
+.dt-browser.is-list .dt-bitem__kind { flex: none; }
+.dt-browser.is-list .dt-bitem__area { flex: 0 1 auto; min-width: 0; }
 .dt-browser.is-list .dt-bitem__area::before { content: "·"; margin-right: var(--mat-space-2); }
 .dt-bitem__cell { display: none; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dt-bitem__rename { height: 2rem; width: 100%; }
@@ -137,15 +172,10 @@ a.dt-bitem__name:hover { color: var(--mat-accent-text); text-decoration: none; }
 }
 @media (max-width: 719px) {
   .dt-blisthead { display: none !important; }
-  .dt-browser.is-list .dt-bitem { grid-template-columns: 2.5rem 3.25rem minmax(0, 1fr) 2.75rem; padding-right: var(--mat-space-1); }
+  .dt-browser.is-list .dt-bitem { grid-template-columns: 2.25rem 3.5rem minmax(0, 1fr) 2.75rem; column-gap: var(--mat-space-2); padding-right: var(--mat-space-1); }
   .dt-browser.is-list .dt-bitem__cell { display: none; }
   .dt-browser.is-list .dt-bitem__more { grid-column: 4; }
   .dt-browser.is-grid .dt-bgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-2); }
-  .dt-btool { gap: var(--mat-space-2); }
-  .dt-btool__chips { flex-wrap: nowrap; overflow-x: auto; max-width: 100%; padding-bottom: 2px; scrollbar-width: none; }
-  .dt-btool__right { flex: 1 1 100%; order: 2; justify-content: flex-start; }
-  .dt-btool__search { flex: 1 1 100%; max-width: none; }
-  .dt-btool__new { order: 1; }
 }
 
 /* ---- Dragging, dropping files ---- */

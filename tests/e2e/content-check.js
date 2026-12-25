@@ -1466,7 +1466,18 @@ sections.templates = async ({ page }) => {
   await shot(page, 'content-1440-templates.png');
   await page.fill('.dt-psearch', '');
   await page.waitForFunction(count => document.querySelectorAll('.dt-tpl__item').length === count, n);
-  // add as a new page
+  // a design that is still blank takes the whole template at once
+  const blankDepth = await undoDepth(page);
+  await page.click('.dt-tpl__item[title*="Käsetheke"]');
+  await page.waitForFunction(() => window.DtDesigner.app.doc.pages[0].elements.length > 5);
+  await settle(page);
+  const whole = await state(page);
+  check('in a blank design a click takes the template at once, without a dialog: its elements and its fields, one undo step', whole.pages.length === 1 && whole.fields.length > 0 && (await undoDepth(page)) === blankDepth + 1 && !(await page.$('.dt-tpldlg')), JSON.stringify([whole.pages.length, whole.fields.length]));
+  await undo(page);
+  check('one undo gives the blank page back', (await state(page)).elements.length === 0 && (await state(page)).fields.length === 0);
+  // with something on the page: the dialog. Add as a new page
+  const keep = await addEl(page, 'rect');
+  await settle(page);
   await page.click('.dt-tpl__item[title*="Käsetheke"]');
   await page.waitForSelector('.dt-tpldlg');
   const buttons = await page.$$eval('.dt-tpldlg .mat-btn-row button', b => b.map(x => x.textContent.trim()));
@@ -1484,8 +1495,6 @@ sections.templates = async ({ page }) => {
   await undo(page);
   check('undo removes the added page', (await state(page)).pages.length === 1);
   // replace the current page
-  const keep = await addEl(page, 'rect');
-  await settle(page);
   await page.click('.dt-tpl__item[title*="Obst"]');
   await page.waitForSelector('.dt-tpldlg');
   check('with content on the page the dialog warns that replacing deletes it', (await page.textContent('.dt-tpldlg')).includes('löscht den Inhalt'));

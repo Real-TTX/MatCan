@@ -11,7 +11,10 @@ public sealed class CreateModel(Biz biz) : OutputFormPage(biz)
 
     public async Task<IActionResult> OnGetAsync()
     {
+        // set first: the select offers the design the person comes from even while it is still blank
+        Input.DesignId = DesignId;
         await PrepareAsync("Neue Serienausgabe", "Neue Serienausgabe");
+        Input.DesignId = null;
         if (DesignId is { } id && DesignItems.Any(d => d.Value == id.ToString(System.Globalization.CultureInfo.InvariantCulture)))
         {
             var design = await DesignLogic.GetAsync(Biz, id);

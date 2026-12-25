@@ -1,25 +1,34 @@
 /* MatCan: the gallery of templates (/Templates, plan 6, docs/PLAN-TEMPLATES.md section 2). The page is a shell; this script loads the families from GET /api/templates/gallery
-   ({ total, templates, occasions, formats, families: [{ key, name, occasion, variants: [...] }] }) and builds one tile per family: the thumbnail of the shown variant (drawn by designs.js when it
-   comes into view, three at a time; with a format filter the first variant of that format), the family's name, small dots for the variants (a hover or click shows that variant), "Ansehen" (the preview dialog with all pages: template-preview.js),
-   "Vorlage verwenden" (a copy opens in the designer: create.js) and, where allowed, "Bearbeiten". The occasions are chips, the format a select, the search a field (250 ms debounce); the address
-   keeps the state (?occasion=&format=&q=); more tiles come with an IntersectionObserver and a button. Names only through textContent. Needs dt-ui.js, dt-engine.js, designs.js, template-preview.js. */
+   ({ total, templates, occasions, formats, families: [{ key, name, occasion, start, variants: [...] }] }) and makes one tile per family (DtTemplatePreview.tile). The occasions are one row of chips
+   that is swiped (arrows for a mouse), the format is in the dialog "Filter" and stands below the bar as a chip while it is active, the search is a field (250 ms after the last key).
+   Without a search the tiles stand under a heading per occasion; a search gives ONE list, the best hits first: a heading would tear the best apart.
+   The address keeps the state (?occasion=&format=&q=); more tiles come with an IntersectionObserver and a button. Names only through textContent. Needs dt-ui.js, designs.js, template-preview.js. */
 (function () {
   'use strict';
 
   var root = document.querySelector('[data-gallery]');
   var U = window.DtUi;
-  if (!root || !U) { return; }
+  var T = window.DtTemplatePreview;
+  if (!root || !U || !T) { return; }
   var el = U.el;
 
-  var searchInput = root.querySelector('[data-gallery-search]');
-  var formatSelect = root.querySelector('[data-gallery-format]');
-  var chips = root.querySelector('[data-gallery-occasions]');
-  var info = root.querySelector('[data-gallery-info]');
-  var body = root.querySelector('[data-gallery-body]');
-  var more = root.querySelector('[data-gallery-more]');
-  var moreButton = root.querySelector('[data-gallery-load]');
+  function part(name) { return document.querySelector('[data-gallery-' + name + ']'); }
+  var searchInput = part('search');
+  var formatSelect = part('format');
+  var filterForm = part('filter-form');
+  var filterButton = part('filter');
+  var filterCount = part('filters');
+  var active = part('active');
+  var strip = part('strip');
+  var chips = part('occasions');
+  var info = part('info');
+  var body = part('body');
+  var more = part('more');
+  var actions = part('actions');
   var empty = root.querySelector('[data-templates-empty]');
-  var resetButton = root.querySelector('[data-gallery-reset]');
+  var none = root.querySelector('[data-templates-none]');
+  var bar = root.querySelector('.dt-gallery__bar');
+  var scroller = root.closest('.mat-main');      // the content side scrolls, not the window
   var endpoint = root.getAttribute('data-endpoint');
   var PAGE = 24;
 
@@ -27,7 +36,7 @@
     q: root.getAttribute('data-start-q') || '',
     occasion: root.getAttribute('data-start-occasion') || '',
     format: root.getAttribute('data-start-format') || '',
-    skip: 0, total: 0, loading: false, seq: 0, section: null, sectionName: null, occasions: [], families: [],
+    skip: 0, total: 0, loading: false, seq: 0, section: null, sectionName: null, occasions: [], formats: [], families: [],
   };
   var observer = null;
 
@@ -44,24 +53,51 @@
     try { history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '')); } catch (e) { /* the address stays as it is */ }
   }
 
-  function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
-
-  // ---------------------------------------------------------------------------------------- filters
+  // ---------------------------------------------------------------------------------------- the occasions: one row
 
   function drawChips(occasions) {
-    chips.textContent = '';
     var sum = occasions.reduce(function (n, o) { return n + o.count; }, 0);
+    // an occasion of the address stays in the row even when the search has nothing for it: else nobody would see why the page is empty
     var items = [{ key: '', name: 'Alle', count: sum }].concat(occasions);
+    if (state.occasion && !occasions.some(function (o) { return o.key === state.occasion; })) { items.push({ key: state.occasion, name: state.occasion, count: 0 }); }
+    var had = document.activeElement && chips.contains(document.activeElement);
+    var chosen = null;
+    chips.textContent = '';
     items.forEach(function (o) {
-      var b = el('button', { type: 'button', class: 'dt-chip' + (state.occasion === o.key ? ' is-active' : ''), 'data-occasion': o.key, 'aria-pressed': String(state.occasion === o.key) },
-        [el('span', { text: o.name }), el('span', { class: 'dt-chip__count', text: String(o.count) })]);
-      b.addEventListener('click', function () { state.occasion = o.key; reload(); });
+      var on = state.occasion === o.key;
+      var b = el('button', { type: 'button', class: 'dt-chip' + (on ? ' is-active' : ''), 'data-occasion': o.key, 'data-count': String(o.count), 'aria-pressed': String(on), text: o.name });
+      b.addEventListener('click', function () { state.occasion = o.key; reload(true); });
       chips.appendChild(b);
+      if (on) { chosen = b; }
     });
+    // the chosen one stands in the middle of the row (only now: a row that is still being filled cannot be scrolled that far)
+    if (chosen) {
+      if (had) { chosen.focus({ preventScroll: true }); }
+      chips.scrollLeft = chosen.offsetLeft - (chips.clientWidth - chosen.offsetWidth) / 2;
+    }
+    edges();
+  }
+
+  /** The fade and the arrow at an end say that there is more behind it. */
+  function edges() {
+    var end = chips.scrollWidth - chips.clientWidth;
+    strip.classList.toggle('has-prev', chips.scrollLeft > 4);
+    strip.classList.toggle('has-next', chips.scrollLeft < end - 4);
+  }
+  chips.addEventListener('scroll', edges, { passive: true });
+  if ('ResizeObserver' in window) { new ResizeObserver(edges).observe(chips); }
+  Array.prototype.forEach.call(strip.querySelectorAll('[data-gallery-scroll]'), function (b) {
+    b.addEventListener('click', function () { chips.scrollBy({ left: Number(b.getAttribute('data-gallery-scroll')) * chips.clientWidth * 0.7, behavior: 'smooth' }); });
+  });
+
+  // ---------------------------------------------------------------------------------------- the filter: the dialog and its chip
+
+  function formatName(key) {
+    var found = state.formats.filter(function (f) { return f.key.toLowerCase() === key.toLowerCase(); })[0];
+    return found ? found.name : key;
   }
 
   function drawFormats(formats) {
-    var keep = state.format;
     formatSelect.textContent = '';
     formatSelect.appendChild(el('option', { value: '', text: 'Alle Formate' }));
     var groups = {};
@@ -70,83 +106,30 @@
       if (!groups[g]) { groups[g] = el('optgroup', { label: g }); formatSelect.appendChild(groups[g]); }
       groups[g].appendChild(el('option', { value: f.key, text: f.name + ' (' + f.count + ')' }));
     });
-    if (keep && !formats.some(function (f) { return f.key === keep; })) { formatSelect.appendChild(el('option', { value: keep, text: keep })); }
-    formatSelect.value = keep;
+    if (state.format && !formats.some(function (f) { return f.key === state.format; })) { formatSelect.appendChild(el('option', { value: state.format, text: formatName(state.format) })); }
+    formatSelect.value = state.format;
+  }
+
+  function drawActive() {
+    active.textContent = '';
+    active.hidden = !state.format;
+    filterButton.classList.toggle('is-active', !!state.format);
+    filterCount.hidden = !state.format;
+    filterCount.textContent = state.format ? '1' : '';
+    if (!state.format) { return; }
+    var x = el('button', { type: 'button', class: 'mat-chip__x', 'aria-label': 'Filter Format entfernen', 'data-filter-remove': 'format' }, U.icon('x'));
+    x.addEventListener('click', function () { state.format = ''; reload(); filterButton.focus({ preventScroll: true }); });
+    active.appendChild(el('span', { class: 'mat-chip' }, [el('span', { text: 'Format: ' + formatName(state.format) }), x]));
   }
 
   // ---------------------------------------------------------------------------------------- tiles
 
-  function thumb(v) {
-    if (v.thumbnailUrl) { return el('span', { class: 'dt-designthumb' }, el('img', { src: v.thumbnailUrl, alt: '', loading: 'lazy', decoding: 'async' })); }
-    var box = el('span', { class: 'dt-designthumb', 'data-dt-preview': String(v.id), 'data-dt-preview-url': '/api/designs/' + v.id, 'aria-hidden': 'true' });
-    if (window.DtPreviews) { window.DtPreviews.add(box); }
-    return box;
-  }
-
-  function tile(family) {
-    var variants = family.variants;
-    var shown = 0;
-    var boxes = {};
-    var label = variants.length > 1 ? family.name : variants[0].name;
-    var media = el('a', { class: 'mat-tile__media dt-tpl__media dt-tg__media', href: '/Designs/Create?template=' + variants[0].id, 'data-preview-template': String(variants[0].id), 'aria-label': 'Vorlage „' + label + '“ ansehen' });
-    var badge = variants.length > 1 ? el('span', { class: 'dt-tg__badge', text: variants.length + ' Varianten' }) : null;
-    var title = el('span', { class: 'dt-tile__title', text: label, title: label });
-    var meta = el('span', { class: 'mat-tile__meta' });
-    var dots = variants.length > 1 ? el('span', { class: 'dt-tg__dots', role: 'group', 'aria-label': 'Varianten von ' + family.name }) : null;
-    var viewBtn = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm', 'data-tile-preview': '' }, [U.icon('eye'), el('span', { text: 'Ansehen' })]);
-    var useBtn = el('a', { class: 'mat-btn mat-btn--primary mat-btn--sm', href: '#', 'data-use-template': '' }, [U.icon('plus'), el('span', { text: 'Vorlage verwenden' })]);
-    var editBtn = el('a', { class: 'mat-btn mat-btn--ghost mat-btn--sm', href: '#', 'data-tile-edit': '', hidden: true }, [U.icon('edit'), el('span', { text: 'Bearbeiten' })]);
-    var article = el('article', { class: 'mat-tile dt-designtile dt-tpl dt-tg', 'data-family': family.key, 'data-variants': String(variants.length) }, [
-      media, el('div', { class: 'mat-tile__body' }, [title, meta, dots]), el('div', { class: 'dt-tpl__actions' }, [viewBtn, useBtn, editBtn]),
-    ]);
-    if (badge) { media.appendChild(badge); }
-
-    function show(i) {
-      shown = i;
-      var v = variants[i];
-      if (!boxes[v.id]) { boxes[v.id] = thumb(v); boxes[v.id].classList.add('dt-tg__thumb'); media.insertBefore(boxes[v.id], badge); }
-      Object.keys(boxes).forEach(function (k) { boxes[k].hidden = Number(k) !== v.id; });
-      article.setAttribute('data-template', String(v.id));
-      media.setAttribute('data-preview-template', String(v.id));
-      media.setAttribute('href', '/Designs/Create?template=' + v.id);
-      useBtn.setAttribute('data-use-template', String(v.id));
-      useBtn.setAttribute('href', '/Designs/Create?template=' + v.id);
-      useBtn.setAttribute('aria-label', 'Vorlage „' + v.name + '“ verwenden');
-      editBtn.hidden = !v.canEdit;
-      editBtn.setAttribute('href', '/Designs/' + v.id + '/Designer');
-      editBtn.setAttribute('aria-label', 'Vorlage „' + v.name + '“ bearbeiten');
-      meta.textContent = (v.variant && variants.length > 1 ? v.variant + ' · ' : '') + (v.formatName || v.size);
-      if (dots) {
-        Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('is-active', k === i); d.setAttribute('aria-pressed', String(k === i)); });
-      }
-    }
-
-    if (dots) {
-      variants.forEach(function (v, i) {
-        var label = v.variant || ('Variante ' + (i + 1));
-        var d = el('button', { type: 'button', class: 'dt-tg__dot', 'data-variant-id': String(v.id), 'aria-label': label, title: label, 'aria-pressed': 'false' });
-        d.addEventListener('click', function () { show(i); });
-        d.addEventListener('mouseenter', function () { show(i); });
-        dots.appendChild(d);
-      });
-    }
-    viewBtn.addEventListener('click', function () { if (window.DtTemplatePreview) { window.DtTemplatePreview.open(family, variants[shown].id); } });
-    // a family is found when ONE variant has the format of the filter: the tile starts with that one, so the picture, "Ansehen" and "Vorlage verwenden" are what the person asked for
-    var wanted = state.format.toLowerCase();
-    show(Math.max(0, wanted ? variants.findIndex(function (v) { return (v.format || '').toLowerCase() === wanted; }) : 0));
-    return article;
-  }
-
   function sectionFor(family) {
-    var name = state.occasion ? '' : (family.occasion || 'Weitere');
+    var name = state.occasion || state.q ? '' : (family.occasion || 'Weitere');
     if (state.section && state.sectionName === name) { return state.section; }
-    var grid = el('div', { class: 'dt-tplgrid dt-tg__grid' });
-    var section = el('section', { class: 'dt-category', 'data-category': name }, grid);
-    if (name) {
-      var facet = state.occasions.filter(function (o) { return o.name === name; })[0];
-      var heading = el('h2', { class: 'dt-category__title', text: name }, facet ? el('span', { class: 'dt-category__count', text: String(facet.count) }) : null);
-      section.insertBefore(heading, grid);
-    }
+    var grid = el('div', { class: 'dt-tg__grid' });
+    var section = el('section', { class: 'dt-gallery__section', 'data-category': name }, grid);
+    if (name) { section.insertBefore(el('h2', { class: 'dt-gallery__title', text: name }), grid); }
     body.appendChild(section);
     state.section = grid;
     state.sectionName = name;
@@ -164,28 +147,35 @@
     if (skip) { params.set('skip', String(skip)); }
     params.set('take', String(PAGE));
     return U.get(endpoint + '?' + params.toString()).then(function (result) {
-      state.loading = false;
       if (seq !== state.seq) { return; }
+      state.loading = false;
       if (!result.ok || !result.data) {
-        info.textContent = 'Die Vorlagen konnten nicht geladen werden. Prüfe die Verbindung und lade die Seite neu.';
+        info.textContent = '';
+        root.setAttribute('data-state', 'ready');
+        U.toast('Die Vorlagen konnten nicht geladen werden. Lade die Seite neu.', 'danger');
         return;
       }
       var data = result.data;
       if (reset) {
         state.occasions = data.occasions;
+        // the names of the formats stay known: a search without a hit has none, and the chip of the filter still needs its name
+        data.formats.forEach(function (f) { if (!state.formats.some(function (k) { return k.key === f.key; })) { state.formats.push(f); } });
         drawChips(data.occasions);
         drawFormats(data.formats);
+        drawActive();
         body.textContent = '';
         state.section = null;
         state.sectionName = null;
         state.families = [];
       }
-      data.families.forEach(function (f) { sectionFor(f).appendChild(tile(f)); state.families.push(f); });
+      data.families.forEach(function (f) { sectionFor(f).appendChild(T.tile(f)); state.families.push(f); });
       state.skip = skip + data.families.length;
       state.total = data.total;
       var filtered = state.q || state.occasion || state.format;
-      info.textContent = data.total === 0 ? '' : (filtered ? plural(data.total, 'Vorlage', 'Vorlagen') + ' gefunden' : plural(data.total, 'Vorlage', 'Vorlagen') + ' in ' + plural(data.templates, 'Variante', 'Varianten'));
-      empty.hidden = data.total !== 0;
+      info.textContent = data.total === 0 ? '' : U.plural(data.total, 'Vorlage', 'Vorlagen');
+      empty.hidden = data.total !== 0 || !filtered;
+      none.hidden = data.total !== 0 || !!filtered;
+      actions.hidden = !none.hidden;
       more.hidden = state.skip >= state.total;
       root.setAttribute('data-state', 'ready');
       root.setAttribute('data-count', String(state.skip));
@@ -193,31 +183,49 @@
     });
   }
 
-  function reload() {
+  /** @param keepPlace the bar stays where it is when it is stuck to the top: the new list starts right below it, not somewhere in its middle. */
+  function reload(keepPlace) {
     state.seq++;
     state.loading = false;
     root.setAttribute('data-state', 'loading');
     syncAddress();
-    return load(true);
+    return load(true).then(function () { if (keepPlace !== false) { toStart(); } });
+  }
+
+  function toStart() {
+    var stuck = bar.getBoundingClientRect().top;
+    var start = root.getBoundingClientRect().top;
+    if (scroller && start < stuck - 1) { scroller.scrollBy({ top: start - stuck, behavior: 'instant' }); }
   }
 
   if ('IntersectionObserver' in window) {
     observer = new IntersectionObserver(function (entries) {
       if (entries.some(function (e) { return e.isIntersecting; }) && !more.hidden) { load(false); }
-    }, { rootMargin: '400px' });
+    }, { root: scroller, rootMargin: '400px' });
     observer.observe(more);
   }
-  moreButton.addEventListener('click', function () { load(false); });
+  part('load').addEventListener('click', function () { load(false); });
 
   var timer = 0;
-  searchInput.addEventListener('input', function () {
-    clearTimeout(timer);
-    timer = setTimeout(function () { state.q = searchInput.value.trim(); reload(); }, 250);
+  function search() { clearTimeout(timer); var q = searchInput.value.trim(); if (q !== state.q) { state.q = q; reload(); } }
+  searchInput.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(search, 250); });
+  searchInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); search(); } });
+  filterForm.addEventListener('submit', function () {
+    if (formatSelect.value !== state.format) { state.format = formatSelect.value; reload(); }
   });
-  searchInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { clearTimeout(timer); state.q = searchInput.value.trim(); reload(); } });
-  formatSelect.addEventListener('change', function () { state.format = formatSelect.value; reload(); });
-  resetButton.addEventListener('click', function () { state.q = ''; state.occasion = ''; state.format = ''; searchInput.value = ''; reload(); });
+  filterForm.closest('dialog').addEventListener('close', function () { formatSelect.value = state.format; });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-gallery-reset]'), function (b) {
+    b.addEventListener('click', function () {
+      state.q = '';
+      state.occasion = '';
+      state.format = '';
+      searchInput.value = '';
+      var dialog = b.closest('dialog');
+      if (dialog) { window.MatUi.dialog.close(dialog, 'reset'); }
+      reload();
+    });
+  });
 
   window.DtGallery = { state: state, reload: reload };
-  reload();
+  reload(false);
 })();

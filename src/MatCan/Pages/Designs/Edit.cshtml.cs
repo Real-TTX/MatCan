@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using MatCan.Core.Documents;
 using MatCan.Logic;
+using MatCan.UiKit;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MatCan.Pages.Designs;
@@ -48,6 +49,9 @@ public sealed class EditModel(Biz biz) : PageModelBase
 
     /// <summary>The person manages the design (delete, template flag, share).</summary>
     public bool CanManage { get; private set; }
+
+    /// <summary>The list the design lies in (its folder, its area, or the templates): "Zurück" leads there, and so does deleting.</summary>
+    public string BackHref { get; private set; } = BrowserViews.PersonalBase;
 
     public async Task<IActionResult> OnGetAsync()
     {
@@ -138,9 +142,10 @@ public sealed class EditModel(Biz biz) : PageModelBase
     {
         try
         {
+            var design = await DesignLogic.GetAsync(biz, Id);
             await DesignLogic.DeleteAsync(biz, Id);
             Flash("Das Design ist gelöscht.");
-            return RedirectToPage("/Designs/Index");
+            return Redirect((await BrowserViews.WayToAsync(biz, design?.SpaceId, design?.FolderId))[^1].Url!);
         }
         catch (BizException ex)
         {
@@ -197,8 +202,10 @@ public sealed class EditModel(Biz biz) : PageModelBase
         Fields = views;
         Revisions = await DesignLogic.RevisionsAsync(biz, Id);
         Categories = await DesignLogic.CategoriesAsync(biz);
-        Head(design.Name, null, ("Gestalten", null), ("Designs", "/Designs"), (design.Name, null));
-        ViewData["ActiveHref"] = "/Designs";
+        var way = await BrowserViews.WayToAsync(biz, design.SpaceId, design.FolderId);
+        BackHref = way[^1].Url!;
+        Head(design.Name, null, [.. way, (design.Name, null)]);
+        ViewData["ActiveHref"] = way[0].Url;
         return true;
     }
 

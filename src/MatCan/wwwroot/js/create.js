@@ -1,7 +1,9 @@
 /* MatCan: starting a design from anywhere in the shell.
    - A format tile (<a data-format="price-tag" href="/Designs/Create?format=price-tag">, on the start page and in the dialog "Design erstellen") creates a design of that format
-     (POST /api/designs { preset }) and opens it in the designer; without script the link leads to the page "Design erstellen".
-   - "Eigene Größe" (data-format-custom) opens the dialog (#dt-create) and focuses the width; the form of the dialog creates the design (POST /api/designs { preset: 'custom', width, height, unit }).
+     (POST /api/designs { preset, blank: true }) and opens it in the designer; without script the link leads to the page "Design erstellen". blank: nothing was done with it yet, so no list shows
+     it and the server throws it away when it stays that way; the editor opens it with the templates of the format.
+   - "Eigene Größe" (data-format-custom) opens the dialog (#dt-create) with its part "Eigene Größe" unfolded; the form there creates the design (POST /api/designs { preset: 'custom', width, height, unit, blank: true }).
+     "Alle Formate" (data-format-more) opens it with "Mehr Formate" unfolded, "Mit KI" (data-create-ai, in the dialog) unfolds the prompt of the design assistant.
    - "Vorlage verwenden" (<a data-use-template="12" href="/Designs/Create?template=12">) copies a template (POST /api/designs/{id}/use-template) and opens the copy.
    - Every link to /Designs/Create (the menu item "Design erstellen", buttons "Neues Design") opens the dialog; the page stays the fallback without script.
    The antiforgery token is the one of <meta name="dt-csrf">. Nothing here builds markup from text: messages go through textContent or MatUi.toast. window.DtCreate offers post() to other scripts of the shell. */
@@ -97,13 +99,13 @@
   function createFormat(key, element) {
     clearError();
     busy(element, true);
-    return post('/api/designs', withTarget({ preset: key })).then(function (result) { finish(result, element); });
+    return post('/api/designs', withTarget({ preset: key, blank: true })).then(function (result) { finish(result, element); });
   }
 
   function createCustom(width, height, unit, element) {
     clearError();
     busy(element, true);
-    return post('/api/designs', withTarget({ preset: 'custom', width: width, height: height, unit: unit })).then(function (result) { finish(result, element); });
+    return post('/api/designs', withTarget({ preset: 'custom', width: width, height: height, unit: unit, blank: true })).then(function (result) { finish(result, element); });
   }
 
   function useTemplate(id, element) {
@@ -126,15 +128,38 @@
     return true;
   }
 
-  // Every link to the page "Design erstellen" opens the dialog (MatUi opens a dialog for data-dialog-open and cancels the link).
+  /** Opens the dialog with one of its folded parts open and in view (the focus is on its heading, not in a field: on a phone the keyboard would cover what was asked for). */
+  function openAt(selector) {
+    if (!openDialog()) { return false; }
+    var part = dialog.querySelector(selector);
+    if (part) {
+      part.open = true;
+      part.querySelector('summary').focus({ preventScroll: true });
+      part.scrollIntoView({ block: 'nearest' });
+    }
+    return true;
+  }
+
+  function foldAi(open) {
+    var button = dialog && dialog.querySelector('[data-create-ai]');
+    var part = doc.getElementById('dt-create-ai-part');
+    if (!button || !part) { return; }
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+    part.hidden = !open;
+    if (open) { var text = part.querySelector('textarea'); if (text) { text.focus(); } }
+  }
+
+  // Every link to the page "Design erstellen" opens the dialog (MatUi opens a dialog for data-dialog-open and cancels the link); "Alle Formate" opens it at the list of formats, see below.
   if (dialog) {
-    Array.prototype.forEach.call(doc.querySelectorAll('a[href="/Designs/Create"]'), function (link) { link.setAttribute('data-dialog-open', 'dt-create'); });
+    Array.prototype.forEach.call(doc.querySelectorAll('a[href="/Designs/Create"]:not([data-format-more])'), function (link) { link.setAttribute('data-dialog-open', 'dt-create'); });
     // whoever opens the dialog (the menu item, a button, DtCreate.open): the place is the one of the page unless the opener named another
     dialog.addEventListener('mat:dialog-open', function () {
       readContext();
       if (forced) { context = forced; forced = null; }
       syncSpaceField();
       clearError();
+      Array.prototype.forEach.call(dialog.querySelectorAll('details'), function (part) { part.open = false; });
+      foldAi(false);
     });
   }
 
@@ -150,13 +175,17 @@
       return;
     }
 
-    var custom = target.closest('[data-format-custom]');
-    if (custom) {
-      if (openDialog()) {
-        event.preventDefault();
-        var width = doc.getElementById('dt-create-width');
-        if (width) { window.setTimeout(function () { width.focus(); width.select(); }, 30); }
-      }
+    if (target.closest('[data-format-custom]')) {
+      if (openAt('[data-own-size]')) { event.preventDefault(); }
+      return;
+    }
+    if (target.closest('[data-format-more]')) {
+      if (openAt('[data-more-formats]')) { event.preventDefault(); }
+      return;
+    }
+    var ai = target.closest('[data-create-ai]');
+    if (ai) {
+      foldAi(ai.getAttribute('aria-expanded') !== 'true');
       return;
     }
 

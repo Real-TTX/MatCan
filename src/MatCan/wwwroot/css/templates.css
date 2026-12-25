@@ -1,77 +1,138 @@
-/* MatCan: the gallery of templates and the preview dialog "Vorlage ansehen" (plan 6). Tokens only; flat; no inline styles (the proportions of a sheet come from the custom property
-   --dt-arn that the script sets through the CSSOM). Also linked by the pages that show the tiles of templates (start page, team templates). */
+/* MatCan: the gallery of templates, the tile of a template and the dialog "Vorlage ansehen" (plan 6). Tokens only; no inline styles: the scripts set the proportions of a picture (--dt-arn, width / height)
+   and the colour of a variant (--dt-sw) through the CSSOM. Also linked by the other pages that show the tiles (start page, team templates). */
 
-/* ---- the bar: search, format, occasion chips ---- */
-.dt-gallery { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-3); min-width: 0; }
-.dt-gallery__bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--mat-space-3); }
-.dt-gallery__search { flex: 1 1 18rem; max-width: 36rem; min-width: 0; }
-.dt-gallery__format { display: grid; gap: 4px; flex: 0 1 16rem; min-width: 11rem; }
-.dt-gallery__format .mat-label { margin: 0; font-size: var(--mat-fs-xs); color: var(--mat-text-muted); }
-.dt-gallery__chips { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); min-width: 0; }
-.dt-gallery .dt-chip { display: inline-flex; align-items: center; gap: 6px; min-height: var(--mat-control-h-sm); padding: 0 var(--mat-space-3); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius-pill); background: var(--mat-surface); color: var(--mat-text); font: inherit; font-size: var(--mat-fs-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
-.dt-gallery .dt-chip:hover { background: var(--mat-surface-3); }
-.dt-gallery .dt-chip:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
-.dt-gallery .dt-chip.is-active { background: var(--mat-accent-soft-strong); border-color: var(--mat-accent); color: var(--mat-accent-text); }
-.dt-chip__count { color: var(--mat-text-muted); font-weight: 500; font-size: var(--mat-fs-xs); font-variant-numeric: tabular-nums; }
-.dt-gallery .dt-chip.is-active .dt-chip__count { color: inherit; }
-@media (pointer: coarse) { .dt-gallery .dt-chip { min-height: 44px; } }
-@media (max-width: 719px) {
-  .dt-gallery__chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; max-width: 100%; }
-  .dt-gallery__format { flex: 1 1 100%; }
+/* ---- the page: head, bar and occasions are close together, the pictures are what somebody comes for ---- */
+.mat-page:has(> [data-gallery]) { gap: var(--mat-space-3); padding-top: var(--mat-space-4); }
+.dt-gallery[data-gallery] { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-3); align-content: start; min-width: 0; }
+/* the bar stays in sight while the pictures scroll under it: it lies over the whole width, on the ground of the page (as the header bar does) */
+.dt-gallery__bar {
+  position: sticky; top: calc(var(--mat-topbar-h) + var(--mat-safe-top, 0px)); z-index: 30; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-3);
+  margin: calc(-1 * var(--mat-space-2)) calc(-1 * var(--mat-content-pad)) 0; padding: var(--mat-space-2) var(--mat-content-pad); background-color: var(--mat-bg);
 }
-.dt-gallery__info { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); min-height: 1.4em; }
+@media (min-width: 901px) { .dt-gallery__bar { background-image: var(--mat-canvas, none); background-attachment: fixed; } }
+/* a phone on its side has no room for a bar that stays */
+@media (max-height: 520px) { .dt-gallery__bar { position: relative; top: auto; } }
+/* on a phone the number of the hits would cost a row of its own that stays in sight for ever */
+@media (max-width: 480px) { .dt-gallery__bar .mat-toolbar__info { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); } }
+
+/* the occasions: one row, swiped; a fade and (for a mouse) an arrow where there is more */
+.dt-gallery__occasions { position: relative; min-width: 0; }
+.dt-gallery__chips { display: flex; gap: var(--mat-space-2); overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; margin: -3px; padding: 3px; --dt-fade-l: 0px; --dt-fade-r: 0px; mask-image: linear-gradient(to right, transparent 0, #000 var(--dt-fade-l), #000 calc(100% - var(--dt-fade-r)), transparent 100%); }
+.dt-gallery__chips::-webkit-scrollbar { display: none; }
+.has-prev .dt-gallery__chips { --dt-fade-l: 56px; }
+.has-next .dt-gallery__chips { --dt-fade-r: 56px; }
+.dt-gallery__chips .dt-chip { flex: none; display: inline-flex; align-items: center; min-height: var(--mat-control-h-sm); padding: 0 var(--mat-space-4); border: 1px solid transparent; border-radius: var(--mat-radius-pill); background: var(--mat-surface); box-shadow: var(--mat-shadow-1); color: var(--mat-text); font: inherit; font-size: var(--mat-fs-sm); font-weight: 600; cursor: pointer; white-space: nowrap; }
+.dt-gallery__chips .dt-chip:hover { background: var(--mat-surface-3); }
+.dt-gallery__chips .dt-chip:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
+.dt-gallery__chips .dt-chip.is-active { background: var(--mat-accent-soft-strong); border-color: var(--mat-accent); color: var(--mat-accent-text); box-shadow: none; }
+.dt-gallery__arrow { display: none; position: absolute; top: 50%; z-index: 1; translate: 0 -50%; border-radius: 50%; box-shadow: var(--mat-shadow-2); }
+.dt-gallery__arrow--prev { left: 0; }
+.dt-gallery__arrow--next { right: 0; }
+@media (hover: hover) and (pointer: fine) { .has-prev .dt-gallery__arrow--prev, .has-next .dt-gallery__arrow--next { display: grid; place-items: center; } }
+@media (pointer: coarse) { .dt-gallery__chips .dt-chip { min-height: 44px; } }
+
+.dt-gallery__active .mat-chip__x { position: relative; }
+@media (pointer: coarse) { .dt-gallery__active .mat-chip { min-height: 36px; } .dt-gallery__active .mat-chip__x::after { content: ""; position: absolute; inset: -11px; } }
+.dt-gallery__active[hidden], .dt-gallery__more[hidden], .dt-gallery .mat-empty[hidden], [data-gallery-actions][hidden] { display: none; }
+.dt-gallery__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-8); min-height: 40vh; align-content: start; transition: opacity var(--mat-dur) var(--mat-ease); }
+.dt-gallery[data-state="loading"] .dt-gallery__body { opacity: .5; }
+.dt-gallery:has(> .mat-empty:not([hidden])) .dt-gallery__body { display: none; }
+.dt-gallery__section { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--mat-space-3); }
+.dt-gallery__title { margin: 0; font-size: var(--mat-fs-lg); font-weight: 650; }
 .dt-gallery__more { display: flex; justify-content: center; padding: var(--mat-space-4) 0; }
-.dt-gallery__more[hidden], .dt-gallery .mat-empty[hidden] { display: none; }
-.dt-gallery[data-state="loading"] .dt-gallery__body { opacity: .55; }
 
-/* ---- a family tile ---- */
-.dt-tg__media { position: relative; }
-.dt-tg__thumb[hidden] { display: none; }
-.dt-tg__badge {
-  position: absolute; left: var(--mat-space-2); bottom: var(--mat-space-2); padding: 2px 8px; border-radius: var(--mat-radius-pill);
-  background: var(--mat-surface); border: 1px solid var(--mat-border-strong); color: var(--mat-text); font-size: var(--mat-fs-xs); font-weight: 650; pointer-events: none;
+/* ---- the tile: a picture on a calm square, one line with the name, one with the format and the swatches ---- */
+.dt-tg__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(12.25rem, 1fr)); gap: var(--mat-space-5) var(--mat-space-4); }
+@media (max-width: 559px) { .dt-tg__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--mat-space-4) var(--mat-space-3); } }
+.dt-tg { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; min-width: 0; }
+/* the square is the measure of the picture: container units keep every format inside it at its own proportions */
+.dt-tg__pic { position: relative; container-type: size; aspect-ratio: 1; margin-bottom: var(--mat-space-2); border-radius: var(--mat-radius-lg); background: color-mix(in oklab, var(--mat-text) 4%, var(--mat-bg)); transition: background var(--mat-dur) var(--mat-ease); }
+.dt-tg__open { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; color: inherit; text-decoration: none; }
+.dt-tg__open > * { grid-area: 1 / 1; }
+/* the link covers the whole tile (picture, name and format), so a click anywhere opens the preview; swatches and buttons lie above it */
+.dt-tg__open::after { content: ""; position: absolute; inset: 0 0 -3.25rem; border-radius: inherit; }
+.dt-tg__open:focus-visible { outline: none; }
+.dt-tg__open:focus-visible::after { box-shadow: var(--mat-focus-ring); }
+.dt-tg__thumb { display: block; aspect-ratio: var(--dt-arn, 1); width: min(86cqw, calc(86cqh * var(--dt-arn, 1))); overflow: hidden; border-radius: 3px; background: color-mix(in oklab, var(--dt-sw, var(--mat-text)) 18%, var(--mat-surface)); box-shadow: 0 0 0 1px color-mix(in oklab, var(--mat-text) 9%, transparent), var(--mat-shadow-1); }
+.dt-tg__thumb.is-waiting { visibility: hidden; }
+.dt-tg .dt-tg__thumb > .dt-designthumb, .dt-tpv .dt-tg__thumb > .dt-designthumb { width: 100%; height: 100%; max-height: none; aspect-ratio: auto; background: transparent; }
+.dt-tg__thumb > .dt-designthumb > :is(img, svg) { animation: dt-tg-in var(--mat-dur-slow) var(--mat-ease); }
+@keyframes dt-tg-in { from { opacity: 0; } }
+.dt-tg__use, .dt-tg__menu { position: absolute; z-index: 1; opacity: 0; transition: opacity var(--mat-dur) var(--mat-ease); }
+.dt-tg__use { left: 50%; bottom: var(--mat-space-3); translate: -50% 0; box-shadow: var(--mat-shadow-2); }
+.dt-tg__menu { top: var(--mat-space-2); right: var(--mat-space-2); border-radius: 50%; box-shadow: var(--mat-shadow-2); }
+.dt-tg:hover :is(.dt-tg__use, .dt-tg__menu), .dt-tg:focus-within :is(.dt-tg__use, .dt-tg__menu), .dt-tg__menu[aria-expanded="true"] { opacity: 1; }
+.dt-tg:hover .dt-tg__pic, .dt-tg:focus-within .dt-tg__pic { background: color-mix(in oklab, var(--mat-text) 8%, var(--mat-bg)); }
+.dt-tg__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; font-size: var(--mat-fs-sm); line-height: 1.4; color: var(--mat-text); }
+.dt-tg__sub { display: flex; align-items: center; gap: var(--mat-space-2); min-height: 1.5rem; font-size: var(--mat-fs-xs); color: var(--mat-text-muted); }
+.dt-tg__format { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the swatches: the colour of the variant, a ring around the one that is shown; the room between them belongs to them, so a mouse never falls through */
+.dt-tg__swatches { position: relative; z-index: 1; flex: none; display: flex; align-items: center; margin-right: -4px; }
+.dt-tg__swatch { flex: none; display: grid; place-items: center; width: 20px; height: 24px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.dt-tg__swatch::after { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--dt-sw, var(--mat-text-faint)); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--mat-text) 22%, transparent); }
+.dt-tg__swatch.is-active::after { outline: 1.5px solid var(--mat-text-muted); outline-offset: 2px; }
+.dt-tg__more { padding: 0 4px 0 2px; font-variant-numeric: tabular-nums; }
+/* a finger only taps the tile: the preview has "Vorlage verwenden" and the variants as pictures. People who manage the template keep their menu. */
+@media (hover: none) {
+  .dt-tg__use { display: none; }
+  /* the disc keeps the dots readable on every picture, the room around it belongs to the finger */
+  .dt-tg .dt-tg__menu { opacity: 1; top: 0; right: 0; width: 44px; height: 44px; min-height: 44px; padding: 0; border-color: transparent; background: transparent; box-shadow: none; }
+  .dt-tg__menu::before { content: ""; position: absolute; inset: 8px; z-index: -1; border-radius: 50%; background: color-mix(in oklab, var(--mat-surface) 88%, transparent); box-shadow: var(--mat-shadow-1); }
+  .dt-tg__swatches { pointer-events: none; }
+  .dt-tg__swatch { width: 16px; }
+  .dt-tg__swatch::after { width: 10px; height: 10px; }
 }
-.dt-tg__dots { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 2px; }
-.dt-tg__dot { position: relative; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; cursor: pointer; }
-.dt-tg__dot::after { content: ""; position: absolute; inset: 7px; border-radius: 50%; border: 1.5px solid var(--mat-text-faint); background: var(--mat-surface); transition: background var(--mat-dur) var(--mat-ease), border-color var(--mat-dur) var(--mat-ease); }
-.dt-tg__dot:hover::after { border-color: var(--mat-accent); }
-.dt-tg__dot.is-active::after { background: var(--mat-accent); border-color: var(--mat-accent); }
-.dt-tg__dot:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
-@media (pointer: coarse) { .dt-tg__dot { width: 32px; height: 32px; } .dt-tg__dot::after { inset: 11px; } }
-.dt-tg .dt-tpl__actions { gap: var(--mat-space-1); }
-.dt-tg .dt-tpl__actions .mat-btn { flex: 1 1 auto; }
-.dt-tg .dt-tpl__actions [hidden] { display: none; }
-.dt-tg .dt-tpl__media .dt-designthumb { position: relative; }
 
-/* ---- the preview dialog "Vorlage ansehen" ---- */
-.dt-tpv .mat-dialog__body { padding: 0; }
-.dt-tpv__body { display: grid; grid-template-columns: minmax(0, 1fr) 19rem; gap: 0; min-height: 0; }
-.dt-tpv__pages { display: grid; gap: var(--mat-space-5); justify-items: center; align-content: start; padding: var(--mat-space-5); background: var(--mat-surface-3); overflow: auto; max-height: min(72vh, 52rem); min-width: 0; }
+/* ---- the dialog "Vorlage ansehen": the pages large, beside them (a phone: below) name, button and variants. A fixed size: nothing jumps when the variant changes ---- */
+@media (min-width: 641px) { dialog.dt-tpv { width: min(1080px, calc(100vw - 2 * var(--mat-space-4))); height: min(86dvh, 46rem); } }
+.dt-tpv__frame { position: relative; flex: 1 1 auto; min-height: 0; display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 20.5rem; }
+.dt-tpv__close { position: absolute; z-index: 2; top: var(--mat-space-3); right: var(--mat-space-3); border-radius: 50%; }
+.dt-tpv__pages { grid-area: 1 / 1 / -1 / 2; container-type: size; display: grid; gap: var(--mat-space-5); justify-items: center; align-content: safe center; padding: var(--mat-space-6); overflow: auto; background: color-mix(in oklab, var(--mat-text) 6%, var(--mat-bg)); --dt-room: 100cqh; }
+.dt-tpv__pages:has(.dt-tpv__page + .dt-tpv__page) { align-content: start; --dt-room: calc(100cqh - 4.5rem); }
 .dt-tpv__pages:focus-visible { outline: none; box-shadow: inset var(--mat-focus-ring); }
 .dt-tpv__page { display: grid; gap: var(--mat-space-2); justify-items: center; margin: 0; width: 100%; min-width: 0; }
-.dt-tpv__sheet { position: relative; width: 100%; max-width: min(100%, calc(62vh * var(--dt-arn, 1))); border: 1px solid var(--mat-border); background: var(--mat-surface); }
-.dt-tpv__sheet .dt-designthumb { width: 100%; max-height: none; background: var(--mat-surface); }
+.dt-tpv__sheet { position: relative; aspect-ratio: var(--dt-arn, 1); width: min(100%, calc(var(--dt-room) * var(--dt-arn, 1))); background: var(--mat-surface); box-shadow: 0 0 0 1px color-mix(in oklab, var(--mat-text) 9%, transparent), var(--mat-shadow-2); }
+.dt-tpv__sheet .dt-designthumb { width: 100%; height: 100%; aspect-ratio: auto; max-height: none; background: transparent; }
 .dt-tpv__sheet[data-fold="vertical"]::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%; border-left: 1.5px dashed var(--mat-text-faint); pointer-events: none; }
 .dt-tpv__sheet[data-fold="horizontal"]::after { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1.5px dashed var(--mat-text-faint); pointer-events: none; }
 .dt-tpv__caption { color: var(--mat-text-muted); font-size: var(--mat-fs-sm); text-align: center; }
-.dt-tpv__status { margin: var(--mat-space-6) 0; color: var(--mat-text-muted); }
-.dt-tpv__side { display: grid; gap: var(--mat-space-3); align-content: start; padding: var(--mat-space-5); overflow: auto; max-height: min(72vh, 52rem); min-width: 0; border-left: 1px solid var(--mat-border); }
-.dt-tpv__name { margin: 0; font-size: var(--mat-fs-lg); font-weight: 700; overflow-wrap: anywhere; }
-.dt-tpv__text { margin: 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); line-height: 1.5; }
-.dt-tpv__variants { display: flex; flex-wrap: wrap; gap: var(--mat-space-2); }
-.dt-tpv__variant { padding: 4px 12px; min-height: var(--mat-control-h-sm); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius-pill); background: var(--mat-surface); color: var(--mat-text); font: inherit; font-size: var(--mat-fs-sm); font-weight: 600; cursor: pointer; }
-.dt-tpv__variant:hover { background: var(--mat-surface-3); }
+.dt-tpv__status { margin: 0; color: var(--mat-text-muted); }
+.dt-tpv__head { grid-area: 1 / 2; padding: var(--mat-space-5) var(--mat-space-6) 0; }
+/* the name keeps clear of the round button that closes the dialog; the line below it has the whole width */
+.dt-tpv__name { margin: 0; padding-right: var(--mat-space-8); font-size: var(--mat-fs-xl); font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.dt-tpv__meta { margin: var(--mat-space-2) 0 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); }
+@media (min-width: 860px) { .dt-tpv__meta > span { display: block; } }
+@media (max-width: 859px) { .dt-tpv__meta > span + span::before { content: "· "; } }
+.dt-tpv__act { grid-area: 2 / 2; display: flex; gap: var(--mat-space-2); padding: var(--mat-space-5) var(--mat-space-6); }
+.dt-tpv__use { flex: 1 1 auto; }
+.dt-tpv__act [hidden] { display: none; }
+.dt-tpv__more { grid-area: 3 / 2; display: grid; gap: var(--mat-space-3); align-content: start; min-height: 0; padding: 0 var(--mat-space-6) var(--mat-space-6); overflow: hidden auto; position: relative; }
+.dt-tpv__label { margin: 0; font-size: var(--mat-fs-sm); font-weight: 600; }
+.dt-tpv__label > span:first-child { color: var(--mat-text-muted); font-weight: 400; }
+.dt-tpv__variants { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--mat-space-2); }
+.dt-tpv__variant { min-width: 0; padding: 0; border: 0; border-radius: var(--mat-radius); background: transparent; cursor: pointer; }
+.dt-tpv__variantpic { container-type: size; display: grid; place-items: center; aspect-ratio: 1; border-radius: inherit; background: color-mix(in oklab, var(--mat-text) 6%, var(--mat-bg)); }
+.dt-tpv__variant:hover .dt-tpv__variantpic { background: color-mix(in oklab, var(--mat-text) 11%, var(--mat-bg)); }
+.dt-tpv__variant.is-active .dt-tpv__variantpic { box-shadow: inset 0 0 0 2px var(--mat-accent); }
 .dt-tpv__variant:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
-.dt-tpv__variant.is-active { background: var(--mat-accent-soft-strong); border-color: var(--mat-accent); color: var(--mat-accent-text); }
-.dt-tpv__facts { display: grid; gap: var(--mat-space-2); margin: 0; font-size: var(--mat-fs-sm); }
-.dt-tpv__row { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--mat-space-2); }
-.dt-tpv__row dt { color: var(--mat-text-muted); }
-.dt-tpv__row dd { margin: 0; overflow-wrap: anywhere; }
-.dt-tpv__tags { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0; padding: 0; }
-.dt-tpv__tags li { padding: 2px 8px; border-radius: var(--mat-radius-pill); background: var(--mat-surface-3); color: var(--mat-text-muted); font-size: var(--mat-fs-xs); }
-@media (max-width: 899px) {
-  .dt-tpv__body { grid-template-columns: minmax(0, 1fr); }
-  .dt-tpv__side { border-left: 0; border-top: 1px solid var(--mat-border); max-height: none; order: -1; }
-  .dt-tpv__pages { max-height: 60vh; padding: var(--mat-space-3); }
-  .dt-tpv__sheet { max-width: min(100%, calc(48vh * var(--dt-arn, 1))); }
+.dt-tpv__text { margin: var(--mat-space-1) 0 0; color: var(--mat-text-muted); font-size: var(--mat-fs-sm); line-height: 1.5; }
+
+/* a narrow window and a phone: the pages on top (several are swiped), the variants as a row that is swiped too, the button stays at the bottom */
+@media (max-width: 859px) {
+  .dt-tpv__frame { display: flex; flex-direction: column; overflow: hidden auto; }
+  /* it stays at the top right while the dialog scrolls, over the picture: a box without a height of its own */
+  .dt-tpv__close { position: sticky; top: calc(var(--mat-space-3) + var(--mat-safe-top, 0px)); right: auto; flex: none; align-self: flex-end; margin: var(--mat-space-3) calc(var(--mat-space-3) + var(--mat-safe-right, 0px)) calc(-1 * var(--mat-space-3) - 44px) 0; width: 44px; height: 44px; }
+  .dt-tpv__pages { flex: none; display: flex; align-items: center; justify-content: safe center; gap: var(--mat-space-4); height: min(50dvh, 26rem); padding: var(--mat-space-5) var(--mat-space-4); padding-top: calc(var(--mat-space-5) + var(--mat-safe-top, 0px)); overflow: auto hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+  .dt-tpv__pages:has(.dt-tpv__page + .dt-tpv__page) { --dt-room: calc(100cqh - 2rem); }
+  .dt-tpv__page { flex: none; scroll-snap-align: center; width: auto; }
+  .dt-tpv__sheet { width: min(100cqw, calc(var(--dt-room) * var(--dt-arn, 1))); }
+  .dt-tpv__page + .dt-tpv__page .dt-tpv__sheet, .dt-tpv__page:has(+ .dt-tpv__page) .dt-tpv__sheet { width: min(88cqw, calc(var(--dt-room) * var(--dt-arn, 1))); }
+  .dt-tpv__head { flex: none; padding: var(--mat-space-4) var(--mat-space-4) 0; }
+  .dt-tpv__name { padding-right: 0; }
+  .dt-tpv__meta { margin-top: var(--mat-space-1); }
+  .dt-tpv__more { flex: 1 0 auto; padding: var(--mat-space-4); overflow: visible; }
+  .dt-tpv__variants { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--mat-space-4)); padding: 2px var(--mat-space-4); position: relative; }
+  .dt-tpv__variant { flex: 0 0 76px; }
+  .dt-tpv__act { order: 9; flex: none; position: sticky; bottom: 0; z-index: 1; padding: var(--mat-space-3) var(--mat-space-4) calc(var(--mat-space-3) + var(--mat-safe-bottom, 0px)); border-top: 1px solid var(--mat-border); background: var(--mat-surface); }
 }
+@media (prefers-reduced-motion: reduce) { .dt-tg__thumb > .dt-designthumb > :is(img, svg) { animation: none; } }

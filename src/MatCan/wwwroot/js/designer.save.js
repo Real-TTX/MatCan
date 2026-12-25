@@ -58,7 +58,7 @@
       title: 'Das Design wurde inzwischen geändert', icon: 'alert', size: 'sm',
       body: function (body) {
         body.appendChild(D.el('p', { text: 'Jemand hat dieses Design gespeichert, während du daran gearbeitet hast' + (serverRevision ? ' (jetzt Stand ' + serverRevision + ')' : '') + '. Wenn du jetzt speicherst, würden seine Änderungen verloren gehen.' }));
-        body.appendChild(D.el('p', { class: 'mat-muted', text: 'Als Kopie speichern legt deine Fassung als neues Design an. Neu laden verwirft deine Änderungen und zeigt den aktuellen Stand.' }));
+        body.appendChild(D.el('p', { class: 'mat-muted', text: '„Als Kopie speichern“ behält deine Fassung als neues Design, „Neu laden“ verwirft sie.' }));
       },
       buttons: [
         { label: 'Als Kopie speichern', kind: 'primary', value: 'copy' },

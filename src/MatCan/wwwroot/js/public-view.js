@@ -111,7 +111,7 @@
     refs.stage.appendChild(el('div', { class: 'dt-pv-dead__card dt-pv-dead__inline', role: 'alert' }, [
       icon('lock', 'dt-pv-dead__icon'),
       el('h2', { text: 'Dieser Link ist nicht mehr gültig' }),
-      el('p', { class: 'mat-muted', text: message || 'Der Link wurde zurückgesetzt, ist abgelaufen oder wurde abgeschaltet, oder das Design gibt es nicht mehr. Frag die Person, die ihn dir geschickt hat, nach einem neuen Link.' }),
+      el('p', { class: 'mat-muted', text: message || 'Frag die Person, die ihn dir geschickt hat, nach einem neuen Link.' }),
     ]));
   }
 

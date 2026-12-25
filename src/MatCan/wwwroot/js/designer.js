@@ -187,7 +187,9 @@
 
     var loadDesign = D.request('GET', '/api/designs/' + config.id);
     var loadFonts = D.request('GET', '/api/fonts?design=' + encodeURIComponent(config.id)).catch(function () { return { ok: false, data: [] }; });
-    var loadAssets = D.request('GET', '/api/assets?take=500').catch(function () { return { ok: false, data: [] }; });
+    var loadAssets = D.loadAssets();
+    // a design that a click on a format just made starts with the templates of that format: their list is on its way while the rest loads
+    loadDesign.then(function (d) { if (d.ok && d.data.blank) { D.templates.list(); } }, function () { /* handled below */ });
     // the brand kit of the design's area (a design that was only shared with the person gets their own kit)
     var loadBrand = loadDesign.then(function (d) {
       return D.request('GET', '/api/brand' + (d.ok && d.data.spaceId ? '?space=' + encodeURIComponent(d.data.spaceId) : ''));
@@ -204,8 +206,7 @@
       app.fonts = fonts.map(function (f) { return { family: f.family, weight: f.weight, style: f.style, url: f.url }; });
       app.fontIndex = D.buildFontIndex(fonts);
       app.defaultFamily = pickDefaultFamily(app.fontIndex);
-      var assets = results[2].ok ? results[2].data : [];
-      app.setAssets(assets, assets.length < 500);
+      app.setAssets(results[2].list, results[2].complete);
       if (results[3].ok && results[3].data) { app.brand = results[3].data; }
       app.presets = results[4] || [];
       if (design.data.canEdit === false) { config.canEdit = false; app.canEdit = false; }
@@ -222,6 +223,11 @@
         // the images of the design: the ones it uses are loadable for whoever may view it, wherever they live
         return app.resolveAssets('design:' + config.id, app.assetKeysOf(restored ? restored.doc : serverDoc)).then(function () { return restored; });
       }).then(function (restored) {
+        // a click on a format made this design and nothing is on it yet
+        var fresh = design.data.blank === true && config.canEdit && !restored;
+        return (fresh ? D.templates.startWith(config.id, serverDoc) : Promise.resolve(false)).then(function (start) { return { restored: restored, start: start }; });
+      }).then(function (opening) {
+        var restored = opening.restored;
         app.setDocument(restored ? restored.doc : serverDoc);
         D.crop.init(app);
         D.toolbar.init(app, $('#dt-ctx'));
@@ -235,6 +241,7 @@
         // the panel Fotos: its rail entry appears when a catalogue with pictures (besides Mitgeliefert and Uploads) is switched on
         if (D.photos) { D.photos.init(app, config); }
         if (restored) { app.baseRevision = restored.revision; app.markDirty(); }
+        if (opening.start) { D.panels.open('templates', false); }
         rootEl.classList.remove('is-loading');
         refs.loading.hidden = true;
         requestAnimationFrame(function () { D.canvas.fit(); });

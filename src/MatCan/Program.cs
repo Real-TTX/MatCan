@@ -308,7 +308,7 @@ app.MapGet("/llms.txt", (HttpContext http, ConfigStore cfg, SettingStore store) 
     var sb = new StringBuilder();
     sb.AppendLine($"# {(string.IsNullOrWhiteSpace(site.ServiceName) ? "MatCan" : site.ServiceName)}{(string.IsNullOrWhiteSpace(site.Company) ? "" : " – " + site.Company)}");
     sb.AppendLine();
-    sb.AppendLine("> MatCan ist ein Offline-Canva: ein Designer für Etiketten, Karten, Flyer, Poster und Beiträge für soziale Medien mit fertigen Vorlagen. Zusätzlich füllt es ein Design über Platzhalter ({{Name}}) aus Datenlisten: ein Design druckt so viele Etiketten, wie die Datenliste Zeilen hat (Serienbrief-Prinzip).");
+    sb.AppendLine("> MatCan ist ein Offline-Canva: ein Designer für Karten, Flyer, Poster, Etiketten und Beiträge für soziale Medien mit fertigen Vorlagen. Zusätzlich füllt es ein Design über Platzhalter ({{Name}}) aus Datenlisten: ein Design druckt so viele Etiketten, wie die Datenliste Zeilen hat (Serienbrief-Prinzip).");
     sb.AppendLine();
     sb.AppendLine("Die Anwendung ist nicht öffentlich: Designs, Datenlisten, Medien und Einstellungen sind nur für angemeldete Benutzer sichtbar. Auf dieser Website werden keine personenbezogenen Daten veröffentlicht.");
     sb.AppendLine();

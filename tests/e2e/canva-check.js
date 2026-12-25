@@ -631,6 +631,16 @@ async function fresh(page, body) {
   await page.waitForFunction(() => document.querySelectorAll('.dt-tpl__item').length > 0 || /Es gibt noch keine Vorlagen/.test(document.getElementById('dt-panel-body').textContent), null, { timeout: 10000 });
   const tplCount = await page.$$eval('.dt-tpl__item', l => l.length);
   if (tplCount > 0) {
+    // the design is blank: the template comes whole, without a question
+    await page.click('.dt-tpl__item >> nth=0');
+    await page.waitForFunction(() => window.DtDesigner.app.doc.pages[0].elements.length > 0);
+    await idle(page);
+    check('a click on a template in a blank design takes it at once (no dialog)', !(await page.$('dialog[open]')) && (await state(page)).elements.length > 0);
+    await page.keyboard.press('Control+z');
+    await idle(page);
+    check('one undo step gives the blank design back', await page.evaluate(() => window.DtDesigner.isBlankDoc(window.DtDesigner.app.doc)));
+    await page.evaluate(() => window.DtDesigner.app.addElement('rect'));
+    await idle(page);
     await page.click('.dt-tpl__item >> nth=0');
     await page.waitForSelector('dialog[open]');
     const tplDialog = await page.textContent('dialog[open]');

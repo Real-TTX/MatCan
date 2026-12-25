@@ -11,7 +11,7 @@
 
 @if (ro)
 {
-    <div class="mat-alert mat-alert--info" role="note">@Ui.Icon("info")<div class="mat-alert__body">Du darfst diese Datenliste nur ansehen. Zum Bearbeiten braucht dir die Person, der sie gehört, das Recht „Kann bearbeiten“ zu geben.</div></div>
+    <div class="mat-alert mat-alert--info" role="note">@Ui.Icon("info")<div class="mat-alert__body">Du darfst diese Datenliste nur ansehen. Frag die Person, der sie gehört, nach „Kann bearbeiten“.</div></div>
 }
 
 @section TopbarActions {
@@ -35,7 +35,7 @@
             <dt-card title="Datenliste" icon="table">
                 <div class="mat-form__grid">
                     <dt-input for="Input.Name" label="Name" required="true" readonly="@ro" autocomplete="off" full="true" />
-                    <dt-textarea for="Input.Description" label="Beschreibung" rows="3" readonly="@ro" full="true" hint="Wofür ist die Liste da? Zum Beispiel: Käsetheke Herbst, Wochenangebote." />
+                    <dt-textarea for="Input.Description" label="Beschreibung" rows="3" readonly="@ro" full="true" hint="Wofür ist die Liste da? Zum Beispiel: Gästeliste für das Sommerfest." />
                     <dt-switch for="Input.ContainsPersonalData" label="Enthält personenbezogene Daten" disabled="@ro" full="true" hint="Zum Beispiel Namen von Kunden. Die KI-Funktionen lesen solche Listen nur, wenn der Administrator das erlaubt hat." />
                 </div>
             </dt-card>
@@ -131,7 +131,7 @@
                 </div>
             }
             <dt-card title="Export" icon="download">
-                <p>Alle Zeilen als CSV-Datei: Trennzeichen Semikolon, Zeichensatz UTF-8 mit BOM. So öffnet Excel die Datei richtig, und du kannst sie hier wieder einlesen. Die Kopfzeile enthält die Schlüssel der Spalten.</p>
+                <p>Alle Zeilen als CSV-Datei für Excel. Du kannst sie hier wieder einlesen.</p>
                 <div class="mat-btn-row mat-btn-row--plain">
                     <a class="mat-btn mat-btn--secondary" href="@Url.Page("/DataLists/Edit", "Export", new { id = Model.Id })">@Ui.Icon("download")<span>CSV herunterladen</span></a>
                 </div>
@@ -150,7 +150,7 @@
                                 </div>
                                 <span class="mat-error" aria-live="polite">@Html.ValidationMessage("CsvFile")</span>
                             </div>
-                            <dt-textarea name="PasteText" label="oder Text einfügen" rows="6" full="true" value="@Model.PasteText" hint="Kopiere Zellen aus Excel oder Google Tabellen und füge sie hier ein. Trennzeichen (Tabulator, Semikolon, Komma) und Anführungszeichen werden erkannt." />
+                            <dt-textarea name="PasteText" label="oder Text einfügen" rows="6" full="true" value="@Model.PasteText" hint="Kopiere Zellen aus Excel oder Google Tabellen und füge sie hier ein." />
                             <dt-switch name="HasHeader" label="Die erste Zeile enthält die Spaltennamen" value="@(Model.HasHeader ? "true" : "false")" full="true" />
                         </div>
                         <div class="mat-btn-row mat-btn-row--plain">

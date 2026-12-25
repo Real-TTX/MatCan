@@ -38,9 +38,10 @@ public sealed record NavBadge(string Text, string Tone = "accent", string? Label
 
 /// <summary>
 /// An item of the menu. With <see cref="Children"/> it is the parent of a submenu: a button that opens its children, one level deep. <see cref="Primary"/> is the
-/// main action of the app (SHELL-19): the first item, filled with the accent.
+/// main action of the app (SHELL-19): the first item, filled with the accent. <see cref="Also"/> are addresses of pages that have no item of their own (the tabs of a page, the
+/// properties of a design): this item is the active one there.
 /// </summary>
-public sealed record NavItem(string Title, string? Href, string? Icon, NavBadge? Badge = null, IReadOnlyList<NavItem>? Children = null, bool Primary = false)
+public sealed record NavItem(string Title, string? Href, string? Icon, NavBadge? Badge = null, IReadOnlyList<NavItem>? Children = null, bool Primary = false, IReadOnlyList<string>? Also = null)
 {
     public bool IsParent => Children is { Count: > 0 };
 
@@ -67,14 +68,17 @@ public sealed record NavSet(string Id, string Title, string Icon, IReadOnlyList<
 
 public static class Navigation
 {
-    /// <summary>The address of the item that belongs to <paramref name="path"/>: the longest address that is the path or a parent of it.</summary>
+    /// <summary>
+    /// The address of the item that belongs to <paramref name="path"/>: the item with the longest address (its own or one of <see cref="NavItem.Also"/>) that is the path or a parent of it.
+    /// </summary>
     public static string? ActiveHref(IEnumerable<NavSet> menus, string path)
     {
         var normalized = path.Length > 1 ? path.TrimEnd('/') : path;
         return menus.SelectMany(m => m.Pages)
-            .Select(i => i.Href!)
-            .Where(href => href == "/" ? normalized == "/" : normalized == href || normalized.StartsWith(href + "/", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(href => href.Length)
+            .SelectMany(i => (i.Also ?? []).Prepend(i.Href!).Select(address => (Item: i.Href!, Address: address)))
+            .Where(p => p.Address == "/" ? normalized == "/" : normalized.Equals(p.Address, StringComparison.OrdinalIgnoreCase) || normalized.StartsWith(p.Address + "/", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(p => p.Address.Length)
+            .Select(p => p.Item)
             .FirstOrDefault();
     }
 }

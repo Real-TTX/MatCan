@@ -1,0 +1,43 @@
+@page "/Assets/{id:long}"
+@model MatCan.Pages.Assets.ViewModel
+@{
+    var a = Model.Asset;
+    var colours = Model.Motif?.Variants ?? [];
+}
+
+<link rel="stylesheet" href="~/css/assets.css" asp-append-version="true" />
+<div class="dt-stack">
+    <div class="dt-preview dt-preview--asset dt-assetview @LibraryUi.Ground(Model.Colour)">
+        <img src="@a.Url" alt="@a.Name" />
+    </div>
+    @if (colours.Count > 1)
+    {
+        @* the colours are pictures of the motif in each colour, not dots: what it really looks like decides *@
+        <nav class="dt-assetcolours" aria-label="Farben">
+            @foreach (var v in colours)
+            {
+                var current = v.Asset.Id == a.Id;
+                <a class="dt-assetcolour @(current ? "is-current" : "")" href="/Assets/@v.Asset.Id" aria-current="@(current ? "page" : null)">
+                    <span class="dt-thumb dt-assetcolour__pic @LibraryUi.Ground(v.Colour)"><img src="@v.Asset.Url" alt="" loading="lazy" decoding="async" /></span>
+                    <span>@(v.Colour ?? Model.Motif!.Name)</span>
+                </a>
+            }
+        </nav>
+    }
+    @if (Model.Source is { } source && !string.IsNullOrEmpty(source.Attribution))
+    {
+        <p class="dt-assetfacts">@if (!string.IsNullOrEmpty(source.SourceUrl)) { <a href="@source.SourceUrl" target="_blank" rel="noopener noreferrer">@source.Attribution</a> } else { @source.Attribution }</p>
+    }
+</div>
+
+<form method="post" asp-page-handler="Use" asp-route-id="@a.Id">
+    <div class="mat-btn-row">
+        <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("dt:image-plus")<span>In neuem Design verwenden</span></button>
+        <a class="mat-btn mat-btn--secondary" href="@Model.BackHref">@Ui.Icon("back")<span>Zurück</span></a>
+        <a class="mat-btn mat-btn--secondary" href="/media/@Uri.EscapeDataString(a.Key)?download=1">@Ui.Icon("download")<span>Herunterladen</span></a>
+        @if (Model.CanEdit)
+        {
+            <a class="mat-btn mat-btn--secondary" href="/Assets/Edit/@a.Id">@Ui.Icon("edit")<span>Bearbeiten</span></a>
+        }
+    </div>
+</form>

@@ -1,6 +1,7 @@
 using System.Linq.Expressions;
 using MatCan.Core.Documents;
 using MatCan.Core.Media;
+using MatCan.Data;
 using MatCan.Data.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -51,8 +52,19 @@ public sealed record DesignRow
 
     public int TemplateOrder { get; init; }
 
+    /// <summary>The slug of the file a built-in template came from (null for templates people made).</summary>
+    public string? TemplateKey { get; init; }
+
     /// <summary>How many variants the family of a template has (1 for a template without family); filled by the gallery and the start page, not by the queries.</summary>
     public int Variants { get; init; } = 1;
+
+    /// <summary>For the tile of a template (<see cref="TemplateLooks"/>): the main colour of the design ("#c0392b", null = not known) and the proportions of its picture, width / height.</summary>
+    public string? Colour { get; init; }
+
+    public double? Ratio { get; init; }
+
+    /// <summary>All the variants of the family, in their order, when a tile shows them (<see cref="TemplateLogic.WithVariantsAsync"/>); empty otherwise.</summary>
+    public IReadOnlyList<DesignRow> Siblings { get; init; } = [];
 
     public string Size => $"{Services.Fmt.Number((decimal)Width, Width % 1 == 0 ? 0 : 1)} × {Services.Fmt.Number((decimal)Height, Height % 1 == 0 ? 0 : 1)} {Unit}";
 
@@ -66,8 +78,11 @@ public sealed record DesignRevisionRow(int Revision, DateTime Date, string? User
 /// <param name="Changed">False when the document was the stored one already: nothing was written, <paramref name="Revision"/> is the one that was there.</param>
 public sealed record DesignSaved(int Revision, string DocumentJson, IReadOnlyList<string> Warnings, bool Changed = true);
 
-/// <summary>What the designer loads: <c>{ id, name, revision, document, canEdit, canManage, spaceId }</c>; <c>canEdit</c> is false for a design the person may only view.</summary>
-public sealed record DesignLoaded(long Id, string Name, int Revision, string DocumentJson, bool CanEdit, bool CanManage, long? SpaceId, long? FolderId);
+/// <summary>
+/// What the designer loads: <c>{ id, name, revision, document, canEdit, canManage, spaceId, blank }</c>; <c>canEdit</c> is false for a design the person may only view, <c>blank</c> true for one that was
+/// started by a click on a format and not touched yet (the editor offers the templates of the format first).
+/// </summary>
+public sealed record DesignLoaded(long Id, string Name, int Revision, string DocumentJson, bool CanEdit, bool CanManage, long? SpaceId, long? FolderId, bool Blank = false);
 
 /// <summary>Designs: the records, their documents (validated and normalised by the Core), the history and the thumbnails.</summary>
 public static class DesignLogic
@@ -87,10 +102,11 @@ public static class DesignLogic
     }
 
     private static IQueryable<DesignRow> Project(IQueryable<Design> designs)
-        => designs.AsNoTracking().Select(d => new DesignRow { Id = d.Id, Name = d.Name, Category = d.Category, Description = d.Description, IsTemplate = d.IsTemplate, Revision = d.Revision, Width = d.Width, Height = d.Height, Unit = d.Unit, ThumbnailHash = d.ThumbnailHash, SpaceId = d.SpaceId, FolderId = d.FolderId, UpdateDate = d.UpdateDate, TemplateFamily = d.TemplateFamily, TemplateFamilyName = d.TemplateFamilyName, TemplateVariant = d.TemplateVariant, TemplateOccasion = d.TemplateOccasion, TemplateTags = d.TemplateTags, TemplateFormat = d.TemplateFormat, TemplateOrder = d.TemplateOrder });
+        => designs.AsNoTracking().Select(d => new DesignRow { Id = d.Id, Name = d.Name, Category = d.Category, Description = d.Description, IsTemplate = d.IsTemplate, Revision = d.Revision, Width = d.Width, Height = d.Height, Unit = d.Unit, ThumbnailHash = d.ThumbnailHash, SpaceId = d.SpaceId, FolderId = d.FolderId, UpdateDate = d.UpdateDate, TemplateFamily = d.TemplateFamily, TemplateFamilyName = d.TemplateFamilyName, TemplateVariant = d.TemplateVariant, TemplateOccasion = d.TemplateOccasion, TemplateTags = d.TemplateTags, TemplateFormat = d.TemplateFormat, TemplateOrder = d.TemplateOrder, TemplateKey = d.TemplateKey });
 
-    /// <summary>The design as a list row, or null when it does not exist or the person may not see it.</summary>
-    public static async Task<DesignRow?> GetAsync(Biz biz, long id) => await Query(biz).FirstOrDefaultAsync(d => d.Id == id);
+    /// <summary>The design as a list row, or null when it does not exist or the person may not see it. One that is still blank is there too: its own address works.</summary>
+    public static async Task<DesignRow?> GetAsync(Biz biz, long id)
+        => await Access.LevelAsync(biz, ItemKind.Design, id) == AccessLevel.None ? null : await Project(Access.Visible<Design>(biz, blank: true)).FirstOrDefaultAsync(d => d.Id == id);
 
     public static async Task<List<string>> CategoriesAsync(Biz biz)
     {
@@ -105,10 +121,11 @@ public static class DesignLogic
         return await Templates(biz).AsNoTracking().Where(d => d.Category != null && d.Category != "").Select(d => d.Category!).Distinct().OrderBy(c => c).ToListAsync();
     }
 
-    public static async Task<List<Choice>> ChoicesAsync(Biz biz, bool templatesOnly = false)
+    /// <summary>The designs for a select. <paramref name="also"/> is the design the person came from (the editor's "Serie"): it is offered even while it is still blank.</summary>
+    public static async Task<List<Choice>> ChoicesAsync(Biz biz, bool templatesOnly = false, long? also = null)
     {
         biz.RequireSignedIn();
-        var query = Access.Visible<Design>(biz).AsNoTracking();
+        var query = Access.Visible<Design>(biz, blank: true).Where(d => !d.IsBlank || d.Id == also).AsNoTracking();
         if (templatesOnly)
         {
             query = query.Where(d => d.IsTemplate);
@@ -118,25 +135,12 @@ public static class DesignLogic
         return [.. rows.Select(d => new Choice(d.Id, d.Name, $"{Services.Fmt.Number((decimal)d.Width, d.Width % 1 == 0 ? 0 : 1)} × {Services.Fmt.Number((decimal)d.Height, d.Height % 1 == 0 ? 0 : 1)} {d.Unit}"))];
     }
 
-    /// <summary>What the start page counts: designs, templates, data lists, media and fonts.</summary>
-    public sealed record Counts(int Designs, int Templates, int DataLists, int Assets, int Fonts);
-
-    public static async Task<Counts> CountsAsync(Biz biz)
-    {
-        biz.RequireSignedIn();
-        var designs = Access.Visible<Design>(biz);
-        return new Counts(await designs.CountAsync(), await Templates(biz).CountAsync(), await Access.Visible<DataList>(biz).CountAsync(), await Access.Visible<Asset>(biz).CountAsync(), await Access.VisibleInSpaces<Font>(biz).CountAsync());
-    }
-
     /// <summary>The designs worked on last ("Zuletzt bearbeitet" of the start page): the newest first, templates not included (they have their own page).</summary>
     public static async Task<List<DesignRow>> RecentAsync(Biz biz, int take)
         => await Query(biz).Where(d => !d.IsTemplate).OrderByDescending(d => d.UpdateDate).ThenByDescending(d => d.Id).Take(take).ToListAsync();
 
-    /// <summary>
-    /// A few templates for the row on the start page: one per family (its first variant, with the number of variants), the first of each occasion, then the second of each, and so on, until
-    /// <paramref name="take"/> are found, so the row shows the variety (cards, flyers, labels, social media) and not only what comes first in the alphabet.
-    /// </summary>
-    public static async Task<List<DesignRow>> FeaturedTemplatesAsync(Biz biz, int take) => await TemplateLogic.FeaturedAsync(biz, take);
+    /// <summary>The templates of the row on the start page: picked by hand for the month (see <see cref="TemplatePicks"/>), each with the number of variants of its family.</summary>
+    public static async Task<List<DesignRow>> FeaturedTemplatesAsync(Biz biz, int take) => await TemplateLogic.WithVariantsAsync(biz, await TemplatePicks.RowAsync(biz, take, biz.Now));
 
     /// <summary>The designs that are templates, for the gallery of templates (the list builder adds search, filters and paging).</summary>
     public static IQueryable<DesignRow> TemplateQuery(Biz biz) => Project(Templates(biz));
@@ -144,15 +148,20 @@ public static class DesignLogic
     /// <summary>The templates the person may use: the system templates, those of their own areas (personal and teams). A template that was only shared with them is not offered as one.</summary>
     public static IQueryable<Design> Templates(Biz biz) => Access.Visible<Design>(biz, AccessLevel.View, AccessVia.Membership).Where(d => d.IsTemplate);
 
-    /// <summary>What the search of the start page found: own designs and templates whose name, category or description contains the text.</summary>
+    /// <summary>
+    /// What the search of the start page found: own designs whose name, category or description contains the text, and the templates the gallery finds for it (one per family, the best first; as many as were
+    /// asked for, <see cref="TemplateTotal"/> says how many there are).
+    /// </summary>
     public sealed record SearchResult(string Text, IReadOnlyList<DesignRow> Designs, IReadOnlyList<DesignRow> Templates)
     {
+        public int TemplateTotal { get; init; } = Templates.Count;
+
         public bool Empty => Designs.Count == 0 && Templates.Count == 0;
     }
 
     /// <summary>
-    /// Searches designs and templates (case-insensitive, name, category and description). A blank text finds nothing (the start page then shows its normal content).
-    /// At most <paramref name="take"/> of each kind, the newest first.
+    /// Searches designs (case-insensitive, name, category and description; the newest first) and templates (the ranking of the gallery, <see cref="TemplateSearch"/>). A blank text finds nothing (the start
+    /// page then shows its normal content). At most <paramref name="take"/> of each kind.
     /// </summary>
     public static async Task<SearchResult> SearchAsync(Biz biz, string? text, int take = 24)
     {
@@ -169,11 +178,10 @@ public static class DesignLogic
         }
 
         var like = Services.Like.Contains(clean);
-        Expression<Func<DesignRow, bool>> matches = d => EF.Functions.ILike(d.Name, like, "\\") || (d.Category != null && EF.Functions.ILike(d.Category, like, "\\")) || (d.Description != null && EF.Functions.ILike(d.Description, like, "\\"))
-            || (d.TemplateTags != null && EF.Functions.ILike(d.TemplateTags, like, "\\")) || (d.TemplateFamilyName != null && EF.Functions.ILike(d.TemplateFamilyName, like, "\\")) || (d.TemplateOccasion != null && EF.Functions.ILike(d.TemplateOccasion, like, "\\"));
+        Expression<Func<DesignRow, bool>> matches = d => EF.Functions.ILike(d.Name, like, "\\") || (d.Category != null && EF.Functions.ILike(d.Category, like, "\\")) || (d.Description != null && EF.Functions.ILike(d.Description, like, "\\"));
         var designs = await Query(biz).Where(d => !d.IsTemplate).Where(matches).OrderByDescending(d => d.UpdateDate).ThenByDescending(d => d.Id).Take(take).ToListAsync();
-        var templates = await TemplateQuery(biz).Where(matches).OrderBy(d => d.Category).ThenBy(d => d.Name).ThenBy(d => d.Id).Take(take).ToListAsync();
-        return new SearchResult(clean, designs, templates);
+        var gallery = await TemplateLogic.GalleryAsync(biz, new TemplateFilter(Query: clean), 0, take);
+        return new SearchResult(clean, designs, [.. gallery.Families.Select(f => f.Shown with { Siblings = f.Variants })]) { TemplateTotal = gallery.Total };
     }
 
     public static async Task<int> CountAsync(Biz biz)
@@ -217,6 +225,7 @@ public static class DesignLogic
         }
 
         design.IsTemplate = isTemplate;
+        design.IsBlank = false;
         await biz.Db.SaveChangesAsync();
         await biz.Log.LogAsync(isTemplate ? "Design als Vorlage angeboten" : "Design ist keine Vorlage mehr", nameof(Design), id, design.Name);
     }
@@ -228,8 +237,9 @@ public static class DesignLogic
 
     /// <summary>
     /// A new design. <paramref name="SpaceId"/> and <paramref name="FolderId"/> say where it goes (the person must be allowed to write there); without them it goes into their personal area.
+    /// <paramref name="Blank"/>: the person only clicked a format (see <see cref="Design.IsBlank"/>); it never counts for a copy of a template.
     /// </summary>
-    public sealed record NewDesign(string Name, string? Category, string? PresetKey, double? Width, double? Height, string? Unit, long? TemplateId, long? SpaceId = null, long? FolderId = null);
+    public sealed record NewDesign(string Name, string? Category, string? PresetKey, double? Width, double? Height, string? Unit, long? TemplateId, long? SpaceId = null, long? FolderId = null, bool Blank = false);
 
     public static async Task<Design> CreateAsync(Biz biz, NewDesign input)
     {
@@ -291,6 +301,7 @@ public static class DesignLogic
             Unit = document.Unit,
             SpaceId = space,
             FolderId = folder,
+            IsBlank = input.Blank && sourceId is null,
         };
         design.Revisions.Add(new DesignRevision { Revision = 1, DocumentJson = design.DocumentJson });
         biz.Db.Design.Add(design);
@@ -302,9 +313,33 @@ public static class DesignLogic
             await biz.Db.SaveChangesAsync();
         }
 
-        await biz.Log.LogAsync("Design angelegt", nameof(Design), design.Id, design.Name);
+        // a click on a format alone is no event: the log would fill with designs that are gone the next day
+        if (!design.IsBlank)
+        {
+            await biz.Log.LogAsync("Design angelegt", nameof(Design), design.Id, design.Name);
+        }
+
         await ItemLogic.VisitAsync(biz, ItemKind.Design, design.Id);
         return design;
+    }
+
+    /// <summary>
+    /// Something was done with a design that was still blank (it was shared, moved, marked with a star, commented, used in a series): from now on it is a design like any other. Nothing happens to one
+    /// that is not blank. The caller has checked the access; a change of the record itself (the document, the name) clears <see cref="Design.IsBlank"/> with its own save.
+    /// </summary>
+    internal static async Task KeepAsync(DtDbContext db, long id)
+        => await db.Design.Where(d => d.Id == id && d.IsBlank).ExecuteUpdateAsync(s => s.SetProperty(d => d.IsBlank, false));
+
+    /// <summary>
+    /// An editor that stood open on a blank design for longer than the purge waits (a laptop that slept over the weekend) does something with it now, or the person opens the address again because
+    /// the work of an evening without a connection is still in the browser: the record is still there, so it comes back to the person who made it instead of the work being refused with "not found" for
+    /// ever. Only what the purge of the blank designs took, never something a person deleted. Returns whether it came back; <see cref="Access.LevelAsync(Biz, ItemKind, long)"/> calls it.
+    /// </summary>
+    internal static async Task<bool> BringBackBlankAsync(Biz biz, long id)
+    {
+        var uid = biz.User.UserId;
+        return await biz.Db.Design.IgnoreQueryFilters().Where(d => d.Id == id && d.UpdateState == UpdateState.Deleted && d.IsBlank && d.TrashedDate == null && d.CreateUserId == uid)
+            .ExecuteUpdateAsync(s => s.SetProperty(d => d.UpdateState, UpdateState.Updated)) > 0;
     }
 
     /// <summary>The name of a design that was started from a tile or a size and has not been named yet.</summary>
@@ -312,9 +347,10 @@ public static class DesignLogic
 
     /// <summary>
     /// Starts a design with one click: from a format preset (<paramref name="presetKey"/>, e.g. "business-card") or from a custom size, with an empty white page.
-    /// Without a name it is called "Unbenannt – &lt;format&gt;" ("Unbenanntes Design" for a custom size). It goes into the area asked for or the personal area.
+    /// Without a name it is called "Unbenannt – &lt;format&gt;" ("Unbenanntes Design" for a custom size). It goes into the area asked for or the personal area. <paramref name="blank"/> (what the tiles send):
+    /// it shows up in the lists with the first change and goes away by itself without one; a design that was given a name is wanted, so it is never blank.
     /// </summary>
-    public static async Task<Design> CreateFromFormatAsync(Biz biz, string? presetKey, double? width, double? height, string? unit, string? name, long? spaceId = null, long? folderId = null)
+    public static async Task<Design> CreateFromFormatAsync(Biz biz, string? presetKey, double? width, double? height, string? unit, string? name, long? spaceId = null, long? folderId = null, bool blank = false)
     {
         biz.RequireSignedIn();
         var preset = FormatPresets.Find(presetKey);
@@ -323,8 +359,9 @@ public static class DesignLogic
             throw new BizException("Dieses Format kenne ich nicht.", "Input.PresetKey");
         }
 
-        var title = Clean(name, 200) ?? (preset is null ? UnnamedDesign : "Unbenannt – " + preset.ShortName);
-        return await CreateAsync(biz, new NewDesign(title, null, preset?.Key, width, height, unit, null, spaceId, folderId));
+        var given = Clean(name, 200);
+        var title = given ?? (preset is null ? UnnamedDesign : "Unbenannt – " + (blank ? preset.TileName : preset.ShortName));
+        return await CreateAsync(biz, new NewDesign(title, null, preset?.Key, width, height, unit, null, spaceId, folderId, blank && given is null));
     }
 
     /// <summary>
@@ -432,6 +469,7 @@ public static class DesignLogic
         design.Category = Clean(input.Category, 80);
         design.Description = Clean(input.Description, 2000);
         design.IsTemplate = input.IsTemplate;
+        design.IsBlank = false;
         try
         {
             await biz.Db.SaveChangesAsync();
@@ -502,6 +540,7 @@ public static class DesignLogic
         }
 
         design.Name = clean;
+        design.IsBlank = false;
         await biz.Db.SaveChangesAsync();
         await biz.Log.LogAsync("Design umbenannt", nameof(Design), id, clean);
         return clean;
@@ -589,13 +628,13 @@ public static class DesignLogic
             return null;
         }
 
-        var design = await biz.Db.Design.AsNoTracking().Where(d => d.Id == id).Select(d => new { d.Id, d.Name, d.Revision, d.DocumentJson, d.SpaceId, d.FolderId }).FirstOrDefaultAsync();
+        var design = await biz.Db.Design.AsNoTracking().Where(d => d.Id == id).Select(d => new { d.Id, d.Name, d.Revision, d.DocumentJson, d.SpaceId, d.FolderId, d.IsBlank }).FirstOrDefaultAsync();
         if (design is null)
         {
             return null;
         }
 
-        return new DesignLoaded(design.Id, design.Name, design.Revision, DocumentValidator.Current(design.DocumentJson), level >= AccessLevel.Edit, level >= AccessLevel.Manage, design.SpaceId, design.FolderId);
+        return new DesignLoaded(design.Id, design.Name, design.Revision, DocumentValidator.Current(design.DocumentJson), level >= AccessLevel.Edit, level >= AccessLevel.Manage, design.SpaceId, design.FolderId, design.IsBlank);
     }
 
     /// <summary>
@@ -638,6 +677,7 @@ public static class DesignLogic
         await AssetRefs.RequireUsableAsync(biz, keys, await AssetRefs.StoredAsync(biz.Db, ItemKind.Design, id));
 
         design.Revision++;
+        design.IsBlank = false;
         design.DocumentJson = result.Json;
         design.Width = result.Document.Width;
         design.Height = result.Document.Height;

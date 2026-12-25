@@ -811,9 +811,15 @@ internal static class ResizeTestExtensions
 public sealed class FormatTileTests
 {
     [Fact]
-    public void The_tiles_of_the_start_page_are_the_ones_of_the_plan_in_order()
+    public void The_tiles_of_the_start_page_begin_with_what_most_people_make_and_end_with_the_labels()
     {
-        Assert.Equal(["Preisschild", "Etikett", "Regaletikett", "Visitenkarte", "Flyer A5", "Poster A3", "Karte A6", "Instagram-Beitrag", "Instagram-Story", "Präsentation"], FormatPresets.Tiles.Select(p => p.ShortName));
+        Assert.Equal(["Instagram-Beitrag", "Flyer", "Einladung", "Karte", "Visitenkarte", "Poster", "Instagram-Story", "Präsentation", "Preisschild", "Etikett", "Regaletikett"], FormatPresets.Tiles.Select(p => p.TileName));
+        Assert.Equal("A6 Hochformat", FormatPresets.Find("a6-portrait")!.ShortName);
+        Assert.Equal("Etikett rund", FormatPresets.Find("label-round-60")!.TileName);
+        // every tile has its proportions in the style sheet, and they are the true ones
+        var css = File.ReadAllText(Path.Combine(RepoFiles.WwwRoot(), "css", "home.css"));
+        Assert.All(FormatPresets.Tiles.Where(p => p.Width != p.Height), p => Assert.Contains(FormattableString.Invariant($"aspect-ratio: {p.Width} / {p.Height};"), css.Split('\n').Single(l => l.StartsWith($"[data-format=\"{p.Key}\"] .dt-formattile__shape {{", StringComparison.Ordinal))));
+        Assert.All(FormatPresets.Tiles.Where(p => p.Key != "business-card"), p => Assert.Contains($"[data-format=\"{p.Key}\"] {{ --dt-tone:", css));
         var sizes = FormatPresets.Tiles.ToDictionary(p => p.ShortName, p => (p.Width, p.Height, p.Unit));
         Assert.Equal((150d, 100d, "mm"), sizes["Preisschild"]);
         Assert.Equal((100d, 70d, "mm"), sizes["Etikett"]);

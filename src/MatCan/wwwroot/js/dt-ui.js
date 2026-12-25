@@ -1,12 +1,13 @@
 /* MatCan: the small helpers the scripts of the shell share (the file browser, the move dialog, the menu): DOM builders, icons, requests with the antiforgery token, toasts.
    Nothing here builds markup from text: el() sets text through textContent and attributes through setAttribute; icons come from the inline sprites (#dt-i-* of the app, #mat-i-* of the toolkit).
-   window.DtUi = { el, icon, toast, csrf, get, post, upload, problem, plural } */
+   window.DtUi = { el, icon, toast, toastLater, csrf, get, post, upload, imagesOf, onFileDrop, problem, plural } */
 (function () {
   'use strict';
 
   if (window.DtUi) { return; }
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
+  var LATER = 'dt-toasts';
 
   /** el('div', { class: 'x', text: 'hello', on: { click: fn }, 'data-id': 3 }, [children]) */
   function el(tag, props, kids) {
@@ -44,6 +45,21 @@
 
   function toast(message, tone) {
     if (window.MatUi && window.MatUi.toast) { window.MatUi.toast(message, { tone: tone || undefined }); }
+  }
+
+  /** A toast for the page that opens next (the list after an upload): it is kept for this tab of the browser and shown once. */
+  function toastLater(message, tone) {
+    try {
+      var kept = JSON.parse(window.sessionStorage.getItem(LATER) || '[]');
+      kept.push({ message: message, tone: tone || '' });
+      window.sessionStorage.setItem(LATER, JSON.stringify(kept));
+    } catch (e) { /* no storage (a private window): the list shows the result anyway */ }
+  }
+
+  function showKept() {
+    var kept = [];
+    try { kept = JSON.parse(window.sessionStorage.getItem(LATER) || '[]'); window.sessionStorage.removeItem(LATER); } catch (e) { return; }
+    kept.forEach(function (t) { toast(t.message, t.tone); });
   }
 
   /** The sentence for a failed request: the server's message, or one for the status. */
@@ -99,7 +115,42 @@
     });
   }
 
+  /** The images among chosen or dropped files; says what was left out. */
+  function imagesOf(files) {
+    var images = files.filter(function (f) { return /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name || ''); });
+    if (!images.length) { toast('Das sind keine Bilder (PNG, JPG, GIF, WebP oder SVG).', 'warning'); }
+    else if (images.length < files.length) { toast((files.length - images.length) + ' Datei(en) übersprungen: Es sind keine Bilder.', 'warning'); }
+    return images;
+  }
+
+  /**
+   * Files dragged from the computer onto the page, anywhere: on.start() when they come in, on.over(event) while they move, on.end() when they leave or are let go, on.drop(files, event).
+   * The browser must never open a dropped file instead of the app, so the whole document takes them. A dialog lies above the page and has its own places for files (the prompt of the assistant
+   * takes them as attachments): what is dropped there never goes to the page as well.
+   */
+  function onFileDrop(on) {
+    var depth = 0;
+    var hasFiles = function (ev) { var t = ev.dataTransfer && ev.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0; };
+    var taken = function (ev) { return ev.defaultPrevented || !!(ev.target && ev.target.closest && ev.target.closest('dialog, [data-ai-create]')); };
+    document.addEventListener('dragenter', function (ev) { if (!hasFiles(ev)) { return; } var other = taken(ev); ev.preventDefault(); depth++; if (other) { if (on.end) { on.end(); } } else if (on.start) { on.start(); } });
+    document.addEventListener('dragover', function (ev) { if (!hasFiles(ev)) { return; } var other = taken(ev); ev.preventDefault(); if (other) { return; } if (ev.dataTransfer) { ev.dataTransfer.dropEffect = 'copy'; } if (on.over) { on.over(ev); } });
+    document.addEventListener('dragleave', function (ev) { if (!hasFiles(ev)) { return; } depth = Math.max(0, depth - 1); if (depth === 0 && on.end) { on.end(); } });
+    document.addEventListener('drop', function (ev) {
+      if (!hasFiles(ev)) { return; }
+      var other = taken(ev);
+      ev.preventDefault();
+      depth = 0;
+      if (on.end) { on.end(); }
+      if (other) { return; }
+      var files = Array.prototype.slice.call(ev.dataTransfer.files || []);
+      if (files.length) { on.drop(files, ev); }
+    });
+  }
+
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
-  window.DtUi = { el: el, icon: icon, toast: toast, csrf: csrf, get: get, post: post, upload: upload, problem: problem, plural: plural };
+  window.DtUi = { el: el, icon: icon, toast: toast, toastLater: toastLater, csrf: csrf, get: get, post: post, upload: upload, imagesOf: imagesOf, onFileDrop: onFileDrop, problem: problem, plural: plural };
+
+  // the toolkit draws the toasts and may be loaded after this file
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', showKept); } else { showKept(); }
 })();

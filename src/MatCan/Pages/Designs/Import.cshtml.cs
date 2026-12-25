@@ -48,8 +48,7 @@ public sealed class ImportModel(Biz biz) : PageModelBase
 
     private void Prepare()
     {
-        Head("Design importieren", "Lege ein Design aus einer exportierten Datei neu an.", ("Gestalten", null), ("Designs", "/Designs"), ("Importieren", null));
-        ViewData["ActiveHref"] = "/Designs";
+        Head("Design importieren", "Lege ein Design aus einer exportierten Datei neu an.", ("Projekte", "/Projekte"), ("Importieren", null));
         ViewData["Width"] = "narrow";
     }
 }

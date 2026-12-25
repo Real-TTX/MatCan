@@ -167,7 +167,7 @@
                 <dt-summary title="Die Einladung hat nicht geklappt." />
                 <dt-radios for="Input.Mode" label="Wie möchtest du einladen?" items="Model.ModeItems" full="true" />
                 <dt-textarea for="Input.Addresses" label="E-Mail-Adressen" rows="3" full="true" show-if="Input.Mode" show-value="email"
-                             hint="Eine oder mehrere Adressen, getrennt durch Komma oder Zeilenumbruch. Wenn der Mailversand eingerichtet ist, bekommen die Leute eine E-Mail; sonst zeigen wir dir die Links zum Kopieren." />
+                             hint="Mehrere Adressen trennst du mit einem Komma. Ohne Mailversand bekommst du Links zum Kopieren." />
                 <dt-select for="Input.Role" label="Rolle im Team" items="Model.RoleItems" hint="Bearbeiter arbeiten mit, Betrachter sehen nur an." />
                 <dt-select for="Input.Days" label="Gültig für" items="Model.DaysItems" />
                 <dt-input for="Input.MaxUses" label="Wie oft darf der Link benutzt werden?" type="number" min="1" max="100" inputmode="numeric" show-if="Input.Mode" show-value="link" hint="Jede Person, die den Link annimmt, zählt einmal." />

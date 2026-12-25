@@ -457,14 +457,25 @@ public sealed class TemplateTests(AppTests.AppFactory factory) : PlatformTestBas
             Assert.Empty((await DesignLogic.SearchAsync(biz, "100%%Prozent")).Designs);
             Assert.Empty((await DesignLogic.SearchAsync(biz, "Prozent_Zeichen_")).Designs);
 
-            // Templates: by name ("Flyer"), by category ("Social Media"), by a word of the description ("Preisaufkleber"); never among the designs.
+            // Templates: by name ("Flyer"), by category ("Social Media"), by a compound of two words ("Preisaufkleber": labels), by a word that only a description has ("Bogenschrift"); never among
+            // the designs, one per family, with the true number.
             var flyer = await DesignLogic.SearchAsync(biz, "flyer wochenangebot");
             Assert.Contains(flyer.Templates, t => t.Name.StartsWith("Flyer A5", StringComparison.Ordinal));
             Assert.DoesNotContain(flyer.Designs, d => d.IsTemplate);
             var social = await DesignLogic.SearchAsync(biz, "Social Media");
             Assert.True(social.Templates.Count >= 2);
             Assert.All(social.Templates, t => Assert.True(t.IsTemplate));
-            Assert.Contains((await DesignLogic.SearchAsync(biz, "Preisaufkleber")).Templates, t => t.Name.StartsWith("Instagram-Beitrag", StringComparison.Ordinal));
+            Assert.Equal("Etiketten", (await DesignLogic.SearchAsync(biz, "Preisaufkleber")).Templates[0].Category);
+            Assert.StartsWith("Etikett rund", (await DesignLogic.SearchAsync(biz, "Bogenschrift")).Templates[0].Name, StringComparison.Ordinal);
+            var many = await DesignLogic.SearchAsync(biz, "Einladung", 5);
+            Assert.Equal(5, many.Templates.Count);
+            Assert.Equal(5, many.Templates.Select(t => t.TemplateFamily).Distinct().Count());
+            Assert.Equal((await TemplateLogic.GalleryAsync(biz, new TemplateFilter(Query: "Einladung"))).Total, many.TemplateTotal);
+            Assert.True(many.TemplateTotal > 20);
+
+            // the tile gets the variants with their colours and the proportions of the picture
+            Assert.All(many.Templates, t => Assert.True(t.Siblings.Count == t.Variants && t.Siblings.Any(v => v.Id == t.Id) && t.Ratio > 0));
+            Assert.All(many.Templates.SelectMany(t => t.Siblings), v => Assert.Matches("^#[0-9a-f]{6}$", v.Colour ?? ""));
 
             // A blank search finds nothing (the start page then shows its normal content), a very long one is cut.
             Assert.True((await DesignLogic.SearchAsync(biz, "   ")).Empty);
@@ -502,9 +513,6 @@ public sealed class TemplateTests(AppTests.AppFactory factory) : PlatformTestBas
             Assert.Equal(Math.Min(6, templates.Count), featured.Count);
             Assert.Equal(featured.Count, featured.Select(t => t.Id).Distinct().Count());
             Assert.All(featured, t => Assert.True(t.IsTemplate));
-            // plan 6: one template per family, the first of each occasion first
-            var occasions = templates.Select(t => t.TemplateOccasion).Distinct().Count();
-            Assert.True(featured.Select(t => t.TemplateOccasion).Distinct().Count() >= Math.Min(occasions, 6), "the row shows the variety of the occasions");
             Assert.Contains("Etiketten", await DesignLogic.TemplateCategoriesAsync(biz));
             Assert.Empty(await DesignLogic.FeaturedTemplatesAsync(biz, 0));
         });

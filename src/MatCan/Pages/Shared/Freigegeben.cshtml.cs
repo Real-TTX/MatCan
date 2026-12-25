@@ -11,7 +11,7 @@ public sealed class FreigegebenModel(Biz biz) : BrowserPageBase(biz)
     public async Task OnGetAsync()
     {
         View = await BrowserViews.ForSharedAsync(Biz);
-        HeadFor(View, ("Freigegeben", null));
+        HeadFor(View, ("Projekte", "/Projekte"), ("Freigegeben", null));
     }
 }
 
@@ -27,7 +27,7 @@ public sealed class FreigegebenOrdnerModel(Biz biz) : BrowserPageBase(biz)
         }
 
         View = await BrowserViews.ForSharedFolderAsync(Biz, id);
-        HeadFor(View, ("Freigegeben", "/Freigegeben"), (View.Title, null));
+        HeadFor(View, ("Projekte", "/Projekte"), ("Freigegeben", "/Freigegeben"), (View.Title, null));
         return Page();
     }
 }

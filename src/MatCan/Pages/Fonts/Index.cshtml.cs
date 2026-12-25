@@ -1,3 +1,4 @@
+using MatCan.Data.Entities;
 using MatCan.Logic;
 using MatCan.Services;
 using MatCan.UiKit;
@@ -14,12 +15,9 @@ public sealed class IndexModel(Biz biz) : PageModelBase
 
     public TableModel Table { get; private set; } = null!;
 
-    /// <summary>Everybody who is signed in may make things (in their own area), so the buttons that make something new are always there; what a person may do with one item is decided on its page.</summary>
-    public bool CanEdit => true;
-
     public async Task OnGetAsync()
     {
-        Head("Schriften", "Die Schriften, die deine Designs benutzen können. Sie werden von MatCan selbst geliefert, nichts kommt aus dem Internet.", ("Bibliothek", null), ("Schriften", null));
+        Head("Schriften", "Alle Schriften, die du im Designer wählen kannst.", ("Bibliothek", null), ("Schriften", null));
 
         var spec = new ListSpec<FontRow>
         {
@@ -27,7 +25,7 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             Action = "/Fonts",
             Label = "Schriften",
             Noun = "Schriften",
-            SearchPlaceholder = "Name der Schrift ...",
+            SearchPlaceholder = "Schriften suchen",
             Search = (q, text) => q.Where(f => EF.Functions.ILike(f.Family, Like.Contains(text)) || EF.Functions.ILike(f.License, Like.Contains(text))),
             Filters =
             [
@@ -48,6 +46,8 @@ public sealed class IndexModel(Biz biz) : PageModelBase
         var result = await ListBuilder.RunAsync(FontLogic.Query(biz), Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
+        var manageable = await RowRights.LibraryAsync<Font>(biz, result.Items.Select(f => f.Id));
+        HideSubWhenEmpty(Toolbar);
         Table = TableModel.Of("font-table", "Schriften", result.Items,
         [
             (new TableColumn("Schrift"), f => Ui.NameWithSub(f.Family, $"/Fonts/Edit/{f.Id}", FontLabel(f))),
@@ -57,7 +57,11 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             (new TableColumn("Lizenz", HideOnPhone: true), f => string.IsNullOrWhiteSpace(f.License) ? Ui.None() : Ui.Text(f.License)),
             (new TableColumn("Herkunft"), f => f.IsBuiltIn ? Ui.Pill("mitgeliefert", "plain") : Ui.Pill("eigene", "accent")),
         ],
-        f => [new RowAction("edit", CanEdit ? "Bearbeiten" : "Ansehen", $"/Fonts/Edit/{f.Id}")]) with { EmptyIcon = "type", EmptyTitle = "Keine Schriften gefunden" };
+        f => [RowAction.EditOrView(manageable.Contains(f.Id), $"/Fonts/Edit/{f.Id}")]) with
+        {
+            List = Toolbar,
+            First = new FirstItem("type", "Noch keine Schriften", "Lade eine Schriftdatei hoch, dann steht sie im Designer.", "/Fonts/Upload", "Schrift hochladen", "upload"),
+        };
     }
 
     public static string FontLabel(FontRow f) => $"{(f.Weight.Contains(' ') ? "variabel " + f.Weight : f.Weight)} · {(f.Style == "italic" ? "kursiv" : "normal")}";

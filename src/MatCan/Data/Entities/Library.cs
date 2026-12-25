@@ -157,6 +157,12 @@ public class Design : AuditedEntity, ISoftDeletable
     /// <summary>A template is offered in "Neues Design".</summary>
     public bool IsTemplate { get; set; }
 
+    /// <summary>
+    /// Made by a click on a format and nothing done with it yet: no list shows it and the purge takes it after a day (<see cref="Logic.ItemLogic.PurgeBlankAsync"/>), so looking around leaves nothing
+    /// behind. The first real change takes the mark away (<see cref="Logic.DesignLogic.KeepAsync"/>); an older version of the app knows nothing of it (the column has a default).
+    /// </summary>
+    public bool IsBlank { get; set; }
+
     public string DocumentJson { get; set; } = "{}";
 
     /// <summary>

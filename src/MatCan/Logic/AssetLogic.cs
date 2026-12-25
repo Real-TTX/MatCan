@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using MatCan.Core.Documents;
 using MatCan.Core.Media;
 using MatCan.Core.Text;
 using MatCan.Data;
@@ -106,6 +107,16 @@ public static class AssetLogic
         return Access.Visible<Asset>(biz).AsNoTracking().Select(a => new AssetRow { Id = a.Id, Key = a.Key, Name = a.Name, Category = a.Category, Tags = a.Tags, ContentType = a.ContentType, Extension = a.Extension, Width = a.Width, Height = a.Height, SizeBytes = a.SizeBytes, ContentHash = a.ContentHash, IsBuiltIn = a.IsBuiltIn, SpaceId = a.SpaceId, FolderId = a.FolderId, UpdateDate = a.UpdateDate, CreateDate = a.CreateDate, SourceJson = a.SourceJson });
     }
 
+    /// <summary>
+    /// The person's own pictures ("Meine Bilder"): what lies in the areas they belong to. Not what the app ships (<see cref="AssetMotifs"/>), nor what others shared with them (the tab Freigegeben of
+    /// Projekte has that).
+    /// </summary>
+    public static IQueryable<AssetRow> MineQuery(Biz biz)
+    {
+        var mine = Access.MemberSpaces(biz).Select(s => s.Id);
+        return Query(biz).Where(a => a.SpaceId != null && mine.Contains(a.SpaceId.Value));
+    }
+
     public static async Task<AssetRow?> GetAsync(Biz biz, long id)
         => await Query(biz).FirstOrDefaultAsync(a => a.Id == id);
 
@@ -197,6 +208,44 @@ public static class AssetLogic
         var bytes = await biz.Db.Asset.AsNoTracking().Where(a => a.Id == head.Id).Select(a => a.Bytes).FirstAsync();
         return new AssetContent(head.ContentHash, head.ContentType, head.Extension, bytes, builtIn);
     }
+
+    /// <summary>The longest side of a design that is made for a photo: sharp on every screen, and the editor stays quick with a picture from a camera.</summary>
+    private const double PhotoDesignSide = 2000;
+
+    /// <summary>
+    /// A new design with the image on it ("In neuem Design verwenden"), in the personal area: a photo fills a page of its own proportions, a drawing (SVG: a motif, a frame, a flag) stands in the
+    /// middle of a square one.
+    /// </summary>
+    public static async Task<Design> NewDesignAsync(Biz biz, long id)
+    {
+        var asset = await GetAsync(biz, id) ?? throw new NotFoundException();
+        double width = 1080, height = 1080;
+        var photo = asset.Extension != "svg" && asset.Width is > 0 && asset.Height is > 0;
+        if (photo)
+        {
+            double w = asset.Width!.Value, h = asset.Height!.Value;
+            var scale = Math.Min(1, PhotoDesignSide / Math.Max(w, h));
+            var (min, max) = DesignLogic.SizeLimits("px");
+            width = Math.Clamp(Math.Round(w * scale), min, max);
+            height = Math.Clamp(Math.Round(h * scale), min, max);
+        }
+
+        var margin = photo ? 0 : width * .15;
+        var image = new ImageElement
+        {
+            Id = "bild", Name = asset.Name, X = margin, Y = margin, W = width - 2 * margin, H = height - 2 * margin, Source = new SourceDef(asset.Key, null), Fit = photo ? "cover" : "contain",
+        };
+        var design = await DesignLogic.CreateAsync(biz, new DesignLogic.NewDesign(asset.Name, null, null, width, height, "px", null));
+        var document = DocumentValidator.Create(width, height, "px");
+        document = document with { Pages = [document.Pages[0] with { Elements = [image] }] };
+        // one entry in the history: "empty" and "with the picture" were one click
+        await DesignLogic.SaveDocumentAsync(biz, design.Id, design.Revision, DocumentValidator.ToJson(document), joinRevision: design.Revision);
+        return design;
+    }
+
+    /// <summary>The categories of the person's own pictures.</summary>
+    public static async Task<List<string>> MineCategoriesAsync(Biz biz)
+        => await MineQuery(biz).Select(a => a.Category).Distinct().OrderBy(c => c).ToListAsync();
 
     public static async Task<List<string>> UsedCategoriesAsync(Biz biz)
         => await Query(biz).Select(a => a.Category).Distinct().OrderBy(c => c).ToListAsync();
@@ -379,7 +428,7 @@ public static class AssetLogic
             }
         }
 
-        await biz.Log.LogAsync("Medium hochgeladen", nameof(Asset), asset.Id, $"{asset.Key} ({asset.ContentType}, {Services.Fmt.FileSize(asset.SizeBytes)})");
+        await biz.Log.LogAsync("Bild hochgeladen", nameof(Asset), asset.Id, $"{asset.Key} ({asset.ContentType}, {Services.Fmt.FileSize(asset.SizeBytes)})");
         return new AssetUploadResult(fileName, await GetAsync(biz, asset.Id), null, prepared.Cleaned);
     }
 
@@ -400,7 +449,7 @@ public static class AssetLogic
         var key = NormalizeKey(input.Key) ?? throw new BizException("Der Schlüssel darf nur Kleinbuchstaben, Ziffern, Bindestrich und Unterstrich enthalten (höchstens 64 Zeichen).", "Input.Key");
         if (await biz.Db.Asset.AnyAsync(a => a.Key == key && a.Id != id))
         {
-            throw new BizException("Diesen Schlüssel hat schon ein anderes Medium.", "Input.Key");
+            throw new BizException("Diesen Schlüssel hat schon ein anderes Bild.", "Input.Key");
         }
 
         var name = (input.Name ?? "").Trim();
@@ -414,7 +463,7 @@ public static class AssetLogic
         asset.Category = CleanCategory(input.Category);
         asset.Tags = CleanTags(input.Tags);
         await biz.Db.SaveChangesAsync();
-        await biz.Log.LogAsync("Medium geändert", nameof(Asset), asset.Id, asset.Key);
+        await biz.Log.LogAsync("Bild geändert", nameof(Asset), asset.Id, asset.Key);
         return (await GetAsync(biz, id))!;
     }
 
@@ -442,7 +491,7 @@ public static class AssetLogic
         // another file is no longer the picture a catalogue gave: its credit does not apply any more
         asset.SourceJson = null;
         await biz.Db.SaveChangesAsync();
-        await biz.Log.LogAsync("Medium ersetzt", nameof(Asset), asset.Id, asset.Key);
+        await biz.Log.LogAsync("Bild ersetzt", nameof(Asset), asset.Id, asset.Key);
         return ((await GetAsync(biz, id))!, prepared.Cleaned);
     }
 
@@ -466,7 +515,7 @@ public static class AssetLogic
             await ItemLogic.TrashAsync(biz, [new ItemRef(ItemKind.Asset, id)]);
         }
 
-        await biz.Log.LogAsync("Medium gelöscht", nameof(Asset), asset.Id, asset.Key);
+        await biz.Log.LogAsync("Bild gelöscht", nameof(Asset), asset.Id, asset.Key);
     }
 
     // ------------------------------------------------------------------------------------------------ usage

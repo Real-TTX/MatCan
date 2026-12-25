@@ -591,7 +591,7 @@ public sealed class FormatPresetTests
         Assert.True(FormatPresets.All.Select(p => p.Group).Distinct().Count() >= 6);
         Assert.Equal(FormatPresets.All.Count(p => !FormatPresets.IsTile(p.Key)), FormatPresets.All.Where(p => !FormatPresets.IsTile(p.Key)).Select(p => p.Key).Distinct().Count());
         // the tiles of the start page stay few
-        Assert.Equal(10, FormatPresets.Tiles.Count);
+        Assert.Equal(11, FormatPresets.Tiles.Count);
     }
 
     [Fact]

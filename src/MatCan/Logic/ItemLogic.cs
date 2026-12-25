@@ -1,3 +1,4 @@
+using MatCan.Core.Documents;
 using MatCan.Data;
 using MatCan.Data.Entities;
 using Microsoft.EntityFrameworkCore;
@@ -446,6 +447,10 @@ public static class ItemLogic
         {
             biz.Db.Star.Add(new Star { UserId = uid, ItemKind = kind, ItemId = id });
             await SaveIgnoringDuplicateAsync(biz.Db);
+            if (kind == ItemKind.Design)
+            {
+                await DesignLogic.KeepAsync(biz.Db, id);
+            }
         }
         else if (!on && existing is not null)
         {
@@ -544,7 +549,7 @@ public static class ItemLogic
 
             var changed = item.Kind switch
             {
-                ItemKind.Design => await biz.Db.Design.Where(d => d.Id == item.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.SpaceId, space).SetProperty(d => d.FolderId, folder)),
+                ItemKind.Design => await biz.Db.Design.Where(d => d.Id == item.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.SpaceId, space).SetProperty(d => d.FolderId, folder).SetProperty(d => d.IsBlank, false)),
                 ItemKind.DataList => await biz.Db.DataList.Where(d => d.Id == item.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.SpaceId, space).SetProperty(d => d.FolderId, folder)),
                 ItemKind.OutputJob => await biz.Db.OutputJob.Where(d => d.Id == item.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.SpaceId, space).SetProperty(d => d.FolderId, folder)),
                 _ when keepsSource => await biz.Db.Asset.Where(d => d.Id == item.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.SpaceId, space).SetProperty(d => d.FolderId, folder)),
@@ -956,6 +961,8 @@ public static class ItemLogic
     /// </summary>
     internal static async Task TransferSpaceContentAsync(DtDbContext db, long fromSpaceId, long toSpaceId, string wrapperName)
     {
+        // what the person only clicked open is nothing to hand over (it would make a folder that looks empty)
+        await PurgeBlankAsync(db, db.Design.Where(d => d.SpaceId == fromSpaceId));
         var any = await db.Folder.AnyAsync(f => f.SpaceId == fromSpaceId) || await db.Design.AnyAsync(d => d.SpaceId == fromSpaceId) || await db.DataList.AnyAsync(d => d.SpaceId == fromSpaceId)
             || await db.OutputJob.AnyAsync(d => d.SpaceId == fromSpaceId) || await db.Asset.AnyAsync(d => d.SpaceId == fromSpaceId) || await db.Font.AnyAsync(d => d.SpaceId == fromSpaceId)
             || await db.SheetLayout.AnyAsync(d => d.SpaceId == fromSpaceId);
@@ -1018,4 +1025,44 @@ public static class ItemLogic
         await db.ItemVisit.Where(v => v.LastOpenedDate < olderThan.AddDays(-60)).ExecuteDeleteAsync();
         return count;
     }
+
+    /// <summary>
+    /// Deletes for good the designs that were started by a click on a format before <paramref name="olderThan"/> and never touched (<see cref="Design.IsBlank"/>); one that was opened again since then
+    /// has its day from there. Nobody is acting: the trash purger calls it. Returns how many went.
+    /// </summary>
+    public static async Task<int> PurgeBlankAsync(DtDbContext db, DateTime olderThan)
+        => await PurgeBlankAsync(db, db.Design.Where(d => d.CreateDate < olderThan && !db.ItemVisit.Any(v => v.ItemKind == ItemKind.Design && v.ItemId == d.Id && v.LastOpenedDate >= olderThan)));
+
+    private static async Task<int> PurgeBlankAsync(DtDbContext db, IQueryable<Design> designs)
+    {
+        var count = 0;
+        foreach (var id in await designs.Where(d => d.IsBlank).OrderBy(d => d.Id).Select(d => d.Id).ToListAsync())
+        {
+            // the lock of the saves: a first change that arrives right now is either seen here or waits until the design is gone (and brings it back, DesignLogic.SaveDocumentAsync)
+            await using var turn = await ItemLock.AcquireAsync(db, ItemKind.Design, id);
+            var found = await db.Design.Where(d => d.Id == id && d.IsBlank).Select(d => new { d.DocumentJson, d.Revision, d.Name }).FirstOrDefaultAsync();
+            if (found is not null)
+            {
+                // the mark is only a mark: a document with something in it is somebody's work, and so is one that was saved or named by a version of the app that does not know the mark (a way back
+                // to the version before, and forward again)
+                if (found.Revision > 1 || !AiAgentLogic.IsPlaceholderName(found.Name) || HasContent(found.DocumentJson))
+                {
+                    await DesignLogic.KeepAsync(db, id);
+                }
+                else
+                {
+                    await PurgeKindAsync(db, ItemKind.Design, [id]);
+                    count++;
+                }
+            }
+
+            await turn.CommitAsync();
+        }
+
+        return count;
+    }
+
+    /// <summary>Whether somebody put something into a document: an element or a field. One that cannot be read counts as filled (it is never deleted by a guess).</summary>
+    private static bool HasContent(string json)
+        => DocumentValidator.Parse(json) is not { } doc || doc.Fields.Count > 0 || doc.Pages.Any(p => p.Elements.Count > 0);
 }

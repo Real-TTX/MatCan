@@ -10,6 +10,6 @@ public sealed class IndexModel(Biz biz) : BrowserPageBase(biz)
     public async Task OnGetAsync()
     {
         View = await BrowserViews.ForTrashAsync(Biz);
-        HeadFor(View, ("Papierkorb", null));
+        HeadFor(View, ("Projekte", "/Projekte"), ("Papierkorb", null));
     }
 }

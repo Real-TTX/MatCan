@@ -27,7 +27,7 @@ public sealed class RunAdhocModel(Biz biz) : PageModelBase
             return NotFound();
         }
 
-        Head($"Einzeldruck: {design.Name}", null, ("Gestalten", null), ("Designs", "/Designs"), (design.Name, $"/Designs/{design.Id}"), ("Einzeldruck", null));
+        Head($"Einzeldruck: {design.Name}", null, ("Projekte", "/Projekte"), (design.Name, $"/Designs/{design.Id}/Designer"), ("Einzeldruck", null));
         View = new RunView(design.Name, "/api/outputs/adhoc", null, true, $"/Designs/{design.Id}/{(From == "editor" ? "Designer" : "Print")}");
         return Page();
     }

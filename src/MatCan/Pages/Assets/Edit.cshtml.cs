@@ -5,7 +5,10 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace MatCan.Pages.Assets;
 
-/// <summary>One medium: preview, key, name, category and tags; the file (replace it, see what it is); where it is used.</summary>
+/// <summary>
+/// The form of a picture for the person who may change it: name, category, tags, and the key data lists use; the file (replace it, see what it is); where it is used. Everybody else is sent to
+/// the page that shows it (<c>/Assets/{id}</c>): a form that is locked helps nobody.
+/// </summary>
 [RequestSizeLimit(60_000_000)]
 [RequestFormLimits(MultipartBodyLengthLimit = 60_000_000)]
 public sealed class EditModel(Biz biz) : PageModelBase
@@ -48,14 +51,21 @@ public sealed class EditModel(Biz biz) : PageModelBase
 
     public List<SelectListItem> CategoryItems { get; private set; } = [];
 
+    public string BackHref => Asset.SpaceId is null ? UiKit.AssetTabs.BuiltInUrl : "/Assets";
+
     /// <summary>The person manages the image (its area, or an administrator for a built-in one): only they change or delete it.</summary>
-    public bool CanEdit { get; private set; }
+    private bool CanEdit { get; set; }
 
     public async Task<IActionResult> OnGetAsync()
     {
         if (!await LoadAsync())
         {
             return NotFound();
+        }
+
+        if (!CanEdit)
+        {
+            return RedirectToPage("/Assets/View", new { id = Id });
         }
 
         Input = new InputModel { Key = Asset.Key, Name = Asset.Name, Category = Asset.Category, Tags = Asset.Tags };
@@ -76,14 +86,14 @@ public sealed class EditModel(Biz biz) : PageModelBase
 
         try
         {
-            var message = "Das Medium ist gespeichert.";
+            var message = "Das Bild ist gespeichert.";
             if (NewFile is { Length: > 0 } file)
             {
                 await using var stream = file.OpenReadStream();
                 using var buffer = new MemoryStream();
                 await stream.CopyToAsync(buffer, HttpContext.RequestAborted);
                 var replaced = await AssetLogic.ReplaceFileAsync(biz, Id, buffer.ToArray());
-                message = replaced.Cleaned.Count > 0 ? "Das Medium ist gespeichert. Die neue Datei wurde bereinigt: " + string.Join(", ", replaced.Cleaned.Take(5)) + "." : "Das Medium ist gespeichert, die Datei ist ersetzt.";
+                message = replaced.Cleaned.Count > 0 ? "Das Bild ist gespeichert. Die neue Datei wurde bereinigt: " + string.Join(", ", replaced.Cleaned.Take(5)) + "." : "Das Bild ist gespeichert, die Datei ist ersetzt.";
             }
 
             await AssetLogic.UpdateAsync(biz, Id, new AssetLogic.AssetInput(Input.Key, Input.Name, Input.Category, Input.Tags));
@@ -103,7 +113,7 @@ public sealed class EditModel(Biz biz) : PageModelBase
         try
         {
             await AssetLogic.DeleteAsync(biz, Id);
-            Flash("Das Medium ist gelöscht.");
+            Flash("Das Bild ist gelöscht.");
             return RedirectToPage("/Assets/Index");
         }
         catch (BizException ex)
@@ -127,7 +137,8 @@ public sealed class EditModel(Biz biz) : PageModelBase
         Source = CatalogLogic.SourceOf(CatalogLogic.Svc(biz).Registry, asset.Key, asset.Name, asset.SourceJson);
         var categories = AssetLogic.Categories.Union(await AssetLogic.UsedCategoriesAsync(biz));
         CategoryItems = [.. categories.Select(c => new SelectListItem(c, c))];
-        Head(asset.Name, null, ("Bibliothek", null), ("Uploads & Medien", "/Assets"), (asset.Name, null));
+        (string, string?)[] crumbs = asset.SpaceId is null ? [("Bibliothek", null), ("Bilder", "/Assets"), ("Mitgeliefert", BackHref), (asset.Name, null)] : [("Bibliothek", null), ("Bilder", "/Assets"), (asset.Name, null)];
+        Head(asset.Name, null, crumbs);
         ViewData["Width"] = "narrow";
         ViewData["ActiveHref"] = "/Assets";
         return true;

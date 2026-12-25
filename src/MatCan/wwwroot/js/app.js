@@ -11,6 +11,22 @@
   var toast = function (message, tone) { if (window.MatUi && window.MatUi.toast) { window.MatUi.toast(message, { tone: tone || 'danger' }); } };
 
 
+  // ================================================================================================ the menu
+
+  // A menu that is longer than the screen (many teams, a small window) starts at its top: scroll it so that the current item can be seen. The row of tabs on a phone works the same way, sideways.
+  var menuBox = $('.mat-nav__scroll:not([hidden])');
+  var menuItem = menuBox && $('.mat-nav__item.is-active', menuBox);
+  if (menuItem) {
+    var menuFrame = menuBox.getBoundingClientRect();
+    var itemFrame = menuItem.getBoundingClientRect();
+    if (itemFrame.top < menuFrame.top || itemFrame.bottom > menuFrame.bottom) { menuBox.scrollTop += itemFrame.top - menuFrame.top - (menuFrame.height - itemFrame.height) / 2; }
+  }
+  $$('.dt-linktabs').forEach(function (row) {
+    var tab = $('.mat-tab.is-active', row);
+    if (!tab || row.scrollWidth <= row.clientWidth) { return; }
+    row.scrollLeft += tab.getBoundingClientRect().left - row.getBoundingClientRect().left - (row.clientWidth - tab.offsetWidth) / 2;
+  });
+
   // ================================================================================================ the installed app
 
   // The colour of the status bar follows the theme the person chose in the app (the meta tags follow the system by themselves).

@@ -62,7 +62,7 @@ public sealed class ShellFactory(ICurrentUser user, IHttpContextAccessor accesso
         var theme = principal?.FindFirst(AppClaims.Theme)?.Value;
         IReadOnlyList<SpaceRow> spaces = user.UserId is not null ? await SpaceLogic.MySpacesAsync(biz) : [];
 
-        var menus = new List<NavSet> { WorkMenu(spaces, user.UserId is not null && SpaceLogic.MayCreateTeam(biz)) };
+        var menus = new List<NavSet> { WorkMenu(spaces) };
         if (user.IsAdmin)
         {
             menus.Add(AdminMenu(await UserLogic.PendingCountAsync(biz)));
@@ -92,52 +92,31 @@ public sealed class ShellFactory(ICurrentUser user, IHttpContextAccessor accesso
     };
 
     /// <summary>
-    /// The main menu (docs/PLAN-PLATFORM.md section 1.19): "Design erstellen" (primary action; it opens the dialog with the format tiles, the link goes to the page of the same name), Start,
-    /// Projekte, Freigegeben, Mit Stern; the group Teams (one entry per team of the person, then "Alle Teams"); Gestalten (Vorlagen, Designs); Bibliothek; the group "Serien (Zusatz)" with the
-    /// features that fill a design from data; and at the end the Papierkorb.
+    /// The main menu. It is short on purpose: at 1440 x 900 with one team everything fits without scrolling. "Design erstellen" (primary action; it opens the dialog with the format tiles, the link
+    /// goes to the page of the same name), Start, Projekte, Vorlagen; the group Teams (one entry per team of the person, then "Alle Teams", where a new one is made); Bibliothek. What belongs
+    /// together is ONE item with tabs on its pages (<see cref="ProjectTabs"/>, <see cref="SeriesTabs"/>): their addresses stand in <see cref="NavItem.Also"/>, so the item is marked there too.
     /// </summary>
-    private static NavSet WorkMenu(IReadOnlyList<SpaceRow> spaces, bool mayCreateTeam)
+    private static NavSet WorkMenu(IReadOnlyList<SpaceRow> spaces)
     {
-        var start = new List<NavItem>
-        {
-            // every member makes designs (in their own area or a team's)
-            new("Design erstellen", "/Designs/Create", "plus", Primary: true),
-            new("Start", "/", "dashboard"),
-            new("Projekte", "/Projekte", "folder"),
-            new("Freigegeben", "/Freigegeben", "dt:share-2"),
-            new("Mit Stern", "/Mit-Stern", "star"),
-        };
         var teams = spaces.Where(s => s.Kind == SpaceKind.Team && !string.IsNullOrEmpty(s.Slug)).Select(s => new NavItem(s.Name, $"/Teams/{s.Slug}/Projekte", "users")).ToList();
-        if (mayCreateTeam)
-        {
-            teams.Add(new NavItem("Team erstellen", "/Teams/Create", "plus"));
-        }
-
         teams.Add(new NavItem("Alle Teams", "/Teams", "dt:users-round"));
         return new NavSet("main", "Gestalten", "palette",
         [
-            new(null, start),
-            new("Teams", teams),
-            new("Gestalten",
+            new(null,
             [
+                // every member makes designs (in their own area or a team's)
+                new("Design erstellen", "/Designs/Create", "plus", Primary: true),
+                new("Start", "/", "dashboard"),
+                new("Projekte", "/Projekte", "folder", Also: ["/Freigegeben", "/Mit-Stern", "/Papierkorb", "/Designs"]),
                 new("Vorlagen", "/Templates", "template"),
-                new("Designs", "/Designs", "layers"),
             ]),
+            new("Teams", teams),
             new("Bibliothek",
             [
-                new("Uploads & Medien", "/Assets", "image"),
+                new("Bilder", "/Assets", "image"),
                 new("Marke", "/Brand", "palette"),
                 new("Schriften", "/Fonts", "type"),
-            ]),
-            new("Serien (Zusatz)",
-            [
-                new("Datenlisten", "/DataLists", "table"),
-                new("Serienausgaben", "/Outputs", "dt:printer"),
-                new("Druckbögen", "/Sheets", "dt:tags"),
-            ]),
-            new("Aufräumen",
-            [
-                new("Papierkorb", "/Papierkorb", "trash"),
+                new("Serien", "/DataLists", "dt:file-stack", Also: ["/Outputs", "/Sheets"]),
             ]),
         ]);
     }

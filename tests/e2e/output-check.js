@@ -202,10 +202,9 @@ const runFacts = page => page.evaluate(() => {
   current = 'menu: ';
   await page.goto(base + '/');
   const menuItems = await page.$$eval('.mat-nav a', links => links.map(a => ({ text: a.textContent.trim(), href: a.getAttribute('href') })));
-  const outputsAt = menuItems.findIndex(i => i.href === '/Outputs');
-  const sheetsAt = menuItems.findIndex(i => i.href === '/Sheets');
-  check('Serienausgaben is in the menu, right above Druckbögen', outputsAt >= 0 && sheetsAt === outputsAt + 1, JSON.stringify(menuItems.slice(outputsAt - 1, sheetsAt + 1)));
-  check('the menu item has an icon', (await page.$$eval('.mat-nav a[href="/Outputs"] svg use', uses => uses.length)) === 1);
+  // Datenlisten, Serienausgaben and Druckbögen are one item; the pages have the tabs
+  check('the menu has one item "Serien" and none for its three lists', menuItems.filter(i => i.text === 'Serien' && i.href === '/DataLists').length === 1 && !menuItems.some(i => i.href === '/Outputs' || i.href === '/Sheets'), JSON.stringify(menuItems));
+  check('the menu item has an icon', (await page.$$eval('.mat-nav a[href="/DataLists"] svg use', uses => uses.length)) === 1);
 
   // ---------------------------------------------------------------------------------------- 1. the demo design and its list
   current = 'setup: ';
@@ -228,7 +227,7 @@ const runFacts = page => page.evaluate(() => {
   check('the table of rows is hidden until "Ausgewählte Zeilen" is chosen', !(await page.isVisible('[data-dt-rowpick]')));
   await radio(page, 'Input.RowSelection', 'Selected');
   await page.waitForSelector('[data-dt-rowpick] tbody tr');
-  check('the table shows the four rows with the key columns', (await page.$$eval('[data-dt-rowpick] tbody tr', r => r.length)) === 4 && (await page.textContent('[data-dt-rowpick] tbody tr:nth-child(1)')).includes('Geifertshofen'));
+  check('the table shows the four rows with the key columns', (await page.$$eval('[data-dt-rowpick] tbody tr', r => r.length)) === 4 && (await page.textContent('[data-dt-rowpick] tbody tr:nth-child(1)')).includes('Musterhausen'));
   check('nothing is chosen yet: 0 labels', /Das ergibt 0 Etiketten/.test(await page.textContent('[data-dt-count-text]')));
   await page.check('[data-dt-rowpick] tbody tr:nth-child(2) input[type=checkbox]');
   await page.check('[data-dt-rowpick] tbody tr:nth-child(3) input[type=checkbox]');
@@ -568,7 +567,10 @@ const runFacts = page => page.evaluate(() => {
   await page.goto(base + '/Assets/Upload');
   await page.setInputFiles('#Files', [{ name: logoKey + '.png', mimeType: 'image/png', buffer: logoA }]);
   await Promise.all([page.waitForNavigation(), page.click('button[type=submit].mat-btn--primary')]);
-  const logoId = idOf(page.url(), /Assets\/Edit\/(\d+)/);
+  // an upload leads back to the pictures, the new one first; the key is only on its own page
+  check('one uploaded picture leads back to "Bilder"', new URL(page.url()).pathname === '/Assets', page.url());
+  const logoId = idOf(await page.getAttribute('.dt-assetgrid a >> nth=0', 'href'), /Assets\/Edit\/(\d+)/);
+  await page.goto(`${base}/Assets/Edit/${logoId}`);
   check('the test logo was uploaded under its key', (await page.inputValue('#Input_Key')) === logoKey, await page.inputValue('#Input_Key'));
   const fontBytes = Buffer.concat([fs.readFileSync(fontFile), Buffer.from([0])]);
   await page.goto(base + '/Fonts/Upload');
@@ -716,7 +718,7 @@ const runFacts = page => page.evaluate(() => {
   check('the single print fits a phone (no sideways scroll)', (await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) <= 2);
   await shot(phone, 'print-form-390.png', { fullPage: true });
   await phone.goto(base + '/');
-  check('the search button of the start page has a name although its text is hidden on a phone', (await phone.locator('.dt-start__search').getByRole('button', { name: 'Suchen', exact: true }).count()) === 1);
+  check('the search of the start page has a name on a phone and needs no button (Enter searches)', (await phone.locator('.dt-start__search').getByRole('searchbox', { name: 'Suchen', exact: true }).count()) === 1 && (await phone.locator('.dt-start__search button').count()) === 0);
   await phoneContext.close();
 
   await page.goto(base + '/Outputs?q=' + encodeURIComponent(stamp));

@@ -4,6 +4,8 @@
 //     the name keeps its margin to the border. Screenshots of all six labels go to the temp folder: LOOK at them when the layout changes.
 //  2. The seeded records (skipped with a note when somebody deleted the demo): the template is in the list of templates, the list has six rows, the output job runs
 //     (two A4 landscape sheets, six labels).
+//  3. What a new account starts with: the folder "Beispiele" with four designs of its own. The check makes an account and deletes it again; it opens every example, and compares the picture that is
+//     delivered with the example (tools/examples-build.js) with what the engine draws today.
 //
 //   cd tests/e2e && npm install
 //   node demo-check.js [base url, default http://localhost:3043] [--out <folder for the screenshots, default: the temp folder>]
@@ -14,7 +16,7 @@ const lib = require('./lib.js');
 const { demoDocument, demoRowsAll, demoMeta } = require('./demo-label.js');
 
 const args = process.argv.slice(2);
-const { base, problems, watch, launch, newContext, login, ensureAccounts } = lib(args);
+const { base, problems, PASSWORD, watch, launch, newContext, login, ensureAccounts } = lib(args);
 const outIndex = args.indexOf('--out');
 const outDir = path.resolve(outIndex >= 0 ? args[outIndex + 1] : path.join(os.tmpdir(), 'matcan-demo-check'));
 
@@ -115,9 +117,9 @@ async function measure(page, doc, rows) {
     check(label + 'the price keeps clear of the region line and the dotted rows', g('Preis | Region') >= 1.5, `Region ${g('Preis | Region')}`);
     const name = row.boxes.Name;
     check(label + 'the name keeps at least 4 mm to the left and right edge of the label', name && name[0] >= 4 && m.width - name[2] >= 4, JSON.stringify(name));
-    const logoA = row.boxes['Logo: Käse'], logoB = row.boxes['Logo: Schneider'];
+    const logoA = row.boxes['Logo: Wiesen'], logoB = row.boxes['Logo: Grund'];
     const logoGap = logoB[0] - logoA[2];
-    check(label + 'KÄSE and SCHNEIDER sit next to each other with a small gap (0.3 .. 2.5 mm)', logoGap >= 0.3 && logoGap <= 2.5 && Math.abs(logoA[1] - logoB[1]) < 2, `gap ${logoGap.toFixed(1)}`);
+    check(label + 'WIESEN and GRUND sit next to each other with a small gap (0.3 .. 2.5 mm)', logoGap >= 0.3 && logoGap <= 2.5 && Math.abs(logoA[1] - logoB[1]) < 2, `gap ${logoGap.toFixed(1)}`);
     check(label + 'the logo keeps 2.5 mm to the border', logoB[2] <= m.width - 2.5 && logoB[0] > 0, JSON.stringify(logoB));
     const everything = Object.values(row.boxes).filter(Boolean);
     check(label + 'nothing leaves the label (2 mm margin)', everything.every(b => b[0] >= 2 && b[1] >= 2 && b[2] <= m.width - 2 && b[3] <= m.height - 2), JSON.stringify(Object.entries(row.boxes).filter(([, b]) => b && (b[0] < 2 || b[1] < 2 || b[2] > m.width - 2 || b[3] > m.height - 2))));
@@ -183,6 +185,77 @@ async function measure(page, doc, rows) {
       check('the output job runs: six labels on two sheets', run.state === 'ready' && run.labels === 6 && run.pages === 2 && run.drawn === 6, JSON.stringify(run));
     }
   }
+
+  // ------------------------------------------------------------------------------------------------ 3. the examples of a new account
+  const EXAMPLES = ['Einladung', 'Poster', 'Instagram-Beitrag', 'Visitenkarte'];
+  const stamp = Date.now();
+  const mail = `beispiele${stamp}@example.com`;
+  await page.goto(base + '/Admin/Users/Edit', { waitUntil: 'networkidle' });
+  await page.fill('#Input_DisplayName', 'Neue Person ' + stamp);
+  await page.fill('#Input_Email', mail);
+  await page.fill('#Input_Password', PASSWORD);
+  await Promise.all([page.waitForNavigation(), page.click('button[type=submit].mat-btn--primary')]);
+  const userId = Number(/id=(\d+)/.exec(page.url())[1]);
+  const freshContext = await newContext(browser);
+  const fresh = await freshContext.newPage();
+  watch(fresh, 'new account');
+  check('the new account signs in', await login(fresh, { email: mail, password: PASSWORD }));
+  const items = url => fresh.evaluate(async u => (await (await fetch(u)).json()).items, url);
+  // the area of the person: without its id the answer is everything the person may see
+  await fresh.goto(base + '/Projekte', { waitUntil: 'networkidle' });
+  const area = await fresh.getAttribute('[data-browser]', 'data-space-id');
+  const top = await items(`/api/items?scope=space&space=${area}&take=100`);
+  check('its projects hold one folder, "Beispiele", with four pictures on the tile', top.length === 1 && top[0].kind === 'folder' && top[0].name === 'Beispiele' && top[0].previews.length === 4, JSON.stringify(top.map(i => [i.kind, i.name, (i.previews || []).length])));
+  await fresh.waitForTimeout(400);
+  await fresh.screenshot({ path: path.join(outDir, 'demo-new-account.png') });
+  const examples = await items(`/api/items?scope=space&space=${area}&folder=${top[0].id}&take=100`);
+  check('the folder holds the four designs in their order, none is a copy or a template', JSON.stringify(examples.map(i => i.name)) === JSON.stringify(EXAMPLES) && examples.every(i => i.kind === 'design' && i.canManage && !i.isTemplate), JSON.stringify(examples.map(i => i.name)));
+  await fresh.goto(base + '/Projekte/Ordner/' + top[0].id, { waitUntil: 'networkidle' });
+  await fresh.waitForTimeout(400);
+  const cutNames = () => fresh.evaluate(names => Array.from(document.querySelectorAll('[data-browser] *')).filter(e => e.children.length === 0 && names.includes(e.textContent.trim()) && e.scrollWidth > e.clientWidth && getComputedStyle(e).textOverflow === 'ellipsis').map(e => e.textContent.trim()), EXAMPLES);
+  const cut = await cutNames();
+  check('no name of an example is cut on its tile', cut.length === 0, cut.join(', '));
+  await fresh.screenshot({ path: path.join(outDir, 'demo-examples.png') });
+  await fresh.setViewportSize({ width: 390, height: 844 });
+  await fresh.evaluate(() => localStorage.setItem('dt-browser-view', 'grid'));
+  await fresh.reload({ waitUntil: 'networkidle' });
+  await fresh.waitForTimeout(400);
+  const cutPhone = await cutNames();
+  check('and none on the small tiles of a phone', cutPhone.length === 0, cutPhone.join(', '));
+  await fresh.screenshot({ path: path.join(outDir, 'demo-examples-390.png') });
+  await fresh.setViewportSize({ width: 1280, height: 800 });
+  check('nothing was "used" yet', (await items('/api/items?scope=recent')).length === 0);
+  for (const example of examples) {
+    await fresh.goto(`${base}/Designs/${example.id}/Designer`);
+    await fresh.waitForSelector('#dt-ds:not(.is-loading)', { timeout: 20000 });
+    const seen = await fresh.evaluate(async thumbUrl => {
+      await window.DtDesigner.canvas.whenIdle();
+      const app = window.DtDesigner.app;
+      const load = async blob => { const bmp = await createImageBitmap(blob); const c = document.createElement('canvas'); c.width = bmp.width; c.height = bmp.height; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0); return g.getImageData(0, 0, c.width, c.height); };
+      const icons = (await (await fetch('/lib/icons.json')).json()).icons;
+      const fonts = (await (await fetch('/api/fonts')).json()).map(f => ({ family: f.family, weight: f.weight, style: f.style, url: f.url }));
+      const response = await fetch(thumbUrl);
+      if (!response.ok) { return { status: response.status }; }
+      const warnings = [];
+      const doc = window.DtEngine.normalize(app.doc);
+      const saved = await load(await response.blob());
+      const drawn = await load(await window.DtEngine.rasterize(doc, {}, { page: 0, preview: 'front', maxWidth: 480, fonts, assetUrl: key => '/media/' + encodeURIComponent(key), icon: name => (icons[name] ? icons[name].b : null), onWarning: m => warnings.push(m) }));
+      let sum = 0;
+      const same = saved.width === drawn.width && saved.height === drawn.height;
+      for (let i = 0; same && i < saved.data.length; i++) { sum += Math.abs(saved.data[i] - drawn.data[i]); }
+      return { status: 200, name: app.name, readOnly: !app.editable(), fields: doc.fields.length, placeholders: JSON.stringify(doc).includes('{{'), warnings, same, difference: sum / saved.data.length };
+    }, example.thumbUrl);
+    check(`"${example.name}" opens to be edited, without fields, without a warning of the engine`, seen.status === 200 && seen.name === example.name && !seen.readOnly && seen.fields === 0 && !seen.placeholders && seen.warnings.length === 0, JSON.stringify(seen));
+    check(`"${example.name}" looks like its delivered picture (else run tools/examples-build.js)`, seen.same && seen.difference < 2, JSON.stringify(seen));
+  }
+  await freshContext.close();
+  await page.goto(base + '/Admin/Users/Edit?id=' + userId, { waitUntil: 'networkidle' });
+  await page.click('button[data-dialog-open="dt-delete-user"]');
+  await page.waitForSelector('dialog#dt-delete-user[open]');
+  await page.waitForTimeout(250);
+  await page.click('#dt-delete-user label.mat-check:has-text("Nicht übertragen")');
+  await Promise.all([page.waitForNavigation(), page.click('#dt-delete-user button[type=submit]')]);
+  check('clean up: the account of the check is deleted', /\/Admin\/Users$/.test(page.url()));
 
   check('no console errors and no CSP violations', problems.length === 0, problems.join(' | '));
   await browser.close();

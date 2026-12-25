@@ -1,7 +1,9 @@
 /* MatCan: the file browser (docs/PLAN-PLATFORM.md section 1.2 to 1.4). ONE control for Projekte, the team areas, Freigegeben, Mit Stern, Papierkorb and the rows of the start page; the mode
    comes from the data attributes of <section data-browser> (see Pages/Shared/_Browser.cshtml and UiKit/BrowserView.cs). Several browsers on one page work (ids come from the id of the section).
    Items come from GET /api/items (scope, area, folder, kinds, search, sort, paging) and are drawn with DOM APIs; names only through textContent. What is built here:
-   - a toolbar: "Neu" (Design, Ordner, Bilder hochladen, Datenliste), the filter by kind, the search, the sort, grid or list (remembered in localStorage, the list on a phone);
+   - a toolbar that looks like the one of every list (Pages/Shared/_Toolbar.cshtml): "Neu" (Design, Ordner, Bilder hochladen, Datenliste, Design importieren), the search, the count, "Filter" and
+     "Sortierung" (buttons that open dialogs), grid or list (remembered in localStorage, the list on a phone); the filter that is in effect is a chip below. Filter (?art=design), search (?q=) and
+     sort (?sort=name&dir=desc) stand in the address, so a link, a reload and "back" show the same list. With a filter or a search the whole area is searched, not only its top level;
    - tiles of folders (colour, up to four pictures), designs (the saved picture or the engine, see designs.js), images (contain on a checkerboard), data lists and series outputs;
    - selection: the checkbox of a tile, Shift and Ctrl clicks, Strg+A, a bar "N ausgewählt" with Verschieben, Teilen, Mit Stern, In den Papierkorb; Escape and Entf work;
    - the menu of an item (right click, long press on a touch screen, the "⋯" button) through DtMenu; inline rename (F2); "Verschieben nach …" through DtMove;
@@ -24,13 +26,16 @@
     outputjob: { label: 'Serienausgabe', icon: 'dt:printer' },
     asset: { label: 'Bild', icon: 'image' },
   };
-  var CHIPS = [
-    { id: '', label: 'Alle' }, { id: 'design', label: 'Designs' }, { id: 'folder', label: 'Ordner' },
-    { id: 'asset', label: 'Bilder' }, { id: 'datalist', label: 'Datenlisten' }, { id: 'outputjob', label: 'Serienausgaben' },
+  // the filter "Art": the id is what stands in the address (?art=) and what the server is asked for
+  var ARTS = [
+    { id: '', label: 'Alle', icon: 'grid' }, { id: 'design', label: 'Designs', icon: 'layers' }, { id: 'folder', label: 'Ordner', icon: 'folder' },
+    { id: 'asset', label: 'Bilder', icon: 'image' }, { id: 'datalist', label: 'Datenlisten', icon: 'table' }, { id: 'outputjob', label: 'Serienausgaben', icon: 'dt:printer' },
   ];
+  // desc: the direction a field starts with
   var SORTS = [
     { id: 'updated', label: 'Zuletzt geändert', desc: true }, { id: 'name', label: 'Name', desc: false }, { id: 'created', label: 'Erstellt', desc: true },
   ];
+  var COUNTS = { '': ['Element', 'Elemente'], design: ['Design', 'Designs'], folder: ['Ordner', 'Ordner'], asset: ['Bild', 'Bilder'], datalist: ['Datenliste', 'Datenlisten'], outputjob: ['Serienausgabe', 'Serienausgaben'] };
   var FOLDER_COLORS = [
     ['Standard', ''], ['Türkis', '#1fb3d6'], ['Blau', '#3b82f6'], ['Grün', '#22a06b'], ['Gelb', '#d9a406'], ['Orange', '#e8710a'], ['Rot', '#d64545'], ['Violett', '#8b5cf6'], ['Grau', '#6b7280'],
   ];
@@ -54,6 +59,47 @@
   }
 
   function keyOf(item) { return item.kind + ':' + item.id; }
+
+  function byId(list, id) { return list.filter(function (x) { return x.id === id; })[0] || null; }
+
+  var dialogs = 0;
+
+  /** A small dialog of the toolbar (Filter, Sortierung), built like the ones of _Toolbar.cshtml: "Anwenden", "Abbrechen" and, when there is something to undo, one button that goes back to the standard. */
+  function toolDialog(o) {
+    var id = 'dt-btool-' + (++dialogs);
+    var done = function () { window.MatUi.dialog.close(dlg, 'ok'); };
+    var reset = !o.active ? null : el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--end', text: o.resetText, on: { click: function () { done(); o.reset(); } } });
+    var form = el('form', { class: 'mat-dialog__form', novalidate: true }, [
+      el('div', { class: 'mat-dialog__head' }, [
+        U.icon(o.icon), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: o.title }),
+        el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'data-dialog-close': '', 'aria-label': 'Schließen' }, U.icon('x')),
+      ]),
+      el('div', { class: 'mat-dialog__body mat-form' }, o.groups.map(function (g) {
+        return el('fieldset', { class: 'mat-field mat-fieldset' }, [
+          el('legend', { class: 'mat-label', text: g.label }),
+          el('div', { class: 'mat-options' }, g.options.map(function (x) {
+            var input = el('input', { type: 'radio', name: g.name, value: x.id });
+            input.checked = x.id === g.value;
+            return el('label', { class: 'mat-option' }, [input, x.icon ? U.icon(x.icon) : null, el('span', { text: x.label })]);
+          })),
+        ]);
+      })),
+      el('div', { class: 'mat-dialog__foot' }, el('div', { class: 'mat-btn-row mat-btn-row--plain' }, [
+        el('button', { type: 'submit', class: 'mat-btn mat-btn--primary' }, [U.icon(o.icon), el('span', { text: 'Anwenden' })]),
+        el('button', { type: 'button', class: 'mat-btn mat-btn--secondary', 'data-dialog-close': '', text: 'Abbrechen' }),
+        el('span', { class: 'mat-btn-row__spacer' }), reset,
+      ])),
+    ]);
+    var dlg = el('dialog', { class: 'mat-dialog mat-dialog--sm', 'aria-labelledby': id + '-t', 'data-browser-dialog': o.name }, form);
+    var chosen = function (name) { var x = form.querySelector('input[name="' + name + '"]:checked'); return x ? x.value : ''; };
+    form.addEventListener('submit', function (ev) { ev.preventDefault(); done(); o.apply(chosen); });
+    if (o.wire) { o.wire(form); }
+    dlg.addEventListener('close', function () { window.setTimeout(function () { dlg.remove(); }, 0); });
+    document.body.appendChild(dlg);
+    window.MatUi.dialog.open(dlg);
+    var current = form.querySelector('input:checked');
+    if (current) { current.focus({ preventScroll: true }); }
+  }
 
   function ask(message, options) {
     if (window.MatUi && window.MatUi.confirm) { return window.MatUi.confirm(message, options); }
@@ -80,7 +126,7 @@
     try { spaces = JSON.parse(data.spaces || '[]'); } catch (e) { spaces = []; }
     var trash = cfg.mode === 'trash';
     var st = {
-      items: [], total: 0, loading: false, failed: false, token: 0, kind: '', sort: 'updated', q: data.q || '', view: 'grid',
+      items: [], total: 0, loading: false, failed: false, token: 0, kind: '', sort: 'updated', desc: true, q: data.q || '', view: 'grid',
       selected: new Set(), anchor: null, tiles: new Map(), renaming: null, suppressUntil: 0, uploading: false,
     };
     self.state = st;
@@ -89,6 +135,33 @@
     try { st.view = window.localStorage.getItem(VIEW_KEY) || ''; } catch (e) { st.view = ''; }
     if (st.view !== 'grid' && st.view !== 'list') { st.view = window.matchMedia('(max-width: 719px)').matches ? 'list' : 'grid'; }
     if (cfg.compact) { st.view = 'grid'; }
+
+    // ------------------------------------------------------------------------------------------ the address: ?art=design&q=karte&sort=name&dir=desc (only where there is a toolbar)
+
+    function arts() { return ARTS.filter(function (a) { return !(cfg.scope === 'shared' && a.id === 'asset'); }); }
+
+    function readAddress() {
+      var p = new URLSearchParams(window.location.search);
+      if (byId(arts(), p.get('art') || '')) { st.kind = p.get('art') || ''; }
+      st.q = (p.get('q') || '').trim().slice(0, 100);
+      var sort = byId(SORTS, p.get('sort')) || SORTS[0];
+      st.sort = sort.id;
+      st.desc = p.get('dir') === 'asc' ? false : (p.get('dir') === 'desc' ? true : sort.desc);
+    }
+
+    function writeAddress() {
+      if (!cfg.toolbar) { return; }
+      var p = new URLSearchParams(window.location.search);
+      var put = function (name, value) { if (value) { p.set(name, value); } else { p.delete(name); } };
+      put('art', st.kind);
+      put('q', st.q);
+      put('sort', st.sort === SORTS[0].id ? '' : st.sort);
+      put('dir', st.desc === byId(SORTS, st.sort).desc ? '' : (st.desc ? 'desc' : 'asc'));
+      var text = p.toString();
+      window.history.replaceState(window.history.state, '', window.location.pathname + (text ? '?' + text : '') + window.location.hash);
+    }
+
+    if (cfg.toolbar) { readAddress(); }
 
     // ------------------------------------------------------------------------------------------ places
 
@@ -127,43 +200,92 @@
       el('span', { class: 'dt-blisthead__name', text: 'Name' }), el('span', { class: 'dt-blisthead__owner', text: trash ? 'Gelöscht von' : 'Besitzer' }), el('span', { class: 'dt-blisthead__when', text: trash ? 'Gelöscht' : 'Geändert' }),
     ]);
 
+    /** Changes what is listed (kind, search, sort): the address, the toolbar and the list follow. */
+    function show(change) {
+      Object.keys(change).forEach(function (k) { st[k] = change[k]; });
+      if (dom.search && 'q' in change && dom.search.value.trim() !== st.q) { dom.search.value = st.q; }
+      writeAddress();
+      drawTools();
+      return reload();
+    }
+
+    function openFilter() {
+      toolDialog({
+        name: 'filter', title: 'Filter', icon: 'sliders', resetText: 'Zurücksetzen', active: !!st.kind, groups: [{ name: 'art', label: 'Art', value: st.kind, options: arts() }],
+        apply: function (chosen) { show({ kind: chosen('art') }); }, reset: function () { show({ kind: '' }); },
+      });
+    }
+
+    function openSort() {
+      toolDialog({
+        name: 'sort', title: 'Sortierung', icon: 'sort', resetText: 'Standardreihenfolge', active: sorted(),
+        groups: [
+          { name: 'sort', label: 'Sortieren nach', value: st.sort, options: SORTS },
+          { name: 'dir', label: 'Reihenfolge', value: st.desc ? 'desc' : 'asc', options: [{ id: 'asc', label: 'Aufsteigend' }, { id: 'desc', label: 'Absteigend' }] },
+        ],
+        // another field starts with its own direction: names from A, dates from the newest
+        wire: function (form) {
+          form.addEventListener('change', function (ev) {
+            if (ev.target.name === 'sort') { form.querySelector('input[name="dir"][value="' + (byId(SORTS, ev.target.value).desc ? 'desc' : 'asc') + '"]').checked = true; }
+          });
+        },
+        apply: function (chosen) { show({ sort: chosen('sort'), desc: chosen('dir') === 'desc' }); },
+        reset: function () { show({ sort: SORTS[0].id, desc: SORTS[0].desc }); },
+      });
+    }
+
+    function sorted() { return st.sort !== SORTS[0].id || st.desc !== SORTS[0].desc; }
+
+    /** What is in effect: marked on its button, the filter also as a chip below the toolbar. */
+    function drawTools() {
+      if (!dom.toolbar) { return; }
+      var art = st.kind ? byId(ARTS, st.kind) : null;
+      dom.filter.classList.toggle('is-active', !!art);
+      dom.filterCount.hidden = !art;
+      dom.filterCount.textContent = art ? '1' : '';
+      dom.sort.classList.toggle('is-active', sorted());
+      dom.sortText.hidden = !sorted();
+      dom.sortText.textContent = sorted() ? byId(SORTS, st.sort).label + (st.desc ? ' ↓' : ' ↑') : '';
+      dom.chips.hidden = !art;
+      dom.chips.textContent = '';
+      if (art) {
+        dom.chips.appendChild(el('span', { class: 'mat-chip', 'data-art': art.id }, [
+          'Art: ' + art.label,
+          el('button', { type: 'button', class: 'mat-chip__x', 'aria-label': 'Filter Art entfernen', on: { click: function () { show({ kind: '' }); dom.filter.focus(); } } }, U.icon('x')),
+        ]));
+      }
+    }
+
     function buildToolbar() {
-      var bar = el('div', { class: 'dt-btool' });
+      var bar = el('div', { class: 'mat-toolbar dt-btool', role: 'toolbar', 'aria-label': 'Werkzeuge' });
       if (cfg.canCreate && !trash) {
         dom.neu = el('button', { type: 'button', class: 'mat-btn mat-btn--primary dt-btool__new', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'data-browser-new': '' }, [U.icon('plus'), el('span', { text: 'Neu' })]);
         dom.neu.addEventListener('click', function () { openNewMenu(dom.neu); });
         bar.appendChild(dom.neu);
       }
 
-      var chips = el('div', { class: 'dt-btool__chips', role: 'group', 'aria-label': 'Nach Art filtern' });
-      CHIPS.forEach(function (c) {
-        if (cfg.mode === 'shared' && cfg.scope === 'shared' && c.id === 'asset') { return; }
-        var b = el('button', { type: 'button', class: 'dt-chip' + (c.id === st.kind ? ' is-active' : ''), 'data-kind-filter': c.id, 'aria-pressed': String(c.id === st.kind), text: c.label });
-        b.addEventListener('click', function () {
-          st.kind = c.id;
-          Array.prototype.forEach.call(chips.children, function (x) { var on = x.getAttribute('data-kind-filter') === c.id; x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', String(on)); });
-          reload();
-        });
-        chips.appendChild(b);
-      });
-      bar.appendChild(chips);
-
-      var right = el('div', { class: 'dt-btool__right' });
-      var searchBox = el('div', { class: 'mat-input-icon dt-btool__search' });
+      var searchBox = el('div', { class: 'mat-input-icon mat-toolbar__search' });
       searchBox.appendChild(U.icon('search'));
-      dom.search = el('input', { class: 'mat-input', type: 'search', placeholder: cfg.folderId || cfg.spaceId ? 'In diesem Bereich suchen' : 'Suchen', 'aria-label': 'Suchen', autocomplete: 'off', enterkeyhint: 'search', maxlength: '100', value: st.q || null });
+      var where = window.matchMedia('(max-width: 719px)').matches ? 'Suchen' : (cfg.folderId ? 'In diesem Ordner suchen' : cfg.spaceId ? 'Projekte durchsuchen' : 'Suchen');
+      dom.search = el('input', { class: 'mat-input', type: 'search', placeholder: where, 'aria-label': 'Suchen', autocomplete: 'off', enterkeyhint: 'search', maxlength: '100', value: st.q || null, 'data-shortcut': '/' });
       var timer = 0;
       dom.search.addEventListener('input', function () {
         window.clearTimeout(timer);
-        timer = window.setTimeout(function () { st.q = dom.search.value.trim(); reload(); }, 250);
+        timer = window.setTimeout(function () { show({ q: dom.search.value.trim() }); }, 250);
       });
       searchBox.appendChild(dom.search);
-      right.appendChild(searchBox);
+      bar.appendChild(searchBox);
+      bar.appendChild(el('span', { class: 'mat-toolbar__spacer' }));
+      dom.count = el('span', { class: 'mat-toolbar__info', 'aria-live': 'polite' });
+      bar.appendChild(dom.count);
 
-      dom.sort = el('select', { class: 'mat-select mat-select--sm dt-btool__sort', 'aria-label': 'Sortieren nach' });
-      SORTS.forEach(function (s) { dom.sort.appendChild(el('option', { value: s.id, text: s.label })); });
-      dom.sort.addEventListener('change', function () { st.sort = dom.sort.value; reload(); });
-      right.appendChild(dom.sort);
+      var end = el('div', { class: 'mat-toolbar__end' });
+      dom.filterCount = el('span', { class: 'mat-badge', hidden: true });
+      dom.filter = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-toolbar__btn', 'aria-haspopup': 'dialog', 'data-browser-filter': '', on: { click: openFilter } }, [U.icon('sliders'), el('span', { text: 'Filter' }), dom.filterCount]);
+      end.appendChild(dom.filter);
+      dom.sortText = el('small', { hidden: true });
+      dom.sort = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-toolbar__btn', 'aria-haspopup': 'dialog', 'data-browser-sort': '', on: { click: openSort } }, [U.icon('sort'), el('span', { text: 'Sortierung' }), dom.sortText]);
+      end.appendChild(dom.sort);
 
       var seg = el('div', { class: 'mat-seg dt-btool__view', role: 'group', 'aria-label': 'Ansicht' });
       [['grid', 'Kacheln', 'grid'], ['list', 'Liste', 'list']].forEach(function (v) {
@@ -171,8 +293,8 @@
         b.addEventListener('click', function () { setView(v[0], true); });
         seg.appendChild(b);
       });
-      right.appendChild(seg);
-      bar.appendChild(right);
+      end.appendChild(seg);
+      bar.appendChild(end);
       dom.viewButtons = seg;
       return bar;
     }
@@ -183,9 +305,12 @@
       dom.selButtons = el('div', { class: 'dt-bsel__buttons' });
       var clear = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon dt-bsel__clear', 'aria-label': 'Auswahl aufheben', title: 'Auswahl aufheben (Esc)' }, U.icon('x'));
       clear.addEventListener('click', function () { clearSelection(); });
+      var all = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost dt-bsel__all', 'data-sel-action': 'Alle auswählen', on: { click: function () { selectAll(); } } }, [U.icon('dt:check-check'), el('span', { text: 'Alle auswählen' })]);
+      dom.selAll = all;
       bar.appendChild(clear);
       bar.appendChild(dom.selCount);
       bar.appendChild(dom.selButtons);
+      bar.appendChild(all);
       return bar;
     }
 
@@ -195,7 +320,13 @@
       root.appendChild(el('div', { class: 'dt-bselwrap' }, dom.selBar));
     }
 
-    if (cfg.toolbar) { dom.toolbar = buildToolbar(); root.appendChild(dom.toolbar); }
+    if (cfg.toolbar) {
+      dom.toolbar = buildToolbar();
+      dom.chips = el('div', { class: 'mat-chips', role: 'group', 'aria-label': 'Angewendeter Filter', hidden: true });
+      dom.tools = el('div', { class: 'dt-btools' }, [dom.toolbar, dom.chips]);
+      root.appendChild(dom.tools);
+      drawTools();
+    }
     if (!cfg.compact) { root.appendChild(dom.listHead); }
     root.appendChild(dom.grid);
     root.appendChild(dom.status);
@@ -224,10 +355,11 @@
       if (cfg.folderId) { p.set('folder', cfg.folderId); }
       var kinds = st.kind || cfg.kinds;
       if (kinds) { p.set('kinds', kinds); }
-      if (st.q) { p.set('q', st.q); if (cfg.scope === 'space') { p.set('recursive', 'true'); } }
-      var sort = SORTS.filter(function (s) { return s.id === st.sort; })[0] || SORTS[0];
-      p.set('sort', sort.id);
-      p.set('desc', String(sort.desc));
+      if (st.q) { p.set('q', st.q); }
+      // a search or a kind looks into the folders too: "Designs" means all designs of the area, not only the ones that lie at the top
+      if ((st.q || st.kind) && cfg.scope === 'space') { p.set('recursive', 'true'); }
+      p.set('sort', st.sort);
+      p.set('desc', String(st.desc));
       if (!cfg.templates) { p.set('templates', 'false'); }
       p.set('skip', skip);
       p.set('take', cfg.take);
@@ -275,10 +407,19 @@
       root.setAttribute('data-count', String(st.items.length));
       root.setAttribute('data-total', String(st.total));
       dom.more.hidden = st.items.length >= st.total || st.loading;
+      // nothing here yet (not: nothing found): the empty state stands alone, without a toolbar and a sentence over nothing
+      var bare = !st.items.length && !st.loading && !st.failed && !st.q && !st.kind;
+      root.classList.toggle('is-bare', bare);
+      if (dom.tools) { dom.tools.hidden = bare; }
+      if (dom.count) { dom.count.textContent = st.failed ? '' : st.total.toLocaleString('de-DE') + ' ' + COUNTS[st.kind][st.total === 1 ? 0 : 1]; }
+      if (!cfg.compact) {
+        var hint = document.querySelector('[data-browser-hint]');
+        if (hint) { hint.hidden = bare; }
+        var actions = document.querySelector('.dt-bactions');
+        if (actions) { actions.hidden = !st.items.length; }
+      }
       drawEmpty();
       drawSelection();
-      var emptyButton = document.querySelector('[data-browser-empty-trash]');
-      if (emptyButton && trash) { emptyButton.hidden = st.total === 0; }
     }
 
     function drawEmpty() {
@@ -289,27 +430,28 @@
       if (!none) { return; }
       dom.empty.textContent = '';
       var searching = !!st.q || !!st.kind;
-      var wrap = el('div', { class: 'mat-empty' });
+      var wrap = el('div', { class: 'mat-empty mat-empty--framed' + (searching ? '' : ' mat-empty--first') });
       wrap.appendChild(el('span', { class: 'mat-empty__icon' }, U.icon(searching ? 'search-x' : cfg.emptyIcon)));
       wrap.appendChild(el('div', { class: 'mat-empty__title', text: searching ? 'Nichts gefunden' : cfg.emptyTitle }));
-      wrap.appendChild(el('p', { text: searching ? 'Passt zu deiner Suche oder dem Filter nichts? Setze beides zurück.' : cfg.emptyText }));
+      wrap.appendChild(el('p', { text: !searching ? cfg.emptyText : (cfg.toolbar ? 'Ändere die Suche oder den Filter.' : 'Suche nach einem anderen Wort.') }));
       var actions = el('div', { class: 'dt-bempty__actions' });
-      if (searching) {
-        var reset = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary' }, [U.icon('x'), el('span', { text: 'Suche und Filter zurücksetzen' })]);
-        reset.addEventListener('click', function () {
-          st.q = ''; st.kind = '';
-          if (dom.search) { dom.search.value = ''; }
-          if (dom.toolbar) { Array.prototype.forEach.call(dom.toolbar.querySelectorAll('[data-kind-filter]'), function (x) { var on = x.getAttribute('data-kind-filter') === ''; x.classList.toggle('is-active', on); x.setAttribute('aria-pressed', String(on)); }); }
-          reload();
-        });
-        actions.appendChild(reset);
+      if (searching && !cfg.toolbar) {
+        // the search of the start page: its text stands in the address, so without it the page is the start page again
+        actions.appendChild(el('a', { class: 'mat-btn mat-btn--secondary', href: window.location.pathname }, [U.icon('x'), el('span', { text: 'Zurücksetzen' })]));
+      } else if (searching) {
+        actions.appendChild(el('button', { type: 'button', class: 'mat-btn mat-btn--secondary', on: { click: function () { show({ q: '', kind: '' }); dom.search.focus({ preventScroll: true }); } } }, [U.icon('x'), el('span', { text: 'Zurücksetzen' })]));
       } else if (cfg.canCreate && cfg.mode !== 'recent') {
         var design = el('button', { type: 'button', class: 'mat-btn mat-btn--primary' }, [U.icon('plus'), el('span', { text: 'Design erstellen' })]);
         design.addEventListener('click', createDesign);
         var folder = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary' }, [U.icon('dt:folder-plus'), el('span', { text: 'Ordner anlegen' })]);
         folder.addEventListener('click', createFolder);
+        // without the toolbar there is no "Neu": a phone, where nothing can be dragged in, still gets its pictures here
+        var pictures = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary' }, [U.icon('upload'), el('span', { text: 'Bilder hochladen' })]);
+        pictures.addEventListener('click', pickFiles);
         actions.appendChild(design);
         actions.appendChild(folder);
+        actions.appendChild(pictures);
+        if (cfg.baseUrl === '/Projekte' && !cfg.folderId) { actions.appendChild(el('a', { class: 'mat-btn mat-btn--ghost', href: '/Designs/Import' }, [U.icon('dt:file-up'), el('span', { text: 'Design importieren' })])); }
       } else if (cfg.mode === 'recent') {
         var browse = el('a', { class: 'mat-btn mat-btn--secondary', href: '/Projekte' }, [U.icon('folder'), el('span', { text: 'Zu deinen Projekten' })]);
         actions.appendChild(browse);
@@ -434,8 +576,9 @@
       dom.selButtons.textContent = '';
       var allManage = chosen.every(function (i) { return i.canManage; });
       var single = chosen.length === 1 ? chosen[0] : null;
-      var add = function (label, icon, run, danger) {
-        var b = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost dt-bsel__btn' + (danger ? ' is-danger' : ''), 'data-sel-action': label, 'aria-label': label, title: label }, [U.icon(icon), el('span', { text: label })]);
+      // short: the word under the icon on a phone, where four of them share the width of the screen
+      var add = function (label, icon, run, danger, short) {
+        var b = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost dt-bsel__btn' + (danger ? ' is-danger' : ''), 'data-sel-action': label, 'aria-label': label, title: label }, [U.icon(icon), el('span', { 'data-short': short || label, text: label })]);
         b.addEventListener('click', run);
         dom.selButtons.appendChild(b);
       };
@@ -446,11 +589,11 @@
         if (allManage) { add('Verschieben', 'dt:folder-input', function () { moveItems(chosen); }); }
         if (single && single.canEdit && single.kind !== 'asset') { add('Teilen', 'dt:share-2', function () { shareItem(single); }); }
         var allStarred = chosen.every(function (i) { return i.starred; });
-        add(allStarred ? 'Stern entfernen' : 'Mit Stern', allStarred ? 'dt:star-off' : 'star', function () { starItems(chosen, !allStarred); });
-        if (allManage) { add('In den Papierkorb', 'trash', function () { trashItems(chosen); }, true); }
+        add(allStarred ? 'Stern entfernen' : 'Mit Stern', allStarred ? 'dt:star-off' : 'star', function () { starItems(chosen, !allStarred); }, false, allStarred ? 'Kein Stern' : 'Mit Stern');
+        if (allManage) { add('In den Papierkorb', 'trash', function () { trashItems(chosen); }, true, 'Papierkorb'); }
       }
 
-      add('Alle auswählen', 'dt:check-check', function () { selectAll(); });
+      dom.selAll.hidden = chosen.length === st.items.length;
     }
 
     function toggle(item, on, quiet) {
@@ -621,6 +764,15 @@
       input.addEventListener('blur', function () { finish(true); });
     }
 
+    function offerAsTemplate(item, on) {
+      return U.post('/api/items/template', { kind: item.kind, id: item.id, on: on }).then(function (result) {
+        if (!result.ok) { problem(result); return; }
+        item.isTemplate = on;
+        rebuildTile(item);
+        U.toast(on ? '„' + item.name + '“ steht jetzt unter Vorlagen.' : '„' + item.name + '“ ist keine Vorlage mehr.', 'success');
+      });
+    }
+
     function canRename(item) { return item.kind === 'folder' ? item.canManage : item.canEdit; }
 
     function itemMenu(item) {
@@ -632,15 +784,23 @@
         ];
       }
 
+      var design = item.kind === 'design';
+      var go = function (url) { return function () { window.location.assign(url); }; };
       return [
         { label: 'Öffnen', icon: 'external', run: function () { openItem(item); } },
         { label: 'Teilen …', icon: 'dt:share-2', hidden: !item.canEdit || item.kind === 'asset', run: function () { shareItem(item); } },
+        // the page behind them asks for the format and the printer: the menu only takes the person there
+        { label: 'Herunterladen', icon: 'download', hidden: item.kind !== 'asset' && !design, run: design ? go('/Designs/' + item.id + '/Designer?download=1') : function () { download(item); } },
+        { label: 'Drucken', icon: 'dt:printer', hidden: !design, run: go('/Designs/' + item.id + '/Print') },
+        { type: 'separator' },
         { label: 'Umbenennen', icon: 'edit', shortcut: 'F2', hidden: !canRename(item), run: function () { startRename(item); } },
         { label: 'Verschieben nach …', icon: 'dt:folder-input', hidden: !item.canManage, run: function () { moveItems([item]); } },
         { label: 'Kopie erstellen', icon: 'copy', run: function () { duplicateItems([item]); } },
         { label: 'Farbe', icon: 'palette', hidden: item.kind !== 'folder' || !item.canManage, submenu: FOLDER_COLORS.map(function (c) { return { label: c[0], swatch: c[1] || '#9ca3af', checked: (item.color || '') === c[1], run: function () { recolor(item, c[1]); } }; }) },
         { label: item.starred ? 'Stern entfernen' : 'Mit Stern markieren', icon: item.starred ? 'dt:star-off' : 'star', run: function () { starItems([item], !item.starred); } },
-        { label: 'Herunterladen', icon: 'download', hidden: item.kind !== 'asset', run: function () { download(item); } },
+        { type: 'separator' },
+        { label: 'Eigenschaften', icon: 'settings', hidden: !design, run: go('/Designs/Edit/' + item.id) },
+        { label: item.isTemplate ? 'Nicht mehr als Vorlage anbieten' : 'Als Vorlage anbieten', icon: 'template', hidden: !design || !item.canManage, run: function () { offerAsTemplate(item, !item.isTemplate); } },
         { type: 'separator' },
         { label: 'In den Papierkorb', icon: 'trash', danger: true, shortcut: 'Entf', hidden: !item.canManage, run: function () { trashItems([item]); } },
       ];
@@ -720,13 +880,15 @@
         { label: 'Ordner', icon: 'dt:folder-plus', run: createFolder },
         { label: 'Bilder hochladen', icon: 'upload', run: pickFiles },
         { label: 'Datenliste', icon: 'table', run: createList },
+        { type: 'separator' },
+        // an imported design lands at the top of the person's own area, so it is offered there
+        { label: 'Design importieren', icon: 'dt:file-up', hidden: cfg.baseUrl !== '/Projekte' || !!cfg.folderId, run: function () { window.location.assign('/Designs/Import'); } },
       ], { anchor: anchor });
     }
 
     function uploadFiles(files, target) {
-      var images = files.filter(function (f) { return /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name || ''); });
-      if (!images.length) { U.toast('Das sind keine Bilder (PNG, JPG, GIF, WebP oder SVG).', 'warning'); return Promise.resolve(); }
-      if (images.length < files.length) { U.toast((files.length - images.length) + ' Datei(en) übersprungen: Es sind keine Bilder.', 'warning'); }
+      var images = U.imagesOf(files);
+      if (!images.length) { return Promise.resolve(); }
       st.uploading = true;
       var label = U.plural(images.length, 'Bild wird', 'Bilder werden') + ' hochgeladen …';
       drawStatus();
@@ -782,6 +944,8 @@
       if (!tile || !tile._item) { return; }
       var one = tile._item;
       if (cfg.compact) { return; }
+      // the whole left edge of a row is the checkbox: a finger does not hit 20 px
+      if (st.view === 'list' && target === tile && ev.clientX < tile.querySelector('.dt-bitem__media').getBoundingClientRect().left) { toggle(one); return; }
       var plain = !ev.shiftKey && !ev.ctrlKey && !ev.metaKey;
       if (ev.shiftKey) { ev.preventDefault(); rangeTo(one); return; }
       if (ev.ctrlKey || ev.metaKey) { ev.preventDefault(); toggle(one); return; }
@@ -954,8 +1118,6 @@
     // ------------------------------------------------------------------------------------------ files from the explorer
 
     if (cfg.canCreate && !trash && !cfg.compact) {
-      var depth = 0;
-      var hasFiles = function (ev) { var t = ev.dataTransfer && ev.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0; };
       var folderUnder = function (ev) {
         var node = ev.target instanceof Element ? ev.target.closest('.dt-bitem--folder') : null;
         return node && node._item && node._item.canEdit ? node : null;
@@ -966,20 +1128,14 @@
         if (folder) { folder.classList.add('is-drop'); }
         dom.drop.classList.toggle('is-over-folder', !!folder);
       };
-      document.addEventListener('dragenter', function (ev) { if (!hasFiles(ev)) { return; } ev.preventDefault(); depth++; dom.drop.hidden = false; root.classList.add('is-dropping'); });
-      document.addEventListener('dragover', function (ev) { if (!hasFiles(ev)) { return; } ev.preventDefault(); if (ev.dataTransfer) { ev.dataTransfer.dropEffect = 'copy'; } mark(ev); });
-      document.addEventListener('dragleave', function (ev) { if (!hasFiles(ev)) { return; } depth = Math.max(0, depth - 1); if (depth === 0) { dom.drop.hidden = true; root.classList.remove('is-dropping'); mark({ target: document.body }); } });
-      document.addEventListener('drop', function (ev) {
-        if (!hasFiles(ev)) { return; }
-        ev.preventDefault();
-        depth = 0;
-        var folder = folderUnder(ev);
-        dom.drop.hidden = true;
-        root.classList.remove('is-dropping');
-        mark({ target: document.body });
-        var files = Array.prototype.slice.call(ev.dataTransfer.files || []);
-        if (!files.length) { return; }
-        uploadFiles(files, folder ? { spaceId: folder._item.spaceId, folderId: folder._item.id } : here());
+      U.onFileDrop({
+        start: function () { dom.drop.hidden = false; root.classList.add('is-dropping'); },
+        over: mark,
+        end: function () { dom.drop.hidden = true; root.classList.remove('is-dropping'); mark({ target: document.body }); },
+        drop: function (files, ev) {
+          var folder = folderUnder(ev);
+          uploadFiles(files, folder ? { spaceId: folder._item.spaceId, folderId: folder._item.id } : here());
+        },
       });
     }
 

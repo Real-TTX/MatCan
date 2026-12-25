@@ -13,10 +13,12 @@ const { base, problems, watch, launch, newContext, login, ensureAccounts } = lib
 const results = [];
 const check = (name, ok, detail) => { results.push({ name, ok: !!ok, detail }); };
 
-const rgb = hex => {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex || '');
-  return m ? `rgb(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)})` : null;
-};
+// the look "airy" mixes its colours in oklab, so two spellings of one colour are compared as the pixels they paint (one step of rounding is the same colour)
+const sameColour = (page, a, b) => page.evaluate(([x, y]) => {
+  const paint = c => { const k = document.createElement('canvas'); k.width = k.height = 1; const g = k.getContext('2d'); if (!c || !CSS.supports('color', c)) { return null; } g.fillStyle = c; g.fillRect(0, 0, 1, 1); return Array.from(g.getImageData(0, 0, 1, 1).data); };
+  const p = paint(x), q = paint(y);
+  return !!p && !!q && p.every((v, i) => Math.abs(v - q[i]) <= 1);
+}, [a, b]);
 
 (async () => {
   const browser = await launch();
@@ -30,7 +32,7 @@ const rgb = hex => {
   page.on('console', m => { if (m.type() === 'error' && !/status of (403|409)/.test(m.text()) && !offlineNoise.test(m.text())) { problems.push(`[pwa] console error: ${m.text()}`); } });
 
   check('signed in as the designer', await login(page, accounts.designer));
-  await page.goto(base + '/Designs', { waitUntil: 'networkidle' });
+  await page.goto(base + '/Projekte', { waitUntil: 'networkidle' });
 
   // ------------------------------------------------------------------------------------------------ manifest and icons
   const manifestLink = await page.getAttribute('link[rel=manifest]', 'href');
@@ -50,7 +52,7 @@ const rgb = hex => {
     return { src: i.src, expected: i.sizes, actual: `${image.naturalWidth}x${image.naturalHeight}` };
   })), manifest.icons);
   check('the PNG icons have the size they announce', pngSizes.length >= 4 && pngSizes.every(i => i.expected === i.actual), JSON.stringify(pngSizes));
-  check('the manifest colours are the colour of the app', rgb(manifest.theme_color) === rgb(manifest.background_color) && rgb(manifest.theme_color) === (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mat-bg')).then(v => rgb(v.trim()))), `${manifest.theme_color} ${manifest.background_color}`);
+  check('the manifest colours are the colour of the app', manifest.theme_color === manifest.background_color && await sameColour(page, manifest.theme_color, await page.evaluate(() => getComputedStyle(document.body).backgroundColor)), `${manifest.theme_color} ${manifest.background_color}`);
   check('shortcut "Design erstellen" is offered', (manifest.shortcuts || []).some(s => s.url === '/Designs/Create'));
   check('apple touch icon and favicon are linked and reachable', await page.evaluate(async () => {
     const hrefs = [...document.querySelectorAll('link[rel=apple-touch-icon], link[rel=icon]')].map(l => l.href);
@@ -80,7 +82,7 @@ const rgb = hex => {
     const background = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
     const metaColor = await page.getAttribute(`meta[name=theme-color][media*="${scheme}"]`, 'content');
     const topbar = await page.evaluate(() => { const t = document.querySelector('.mat-topbar'); return t ? getComputedStyle(t).backgroundColor : null; });
-    check(`theme-color for ${scheme} is the background colour of the app`, rgb(metaColor) === background, `${metaColor} vs ${background}`);
+    check(`theme-color for ${scheme} is the background colour of the app`, await sameColour(page, metaColor, background), `${metaColor} vs ${background}`);
     check(`the top bar in ${scheme} has that colour too (the status bar blends into it)`, topbar === background || topbar === 'rgba(0, 0, 0, 0)', `${topbar} vs ${background}`);
   }
   await page.emulateMedia({ colorScheme: 'light' });
@@ -109,7 +111,7 @@ const rgb = hex => {
   const coarse = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
   check('the emulated phone has a coarse pointer', coarse);
   const small = [];
-  for (const path of ['/Designs', '/Designs/Create', '/DataLists', '/DataLists/Edit', '/Assets', '/Assets/Upload', '/Outputs', '/Outputs/Create', '/Sheets/Edit', '/Account/Profile', '/Account/Security']) {
+  for (const path of ['/Projekte', '/Designs/Create', '/DataLists', '/DataLists/Edit', '/Assets', '/Assets/Upload', '/Outputs', '/Outputs/Create', '/Sheets/Edit', '/Account/Profile', '/Account/Security']) {
     await page.goto(base + path, { waitUntil: 'domcontentloaded' });
     const fields = await page.evaluate(() => [...document.querySelectorAll('input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):not([type=color]), select, textarea')]
       .filter(e => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden')
@@ -121,11 +123,11 @@ const rgb = hex => {
   check('the sign-in page has 16 px fields as well (checked when signed out below)', true);
 
   // ------------------------------------------------------------------------------------------------ without a connection
-  await page.goto(base + '/Designs', { waitUntil: 'networkidle' });
+  await page.goto(base + '/Projekte', { waitUntil: 'networkidle' });
   await page.goto(base + '/DataLists', { waitUntil: 'networkidle' });
   await page.goto(base + '/Designs/Create', { waitUntil: 'networkidle' });
   await context.setOffline(true);
-  await page.goto(base + '/Designs', { waitUntil: 'domcontentloaded' });
+  await page.goto(base + '/Projekte', { waitUntil: 'domcontentloaded' });
   const copy = await page.getAttribute('html', 'data-offline-copy');
   check('a page that was open is shown without a connection and marked as a copy', copy !== null, String(copy));
   check('the offline banner is visible', await page.isVisible('[data-offline-banner]'));
@@ -164,7 +166,7 @@ const rgb = hex => {
   check('the page that was unknown offline now opens normally', !!(await page.$('.mat-topbar')) && !(await page.$('[data-offline-page]')));
 
   // ------------------------------------------------------------------------------------------------ the offline page reconnects by itself
-  await page.goto(base + '/Designs', { waitUntil: 'networkidle' });
+  await page.goto(base + '/Projekte', { waitUntil: 'networkidle' });
   await context.setOffline(true);
   await page.goto(base + '/Fonts', { waitUntil: 'domcontentloaded' }).catch(() => { });
   check('offline again: the offline page', !!(await page.$('[data-offline-page]')));
@@ -174,7 +176,7 @@ const rgb = hex => {
   check('the offline page leaves by itself or with "Erneut verbinden" when the connection is back', !(await page.$('[data-offline-page]')));
 
   // ------------------------------------------------------------------------------------------------ signing out empties the kept pages
-  await page.goto(base + '/Designs', { waitUntil: 'networkidle' });
+  await page.goto(base + '/Projekte', { waitUntil: 'networkidle' });
   const kept = await page.evaluate(async () => (await caches.has('dt-pages')) ? (await (await caches.open('dt-pages')).keys()).length : 0);
   check('pages are kept while signed in', kept > 0, String(kept));
   await page.evaluate(() => document.querySelector('form[action*="/Account/Logout"]').requestSubmit());

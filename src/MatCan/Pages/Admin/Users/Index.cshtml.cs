@@ -84,7 +84,7 @@ public sealed class IndexModel(Biz biz, IAntiforgery antiforgery) : PageModelBas
             }),
         ],
         u => [new RowAction("edit", "Bearbeiten", $"/Admin/Users/Edit?id={u.Id}")]);
-        Table = Table with { EmptyIcon = "users" };
+        Table = Table with { List = Toolbar };
     }
 
     public async Task<IActionResult> OnPostApproveAsync(long id)

@@ -89,12 +89,12 @@ public abstract class OutputFormPage(Biz biz) : PageModelBase
     /// <summary>Loads the choices of the selects and the head of the page.</summary>
     protected async Task PrepareAsync(string title, string crumb)
     {
-        DesignItems = Options.From(await DesignLogic.ChoicesAsync(Biz));
+        DesignItems = Options.From(await DesignChoices.ForSeriesAsync(Biz, also: Input.DesignId));
         ListItems = [.. (await DataListLogic.ChoicesAsync(Biz)).Select(c => new SelectListItem(c.Name, c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
         var sheets = await SheetLogic.Query(Biz).OrderBy(s => s.Name).ToListAsync();
         SheetItems = [.. sheets.Select(s => new SelectListItem(s.Name, s.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
         SheetsJson = JsonSerializer.Serialize(sheets.Select(s => new { id = s.Id, name = s.Name, paperWidth = s.PaperWidth, paperHeight = s.PaperHeight, marginTop = s.MarginTop, marginLeft = s.MarginLeft, columns = s.Columns, rows = s.Rows, cellWidth = s.CellWidth, cellHeight = s.CellHeight, gapX = s.GapX, gapY = s.GapY, cropMarks = s.CropMarks }), Web);
-        Head(title, null, ("Serien (Zusatz)", null), ("Serienausgaben", "/Outputs"), (crumb, null));
+        Head(title, null, ("Serien", "/DataLists"), ("Serienausgaben", "/Outputs"), (crumb, null));
         ViewData["ActiveHref"] = "/Outputs";
         ViewData["Width"] = "wide";
     }

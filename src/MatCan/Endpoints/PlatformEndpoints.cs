@@ -93,6 +93,18 @@ public static class PlatformEndpoints
             return Results.Json(new { ok = true }, Web);
         })).RequireAuthorization("SignedIn");
 
+        // { kind: "design", id, on }: offers a design as a template (it is in the gallery then) or not any more; for the person who manages it
+        app.MapPost("/api/items/template", (HttpContext http, IAntiforgery antiforgery, Biz biz) => Post<StarBody>(http, antiforgery, async body =>
+        {
+            if (Kind(body.Kind) != ItemKind.Design)
+            {
+                throw new BizException("Nur ein Design kann eine Vorlage sein.");
+            }
+
+            await DesignLogic.SetTemplateAsync(biz, body.Id, body.On ?? true);
+            return Results.Json(new { ok = true }, Web);
+        })).RequireAuthorization("SignedIn");
+
         // ---------------------------------------------------------------------------------------- folders
 
         // { spaceId?, parentId?, name, color? } -> the folder

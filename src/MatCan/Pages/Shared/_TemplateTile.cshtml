@@ -1,23 +1,45 @@
+@using System.Globalization
+@using MatCan.Core.Documents
 @using MatCan.Logic
 @model (DesignRow Template, bool CanCreate, bool CanEdit)
 @*
-    A template as a tile: the thumbnail (drawn by designs.js when none was saved), the name, category and size, and "Vorlage verwenden" (a copy opens in the designer: create.js). Everybody who is
-    signed in may use a template (the copy goes into their own area); "Bearbeiten" opens the template itself and is offered to the people who manage it.
+    A template as a tile: the picture on a calm square, below it the name and the format with a few swatches in the colours of the variants (DesignRow.Siblings, TemplateLogic.WithVariantsAsync). A click
+    anywhere opens the preview ("Vorlage ansehen"), "Verwenden" appears on the picture for a mouse and the keyboard, "Bearbeiten" (people who manage it) sits in the menu "⋯". js/template-preview.js makes
+    the same tile for the gallery (DtTemplatePreview.tile) and brings both to life: change the markup in both places. The values for the CSS (proportions, colours) come as data attributes, because the page has
+    no inline styles.
 *@
 @{
     var t = Model.Template;
+    var name = t.Variants > 1 && !string.IsNullOrEmpty(t.TemplateFamilyName) ? t.TemplateFamilyName : t.Name;
+    var (swatches, more) = LibraryUi.TileVariants(t);
+    string Ar(DesignRow d) => (d.Ratio ?? (d.Height > 0 ? d.Width / d.Height : 1)).ToString("0.####", CultureInfo.InvariantCulture);
+    string Line(DesignRow d) => FormatPresets.Find(d.TemplateFormat)?.ShortName ?? d.Size;
 }
-<article class="mat-tile dt-designtile dt-tpl" data-template="@t.Id">
-    <a class="mat-tile__media dt-tpl__media dt-tg__media" href="/Designs/Create?template=@t.Id" data-preview-template="@t.Id" tabindex="-1" aria-hidden="true">@LibraryUi.DesignThumb(t)@if (t.Variants > 1) {<span class="dt-tg__badge">@t.Variants Varianten</span>}</a>
-    <div class="mat-tile__body">
-        <span class="dt-tile__title" title="@t.Name">@(t.Variants > 1 && !string.IsNullOrEmpty(t.TemplateFamilyName) ? t.TemplateFamilyName : t.Name)</span>
-        <span class="mat-tile__meta">@t.Size@(string.IsNullOrEmpty(t.TemplateOccasion) ? (string.IsNullOrEmpty(t.Category) ? "" : " · " + t.Category) : " · " + t.TemplateOccasion)</span>
-    </div>
-    <div class="dt-tpl__actions">
-        <a class="mat-btn mat-btn--primary mat-btn--sm" href="/Designs/Create?template=@t.Id" data-use-template="@t.Id" aria-label="Vorlage „@t.Name“ verwenden">@Ui.Icon("plus")<span>Vorlage verwenden</span></a>
+<article class="dt-tpl dt-tg" data-template="@t.Id" data-variants="@t.Variants" data-family="@t.TemplateFamily">
+    <div class="dt-tg__pic">
+        <a class="dt-tg__open" href="/Designs/Create?template=@t.Id" data-preview-template="@t.Id" aria-label="Vorlage „@name“ ansehen"><span class="dt-tg__thumb" data-variant-id="@t.Id" data-ar="@Ar(t)" data-colour="@t.Colour">@LibraryUi.DesignThumb(t)</span></a>
+        <a class="mat-btn mat-btn--primary mat-btn--sm dt-tg__use" href="/Designs/Create?template=@t.Id" data-use-template="@t.Id" aria-label="Vorlage „@t.Name“ verwenden">Verwenden</a>
         @if (Model.CanEdit)
         {
-            <a class="mat-btn mat-btn--secondary mat-btn--sm" href="/Designs/@t.Id/Designer" aria-label="Vorlage „@t.Name“ bearbeiten">@Ui.Icon("edit")<span>Bearbeiten</span></a>
+            <button type="button" class="mat-btn mat-btn--secondary mat-btn--icon mat-btn--sm dt-tg__menu" data-tile-menu aria-haspopup="menu" aria-expanded="false" aria-label="Mehr zu „@name“">@Ui.Icon("more-horizontal")</button>
+        }
+    </div>
+    <div class="dt-tg__name">@name</div>
+    <div class="dt-tg__sub">
+        <span class="dt-tg__format">@Line(t)</span>
+        @if (swatches.Count > 0)
+        {
+            <span class="dt-tg__swatches" role="group" aria-label="@t.Variants Varianten">
+                @foreach (var v in swatches)
+                {
+                    var label = v.TemplateVariant ?? v.Name;
+                    <button type="button" class="dt-tg__swatch @(v.Id == t.Id ? "is-active" : "")" tabindex="-1" data-variant-id="@v.Id" data-name="@v.Name" data-line="@Line(v)" data-ar="@Ar(v)" data-colour="@v.Colour" data-picture="@v.ThumbnailUrl" title="@label" aria-label="@label" aria-pressed="@(v.Id == t.Id ? "true" : "false")"></button>
+                }
+                @if (more > 0)
+                {
+                    <span class="dt-tg__more">+@more</span>
+                }
+            </span>
         }
     </div>
 </article>

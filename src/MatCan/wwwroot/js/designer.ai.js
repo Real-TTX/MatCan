@@ -304,7 +304,7 @@
     var box = D.el('div', { class: 'dt-ag-empty' });
     box.appendChild(D.el('span', { class: 'dt-ag-empty__mark' }, D.icon('sparkles')));
     box.appendChild(D.el('h3', { text: 'Was soll die KI tun?' }));
-    box.appendChild(D.el('p', { text: 'Beschreibe, was du brauchst. Die KI arbeitet direkt in deinem Design, du siehst jeden Schritt, und mit Strg+Z nimmst du alles in einem Zug zurück.' }));
+    box.appendChild(D.el('p', { text: 'Beschreibe, was du brauchst. Du siehst jeden Schritt, und Strg+Z nimmt alles zurück.' }));
     var list = D.el('div', { class: 'dt-ag-examples', role: 'list', 'aria-label': 'Beispiele' });
     EXAMPLES.forEach(function (text) {
       var b = D.el('button', { type: 'button', class: 'dt-ag-example', role: 'listitem', 'data-example': '', text: text });
@@ -559,7 +559,7 @@
   }
 
   function loadAssets() {
-    return request('GET', '/api/assets?take=500').then(function (res) { if (res.ok && Array.isArray(res.data)) { app.setAssets(res.data, res.data.length < 500); } });
+    return D.loadAssets().then(function (got) { if (got.list.length) { app.setAssets(got.list, got.complete); } });
   }
 
   // ================================================================================================ following a run: polling
@@ -780,7 +780,7 @@
     syncCompose();
     var failed = function (message, href) { state.sending = false; syncCompose(); setNotice(message, 'danger', href); return false; };
     return D.save.flush().then(function (saved) {
-      if (!saved) { return failed('Dein Design konnte gerade nicht gespeichert werden, deshalb habe ich nichts an die KI geschickt. Versuche es gleich noch einmal.'); }
+      if (!saved) { return failed('Dein Design ließ sich nicht speichern, deshalb ging nichts an die KI. Versuche es gleich noch einmal.'); }
       return attach.ready().then(function () {
         var scope = currentScope();
         var fd = new FormData();
@@ -934,7 +934,7 @@
       D.dialog.show({
         title: 'Anweisung an die KI', icon: 'sparkles', size: 'lg',
         body: function (body) {
-          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Genau dieser Text geht an die KI: die Anweisungen, das Antwortformat, die Werkzeuge und die Lage deines Designs. Die Nachrichten kommen danach.' }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Genau dieser Text geht an die KI. Die Nachrichten kommen danach.' }));
           body.appendChild(D.el('pre', { class: 'dt-ag-pre dt-ag-pre--tall', text: res.ok && res.data ? String(res.data.text || '') : errorText(res, 'Die Anweisung konnte nicht geladen werden.') }));
         },
         buttons: [{ label: 'Schließen', kind: 'primary', value: 'ok' }],

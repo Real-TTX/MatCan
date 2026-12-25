@@ -6,9 +6,35 @@
 
 @if (ro)
 {
-    <div class="mat-alert mat-alert--info" role="note">@Ui.Icon("info")<div class="mat-alert__body">Du darfst Druckbögen nur ansehen.</div></div>
+    @* somebody who may not change the sheet sees what it is, not a form that is locked; the hidden fields feed the preview (library.js) *@
+    var s = Model.Input;
+    <div class="dt-split dt-split--half" data-dt-sheet-form>
+        <div class="dt-stack">
+            <dt-card title="Maße" icon="dt:ruler">
+                <dl class="mat-kv" data-sheet-facts>
+                    <dt>Papier</dt><dd>@Sheets.IndexModel.Mm(s.PaperWidth) × @Sheets.IndexModel.Mm(s.PaperHeight) mm</dd>
+                    <dt>Etikett</dt><dd>@Sheets.IndexModel.Mm(s.CellWidth) × @Sheets.IndexModel.Mm(s.CellHeight) mm</dd>
+                    <dt>Raster</dt><dd>@s.Columns × @s.Rows = @Ui.Plural(s.Columns * s.Rows, "Etikett", "Etiketten")</dd>
+                    <dt>Rand</dt><dd>oben @Sheets.IndexModel.Mm(s.MarginTop) mm, links @Sheets.IndexModel.Mm(s.MarginLeft) mm</dd>
+                    <dt>Abstand</dt><dd>@Sheets.IndexModel.Mm(s.GapX) × @Sheets.IndexModel.Mm(s.GapY) mm</dd>
+                    <dt>Schnittmarken</dt><dd>@(s.CropMarks ? "ja" : "nein")</dd>
+                </dl>
+            </dt-card>
+            @foreach (var (field, value) in new[] { ("PaperWidth", s.PaperWidth), ("PaperHeight", s.PaperHeight), ("MarginTop", s.MarginTop), ("MarginLeft", s.MarginLeft), ("Columns", s.Columns), ("Rows", s.Rows), ("CellWidth", s.CellWidth), ("CellHeight", s.CellHeight), ("GapX", s.GapX), ("GapY", s.GapY) })
+            {
+                <input type="hidden" name="Input.@field" value="@value.ToString(System.Globalization.CultureInfo.InvariantCulture)" />
+            }
+            <input type="checkbox" name="Input.CropMarks" checked="@s.CropMarks" hidden />
+        </div>
+        <dt-card title="Vorschau" icon="eye">
+            <div class="dt-sheetpreview" data-dt-sheet-preview aria-label="Vorschau des Druckbogens"></div>
+            <p class="mat-hint" data-dt-sheet-info aria-live="polite"></p>
+        </dt-card>
+    </div>
+    <dt-buttons no-save="true" back-href="/Sheets" />
 }
-
+else
+{
 <form class="mat-form" method="post" novalidate data-dt-sheet-form>
     <input type="hidden" name="Id" value="@Model.Id" />
     <dt-summary />
@@ -16,22 +42,22 @@
         <div class="dt-stack">
             <dt-card title="Papier" icon="file">
                 <div class="mat-form__grid">
-                    <dt-input for="Input.Name" label="Name" required="true" readonly="@ro" autocomplete="off" full="true" />
-                    <dt-input for="Input.PaperWidth" label="Papierbreite (mm)" type="number" readonly="@ro" min="20" max="2000" inputmode="decimal" />
-                    <dt-input for="Input.PaperHeight" label="Papierhöhe (mm)" type="number" readonly="@ro" min="20" max="2000" inputmode="decimal" />
-                    <dt-input for="Input.MarginTop" label="Rand oben (mm)" type="number" readonly="@ro" min="0" inputmode="decimal" />
-                    <dt-input for="Input.MarginLeft" label="Rand links (mm)" type="number" readonly="@ro" min="0" inputmode="decimal" />
+                    <dt-input for="Input.Name" label="Name" required="true" autocomplete="off" full="true" />
+                    <dt-input for="Input.PaperWidth" label="Papierbreite (mm)" type="number" min="20" max="2000" inputmode="decimal" />
+                    <dt-input for="Input.PaperHeight" label="Papierhöhe (mm)" type="number" min="20" max="2000" inputmode="decimal" />
+                    <dt-input for="Input.MarginTop" label="Rand oben (mm)" type="number" min="0" inputmode="decimal" />
+                    <dt-input for="Input.MarginLeft" label="Rand links (mm)" type="number" min="0" inputmode="decimal" />
                 </div>
             </dt-card>
             <dt-card title="Etiketten" icon="dt:tags">
                 <div class="mat-form__grid">
-                    <dt-input for="Input.Columns" label="Spalten" type="number" readonly="@ro" min="1" max="50" inputmode="numeric" />
-                    <dt-input for="Input.Rows" label="Zeilen" type="number" readonly="@ro" min="1" max="50" inputmode="numeric" />
-                    <dt-input for="Input.CellWidth" label="Etikettbreite (mm)" type="number" readonly="@ro" min="1" inputmode="decimal" />
-                    <dt-input for="Input.CellHeight" label="Etiketthöhe (mm)" type="number" readonly="@ro" min="1" inputmode="decimal" />
-                    <dt-input for="Input.GapX" label="Abstand zwischen den Spalten (mm)" type="number" readonly="@ro" min="0" inputmode="decimal" />
-                    <dt-input for="Input.GapY" label="Abstand zwischen den Zeilen (mm)" type="number" readonly="@ro" min="0" inputmode="decimal" />
-                    <dt-switch for="Input.CropMarks" label="Schnittmarken drucken" full="true" disabled="@ro" hint="Kleine Linien an den Ecken jedes Etiketts zeigen, wo geschnitten wird." />
+                    <dt-input for="Input.Columns" label="Spalten" type="number" min="1" max="50" inputmode="numeric" />
+                    <dt-input for="Input.Rows" label="Zeilen" type="number" min="1" max="50" inputmode="numeric" />
+                    <dt-input for="Input.CellWidth" label="Etikettbreite (mm)" type="number" min="1" inputmode="decimal" />
+                    <dt-input for="Input.CellHeight" label="Etiketthöhe (mm)" type="number" min="1" inputmode="decimal" />
+                    <dt-input for="Input.GapX" label="Abstand zwischen den Spalten (mm)" type="number" min="0" inputmode="decimal" />
+                    <dt-input for="Input.GapY" label="Abstand zwischen den Zeilen (mm)" type="number" min="0" inputmode="decimal" />
+                    <dt-switch for="Input.CropMarks" label="Schnittmarken drucken" full="true" hint="Kleine Linien an den Ecken jedes Etiketts zeigen, wo geschnitten wird." />
                 </div>
             </dt-card>
         </div>
@@ -41,14 +67,8 @@
         </dt-card>
     </div>
 
-    @if (!ro)
-    {
-        <dt-buttons back-href="/Sheets" delete-url="@(Model.Sheet is null ? null : Url.Page("/Sheets/Edit", "Delete", new { id = Model.Id }))" delete-confirm="Diesen Druckbogen löschen?" />
-    }
-    else
-    {
-        <dt-buttons no-save="true" back-href="/Sheets" />
-    }
+    <dt-buttons back-href="/Sheets" delete-url="@(Model.Sheet is null ? null : Url.Page("/Sheets/Edit", "Delete", new { id = Model.Id }))" delete-confirm="Diesen Druckbogen löschen?" />
 </form>
+}
 
 <script src="~/js/library.js" asp-append-version="true"></script>

@@ -14,6 +14,15 @@ public abstract class PageModelBase : PageModel
         ViewData["Crumbs"] = Crumbs.Of(crumbs.Length == 0 ? [(title, null)] : crumbs);
     }
 
+    /// <summary>A list with nothing in it says what it is for in its empty state: the same sentence under the title would stand there twice.</summary>
+    protected void HideSubWhenEmpty(ToolbarModel list)
+    {
+        if (list.NothingYet)
+        {
+            ViewData["PageSub"] = null;
+        }
+    }
+
     /// <summary>A message after a save: the page redirects and the layout shows it as a toast.</summary>
     protected void Flash(string message) => TempData["Flash"] = message;
 

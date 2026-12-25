@@ -326,6 +326,7 @@ public static partial class CommentLogic
         comment.MentionsJson = JsonSerializer.Serialize(mentions.Select(m => m.Id), Web);
         db.Comment.Add(comment);
         await db.SaveChangesAsync();
+        await DesignLogic.KeepAsync(db, designId);
         await biz.Log.LogAsync(parent is null ? "Kommentar geschrieben" : "Auf Kommentar geantwortet", "Design", designId, design.Name);
 
         await NotifyAsync(biz, designId, design.Name, comment, parent, mentions.Select(m => m.Id).ToList(), []);

@@ -3,8 +3,14 @@
     The toolbar of a list, always ABOVE it: the search is a field in the bar, Filter and Sort are buttons at its right end that open dialogs.
     All fields belong to the one GET form below (the inputs point to it with form="..."), so every dialog sends the complete state.
     Several toolbars can share a page: every id is derived from Model.Id. Use it as the first child of <div class="mat-list">.
+    A list with nothing in it has no toolbar: there is nothing to search, and the empty state says what to do first (_Table).
 *@
 @{
+    if (Model.NothingYet)
+    {
+        return;
+    }
+
     var id = Model.Id;
     var form = id + "-form";
     var hasChips = Model.ActiveFilters > 0;
@@ -100,7 +106,7 @@
                     <button type="submit" form="@form" class="mat-btn mat-btn--primary">@Ui.Icon("sliders")<span>Anwenden</span></button>
                     <button type="button" class="mat-btn mat-btn--secondary" data-dialog-close>Abbrechen</button>
                     <span class="mat-btn-row__spacer"></span>
-                    <a class="mat-btn mat-btn--ghost mat-btn--end" href="@Model.Action">Alles zurücksetzen</a>
+                    <a class="mat-btn mat-btn--ghost mat-btn--end" href="@Model.ResetUrl">Alles zurücksetzen</a>
                 </div>
             </div>
         </div>

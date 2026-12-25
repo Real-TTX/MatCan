@@ -6,7 +6,7 @@
 
 @if (!Model.Allowed)
 {
-    <div class="mat-alert mat-alert--info" role="note">@Ui.Icon("info")<div class="mat-alert__body">Der Administrator hat das Einladen durch Mitglieder ausgeschaltet. Leute in ein Team einladen kannst du trotzdem, wenn du dort Inhaber oder Admin bist: auf der Seite des Teams unter „Mitglieder“.</div></div>
+    <div class="mat-alert mat-alert--info" role="note">@Ui.Icon("info")<div class="mat-alert__body">Einladen ist ausgeschaltet. Als Inhaber oder Admin eines Teams lädst du dort unter „Mitglieder“ ein.</div></div>
 }
 else
 {
@@ -37,7 +37,7 @@ else
     <form class="mat-form" method="post" novalidate>
         <dt-summary title="Die Einladung hat nicht geklappt." />
         <dt-card title="Einladen" icon="mail">
-            <p class="mat-hint">Die eingeladene Person kann sich mit dem Link registrieren, auch wenn die Registrierung sonst ausgeschaltet ist. Wenn du eine Adresse angibst, gilt der Link nur für diese Adresse.</p>
+            <p class="mat-hint">Der Link gilt auch, wenn die Registrierung aus ist. Mit einer Adresse gilt er nur für sie.</p>
             <div class="mat-form__grid">
                 <dt-radios for="Input.Mode" label="Wie möchtest du einladen?" items="Model.ModeItems" full="true" />
                 <dt-textarea for="Input.Addresses" label="E-Mail-Adressen" rows="3" full="true" show-if="Input.Mode" show-value="email" hint="Eine oder mehrere Adressen, getrennt durch Komma oder Zeilenumbruch." />

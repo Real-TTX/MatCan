@@ -56,6 +56,9 @@ public sealed class ToolbarModel
     /// <summary>Query values that are neither search, filter nor sort (the id of a project) and must survive an "Anwenden".</summary>
     public IReadOnlyDictionary<string, string?> Keep { get; init; } = new Dictionary<string, string?>();
 
+    /// <summary>There is nothing in the list at all, whatever is searched: then it shows how the first one is made, and no toolbar over nothing (LIST-11).</summary>
+    public bool NothingYet => Total == 0;
+
     public bool SearchActive => !string.IsNullOrWhiteSpace(Search);
 
     public int ActiveFilters => Filters.Count(f => !string.IsNullOrEmpty(f.Selected));
@@ -63,6 +66,19 @@ public sealed class ToolbarModel
     public bool SortActive => !string.IsNullOrEmpty(Sort) && (Sort != DefaultSort || Descending != DefaultDescending);
 
     public string SortLabel => SortOptions.FirstOrDefault(o => o.Value == (Sort ?? DefaultSort))?.Label ?? string.Empty;
+
+    /// <summary>The address of the list without search, filters and sort; what <see cref="Keep"/> holds (the tab that is open) stays.</summary>
+    public string ResetUrl
+    {
+        get
+        {
+            var query = Query(Keep.Select(p => (p.Key, p.Value)));
+            return query.Length == 0 ? Action : $"{Action}?{query}";
+        }
+    }
+
+    private static string Query(IEnumerable<(string Key, string? Value)> pairs)
+        => string.Join("&", pairs.Where(p => !string.IsNullOrEmpty(p.Value)).Select(p => $"{HttpUtility.UrlEncode(p.Key)}={HttpUtility.UrlEncode(p.Value)}"));
 
     /// <summary>The address of a page of the list, with every tool in effect.</summary>
     public string UrlWithPage(int page)
@@ -99,7 +115,7 @@ public sealed class ToolbarModel
             }
         }
 
-        var query = string.Join("&", pairs.Where(p => !string.IsNullOrEmpty(p.Item2)).Select(p => $"{HttpUtility.UrlEncode(p.Item1)}={HttpUtility.UrlEncode(p.Item2)}"));
+        var query = Query(pairs);
         return query.Length == 0 ? Action : $"{Action}?{query}";
     }
 }
@@ -158,11 +174,20 @@ public sealed record LinkTab(string Key, string Title, string Href, string? Icon
 public sealed record LinkTabsModel(string Label, IReadOnlyList<LinkTab> Tabs, string Selected);
 
 /// <summary>A tool of a row: an icon button at the end of it (open, edit).</summary>
-public sealed record RowAction(string Icon, string Label, string Href);
+public sealed record RowAction(string Icon, string Label, string Href)
+{
+    /// <summary>The tool that opens a row: a pencil only for the person who may change it, else an eye.</summary>
+    public static RowAction EditOrView(bool canEdit, string href) => canEdit ? new("edit", "Bearbeiten", href) : new("eye", "Ansehen", href);
+}
 
 public sealed record TableColumn(string Header, bool Numeric = false, bool HideOnPhone = false, bool Mono = false);
 
 public sealed record TableRow(IReadOnlyList<IHtmlContent> Cells, IReadOnlyList<RowAction> Actions);
+
+/// <summary>
+/// What a list says while there is nothing in it yet (LIST-11): the icon of the thing, one sentence that says what to do and the button that does it. A list that fills itself (a protocol) has no button.
+/// </summary>
+public sealed record FirstItem(string Icon, string Title, string Text, string? Href = null, string? Button = null, string ButtonIcon = "plus");
 
 /// <summary>
 /// The one table control: header, rows, the empty state, the actions at the end of a row. On a phone the rows become cards (each cell carries its
@@ -178,11 +203,13 @@ public sealed record TableModel
 
     public required IReadOnlyList<TableRow> Rows { get; init; }
 
-    public string EmptyTitle { get; init; } = "Nichts gefunden";
+    /// <summary>The toolbar of the list the table belongs to: it tells "there is nothing yet" (<see cref="First"/>) from "nothing matches" (with the way back to everything).</summary>
+    public ToolbarModel? List { get; init; }
 
-    public string EmptyText { get; init; } = "Ändere die Suche oder den Filter.";
+    /// <summary>What the list says while there is nothing in it yet.</summary>
+    public FirstItem? First { get; init; }
 
-    public string EmptyIcon { get; init; } = "search";
+    public bool ShowsFirst => First is not null && List is { NothingYet: true };
 
     /// <summary>The table is one view of a list that also has a gallery (<c>data-view</c>): shown or hidden by the view switch of the toolbar.</summary>
     public string? View { get; init; }

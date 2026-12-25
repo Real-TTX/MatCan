@@ -221,7 +221,7 @@
       api.on('preview', syncRows);
       host.appendChild(D.ui.section('Vorschau mit Daten', [
         D.ui.field(null, select), stepper,
-        D.el('p', { class: 'dt-hint', text: lists.length || !listsLoaded ? 'Wähle eine Datenliste und blättere durch ihre Zeilen: die Seite zeigt dann die Werte der Zeile.' : 'Du hast noch keine Datenliste. Lege eine unter „Datenlisten“ im Menü an.' }),
+        D.el('p', { class: 'dt-hint', text: lists.length || !listsLoaded ? 'Wähle eine Datenliste und blättere durch ihre Zeilen: die Seite zeigt dann die Werte der Zeile.' : 'Du hast noch keine Datenliste. Lege eine unter „Serien“ an.' }),
       ]));
 
       // ---- the link into the batch output
@@ -246,7 +246,7 @@
         addBtn.addEventListener('click', function () { fieldsState.adding = true; fieldsState.open = null; drawFields(); var k = D.$('.dt-fieldform--new input', fieldsHost); if (k) { k.focus(); k.select(); } });
         head.appendChild(addBtn);
         fieldsHost.appendChild(head);
-        fieldsHost.appendChild(D.el('p', { class: 'dt-pnote', text: 'Felder sind die Stellen, die eine Datenliste füllt. Setze {{Schlüssel}} in einen Text, in einen QR-Code oder binde ein Bild an ein Feld.' }));
+        fieldsHost.appendChild(D.el('p', { class: 'dt-pnote', text: 'Eine Datenliste füllt die Felder. Setze {{Schlüssel}} in einen Text oder binde ein Bild an ein Feld.' }));
         var used = window.DtEngine.fieldsUsed(app.doc);
         var missing = used.filter(function (u) { return !u.defined; });
         if (missing.length) {

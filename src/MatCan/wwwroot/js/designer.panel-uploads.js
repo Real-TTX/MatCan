@@ -32,7 +32,7 @@
       host.appendChild(info);
       host.appendChild(grid);
       host.appendChild(D.el('div', { class: 'dt-pbar' }, browse));
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicken setzt das Bild in die Seite, Ziehen setzt es an die Stelle. Auf ein Bild, einen Rahmen oder einen Platz der Bildleiste gezogen, ersetzt es dessen Bild.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Bild oder ziehe es auf die Seite. Auf ein anderes Bild gezogen, ersetzt es dieses.' }));
 
       var draw = function () {
         D.empty(grid);

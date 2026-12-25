@@ -3,6 +3,7 @@ using System.Text.Json;
 using MatCan.Controls;
 using MatCan.Core.Documents;
 using MatCan.Logic;
+using MatCan.UiKit;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
@@ -50,8 +51,7 @@ public sealed class PrintModel(Biz biz) : PageModelBase
         var sheets = await SheetLogic.Query(biz).OrderBy(s => s.Name).ToListAsync();
         SheetItems = [.. sheets.Select(s => new SelectListItem(s.Name, s.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))];
         SheetsJson = JsonSerializer.Serialize(sheets.Select(s => new { id = s.Id, name = s.Name, paperWidth = s.PaperWidth, paperHeight = s.PaperHeight, marginTop = s.MarginTop, marginLeft = s.MarginLeft, columns = s.Columns, rows = s.Rows, cellWidth = s.CellWidth, cellHeight = s.CellHeight, gapX = s.GapX, gapY = s.GapY, cropMarks = s.CropMarks }), Web);
-        Head($"Einzeldruck: {design.Name}", Fields.Count == 0 ? null : "Trage die Werte ein und drucke.", ("Gestalten", null), ("Designs", "/Designs"), (design.Name, $"/Designs/Edit/{design.Id}"), ("Einzeldruck", null));
-        ViewData["ActiveHref"] = "/Designs";
+        Head($"Einzeldruck: {design.Name}", Fields.Count == 0 ? null : "Trage die Werte ein und drucke.", [.. await BrowserViews.WayToAsync(biz, design.SpaceId, design.FolderId), (design.Name, $"/Designs/{design.Id}/Designer"), ("Einzeldruck", null)]);
         ViewData["Width"] = "wide";
         return Page();
     }

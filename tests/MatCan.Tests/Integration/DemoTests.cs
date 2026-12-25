@@ -48,7 +48,7 @@ public sealed class DemoTests(AppTests.AppFactory factory) : PlatformTestBase(fa
             }
 
             Assert.Contains(rows, r => r.GetProperty("Gereift").GetString() == "" && r.GetProperty("Fett").GetString() == "");
-            Assert.Contains(rows, r => r.GetProperty("Name").GetString() == "Holunderblüte" && r.GetProperty("Ort").GetString() == "Geifertshofen");
+            Assert.Contains(rows, r => r.GetProperty("Name").GetString() == "Holunderblüte" && r.GetProperty("Ort").GetString() == "Musterhausen");
         }
     }
 
@@ -91,8 +91,8 @@ public sealed class DemoTests(AppTests.AppFactory factory) : PlatformTestBase(fa
             Assert.True(price.X + price.W < unit.X, "the price box ends before the unit");
             var region = Find<TextElement>("Region");
             Assert.True(region.Y > name.Y + name.H, "the region sits below the name box, out of reach of its descenders");
-            var logoLeft = Find<TextElement>("Logo: Käse");
-            var logoRight = Find<TextElement>("Logo: Schneider");
+            var logoLeft = Find<TextElement>("Logo: Wiesen");
+            var logoRight = Find<TextElement>("Logo: Grund");
             Assert.Equal("right", logoLeft.Align);
             Assert.Equal("left", logoRight.Align);
             Assert.True(logoLeft.X + logoLeft.W < logoRight.X + 0.5, "the two words of the logo meet at one place");
@@ -107,8 +107,8 @@ public sealed class DemoTests(AppTests.AppFactory factory) : PlatformTestBase(fa
             return;
         }
 
-        // at start-up: the template is a system template (no area): everybody may view it, nobody owns it
-        var design = await Db(db => db.Design.SingleAsync(x => x.Name == "Käsetheke – Preisschild"));
+        // at start-up: the template is a system template (no area): everybody may view it, nobody owns it (a copy that another test made of it has the same name and an area)
+        var design = await Db(db => db.Design.SingleAsync(x => x.Name == "Käsetheke – Preisschild" && x.SpaceId == null));
         Assert.True(design.IsTemplate);
         Assert.Null(design.SpaceId);
         Assert.Equal("Etiketten", design.Category);
@@ -149,5 +149,32 @@ public sealed class DemoTests(AppTests.AppFactory factory) : PlatformTestBase(fa
         await Db(async db => await DemoSeeder.SeedPersonalAsync(db, await db.User.FirstAsync(u => u.Id == owner), NullLogger.Instance));
         var (lists, jobs) = await AsUser(owner, async biz => (await DataListLogic.Query(biz).CountAsync(x => x.Name == "Käsetheke (Beispiel)"), await OutputLogic.Query(biz).CountAsync(x => x.Name == "Käsetheke – A4 mit 4 Etiketten")));
         Assert.Equal((0, 0), (lists, jobs));
+    }
+
+    [Fact]
+    public async Task The_label_of_a_database_that_was_seeded_with_an_earlier_version_stays_as_it_is()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        // the start of the app with a newer file of the demo: the design, which nobody edited (revision 1), keeps the words it was seeded with
+        var now = await Db(db => db.Design.Where(d => d.Name == DemoSeeder.DesignName() && d.SpaceId == null).Select(d => new { d.Id, d.DocumentJson }).SingleAsync());
+        Assert.Contains("GRUND", now.DocumentJson);
+        var earlier = now.DocumentJson.Replace("\"GRUND\"", "\"FRUEHER\"");
+        await Db(db => db.Design.Where(d => d.Id == now.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.DocumentJson, earlier)));
+        try
+        {
+            await DemoSeeder.SeedAsync(Factory.Services, NullLogger.Instance);
+            await TemplateSeeder.SeedAsync(Factory.Services, NullLogger.Instance);
+            var after = await Db(db => db.Design.Where(d => d.Name == DemoSeeder.DesignName() && d.SpaceId == null).Select(d => new { d.Id, d.Revision, d.DocumentJson }).SingleAsync());
+            Assert.Equal((now.Id, 1), (after.Id, after.Revision));
+            Assert.Contains("FRUEHER", after.DocumentJson);
+        }
+        finally
+        {
+            await Db(db => db.Design.Where(d => d.Id == now.Id).ExecuteUpdateAsync(s => s.SetProperty(d => d.DocumentJson, now.DocumentJson)));
+        }
     }
 }

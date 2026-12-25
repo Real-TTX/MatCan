@@ -10,7 +10,7 @@
                 <div class="mat-upload mat-upload--compact" data-upload data-max-size="50MB">
                     <input class="mat-upload__input" type="file" id="DesignFile" name="DesignFile" accept=".json,.dtx.json,application/json" />
                 </div>
-                <span class="mat-hint">Eine Datei, die du in MatCan mit „Exportieren“ gespeichert hast. Sie enthält das Design mit den Medien und den eigenen Schriften, die es braucht (höchstens 50 MB).</span>
+                <span class="mat-hint">Eine Datei, die du in MatCan mit „Exportieren“ gespeichert hast (höchstens 50 MB).</span>
                 <span class="mat-error" aria-live="polite">@Html.ValidationMessage("DesignFile")</span>
             </div>
         </div>
@@ -38,5 +38,5 @@
         </dt-card>
     }
 
-    <dt-buttons save-text="Importieren" save-icon="upload" back-href="/Designs" />
+    <dt-buttons save-text="Importieren" save-icon="upload" back-href="/Projekte" />
 </form>

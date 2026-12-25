@@ -263,6 +263,45 @@
     }, function () { var err = new Error('offline'); err.offline = true; throw err; });
   };
 
+  // ================================================================================================ images of the library
+
+  /**
+   * Every image the person may see (GET /api/assets hands out 500 at a time and the app alone ships about 690): { list, complete }. complete = false only when a page could not be loaded; only a
+   * complete list lets the editor say that a key does not exist. The first two pages are asked for together, so an ordinary library costs one round trip.
+   */
+  D.loadAssets = function () {
+    var PAGE = 500;
+    var MAX_PAGES = 40;
+    var page = function (n) {
+      return D.request('GET', '/api/assets?take=' + PAGE + (n ? '&skip=' + n * PAGE : '')).then(function (res) { return res.ok && Array.isArray(res.data) ? res.data : null; }, function () { return null; });
+    };
+    var from = function (n, list) {
+      return page(n).then(function (got) {
+        if (!got) { return { list: list, complete: false }; }
+        var all = list.concat(got);
+        if (got.length < PAGE) { return { list: all, complete: true }; }
+        return n + 1 < MAX_PAGES ? from(n + 1, all) : { list: all, complete: false };
+      });
+    };
+    return Promise.all([page(0), page(1)]).then(function (first) {
+      if (!first[0]) { return { list: [], complete: false }; }
+      if (first[0].length < PAGE) { return { list: first[0], complete: true }; }
+      if (!first[1]) { return { list: first[0], complete: false }; }
+      var both = first[0].concat(first[1]);
+      return first[1].length < PAGE ? { list: both, complete: true } : from(2, both);
+    });
+  };
+
+  // ================================================================================================ a design nobody has done anything with
+
+  /** Whether a (normalised) document is only paper: no element, no field, every page white. A template may take the whole of it without asking. */
+  D.isBlankDoc = function (doc) {
+    return !!doc && !doc.fields.length && doc.pages.every(function (p) {
+      var b = p.background;
+      return !p.elements.length && !b.gradient && !b.asset && D.lower(b.color || '') === '#ffffff';
+    });
+  };
+
   // ================================================================================================ fonts
 
   var fontSheet = null;
@@ -1712,9 +1751,12 @@
       return app.assetsComplete ? null : '/media/' + encodeURIComponent(String(key).toLowerCase());
     };
 
+    var resolvedAssets = new Map();   // what the server told about images outside the person's library (app.resolveAssets)
+
+    /** The images of the person's library. What app.resolveAssets learned about others (a design that was shared) stays known: `complete` makes every key that is in neither an unknown one. */
     app.setAssets = function (list, complete) {
       app.assets = list;
-      app.assetMap = new Map();
+      app.assetMap = new Map(resolvedAssets);
       list.forEach(function (a) { app.assetMap.set(D.lower(a.key), a); });
       app.assetsComplete = complete;
       app.emit('assets');
@@ -1736,7 +1778,7 @@
         var learned = false;
         Object.keys(res.data).forEach(function (k) {
           var a = res.data[k];
-          if (a && a.key && a.url) { app.assetMap.set(D.lower(a.key), a); learned = true; }
+          if (a && a.key && a.url) { app.assetMap.set(D.lower(a.key), a); resolvedAssets.set(D.lower(a.key), a); learned = true; }
         });
         if (learned) { app.emit('assets'); }
         return learned;

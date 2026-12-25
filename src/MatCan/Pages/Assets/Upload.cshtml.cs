@@ -4,7 +4,10 @@ using Microsoft.AspNetCore.Mvc.Rendering;
 
 namespace MatCan.Pages.Assets;
 
-/// <summary>Uploads one or several images at once: the key of each comes from its file name, a key that is taken gets a suffix.</summary>
+/// <summary>
+/// Uploads one or several images at once with a form: the way without a script, and the one that sets a category for all. The page "Bilder" itself takes files by drop and by its button (assets.js).
+/// The key of each comes from its file name, a key that is taken gets a suffix.
+/// </summary>
 [RequestSizeLimit(250_000_000)]
 [RequestFormLimits(MultipartBodyLengthLimit = 250_000_000)]
 public sealed class UploadModel(Biz biz) : PageModelBase
@@ -53,8 +56,9 @@ public sealed class UploadModel(Biz biz) : PageModelBase
         var clean = results.All(r => r.Error is null && r.Cleaned.Count == 0);
         if (clean)
         {
+            // always back to the pictures, the new ones on top: whoever uploads wants to use them, not to fill in a form about one
             Flash(uploaded.Count == 1 ? "Das Bild ist hochgeladen." : $"{uploaded.Count} Bilder sind hochgeladen.");
-            return uploaded.Count == 1 ? RedirectToPage("/Assets/Edit", new { id = uploaded[0].Asset!.Id }) : RedirectToPage("/Assets/Index");
+            return RedirectToPage("/Assets/Index");
         }
 
         if (uploaded.Count > 0)
@@ -67,7 +71,7 @@ public sealed class UploadModel(Biz biz) : PageModelBase
 
     private async Task PrepareAsync()
     {
-        Head("Medien hochladen", "PNG, JPEG, WebP, GIF und SVG. Der Schlüssel entsteht aus dem Dateinamen; du kannst ihn danach ändern.", ("Bibliothek", null), ("Uploads & Medien", "/Assets"), ("Hochladen", null));
+        Head("Bilder hochladen", null, ("Bibliothek", null), ("Bilder", "/Assets"), ("Hochladen", null));
         ViewData["Width"] = "narrow";
         ViewData["ActiveHref"] = "/Assets";
         var categories = AssetLogic.Categories.Union(await AssetLogic.UsedCategoriesAsync(biz));

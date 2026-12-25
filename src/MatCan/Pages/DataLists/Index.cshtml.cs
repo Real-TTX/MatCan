@@ -1,4 +1,5 @@
 using MatCan.Core.Data;
+using MatCan.Data.Entities;
 using MatCan.Logic;
 using MatCan.Services;
 using MatCan.UiKit;
@@ -15,12 +16,9 @@ public sealed class IndexModel(Biz biz) : PageModelBase
 
     public TableModel Table { get; private set; } = null!;
 
-    /// <summary>Everybody who is signed in may make things (in their own area), so the buttons that make something new are always there; what a person may do with one item is decided on its page.</summary>
-    public bool CanEdit => true;
-
     public async Task OnGetAsync()
     {
-        Head("Datenlisten", "Die Werte für deine Etiketten: eine Zeile pro Etikett.", ("Serien (Zusatz)", null), ("Datenlisten", null));
+        Head("Datenlisten", "Die Werte für deine Serien: eine Zeile pro Karte, Schild oder Etikett.", ("Serien", "/DataLists"), ("Datenlisten", null));
 
         var spec = new ListSpec<DataListRow>
         {
@@ -28,7 +26,7 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             Action = "/DataLists",
             Label = "Datenlisten",
             Noun = "Datenlisten",
-            SearchPlaceholder = "Name oder Beschreibung ...",
+            SearchPlaceholder = "Datenlisten suchen",
             Search = (q, text) =>
             {
                 var like = Like.Contains(text);
@@ -47,6 +45,8 @@ public sealed class IndexModel(Biz biz) : PageModelBase
         var result = await ListBuilder.RunAsync(DataListLogic.Query(biz), Request, spec, HttpContext.RequestAborted);
         Toolbar = result.Toolbar;
         Pager = result.Pager;
+        var editable = await RowRights.ItemsAsync<DataList>(biz, result.Items.Select(l => l.Id), AccessLevel.Edit);
+        HideSubWhenEmpty(Toolbar);
         Table = TableModel.Of("datalist-table", "Datenlisten", result.Items,
         [
             (new TableColumn("Datenliste"), l => Ui.NameWithSub(l.Name, $"/DataLists/Edit/{l.Id}", l.Description)),
@@ -55,6 +55,10 @@ public sealed class IndexModel(Biz biz) : PageModelBase
             (new TableColumn("Personendaten", HideOnPhone: true), l => l.ContainsPersonalData ? Ui.Pill("enthält Personendaten", "warn", "user") : Ui.None()),
             (new TableColumn("Geändert", HideOnPhone: true), l => Ui.Text(Fmt.Date(l.UpdateDate))),
         ],
-        l => [new RowAction("edit", CanEdit ? "Bearbeiten" : "Ansehen", $"/DataLists/Edit/{l.Id}")]) with { EmptyIcon = "table", EmptyTitle = "Keine Datenlisten gefunden", EmptyText = "Lege eine Datenliste an oder ändere Suche und Filter." };
+        l => [RowAction.EditOrView(editable.Contains(l.Id), $"/DataLists/Edit/{l.Id}")]) with
+        {
+            List = Toolbar,
+            First = new FirstItem("table", "Noch keine Datenlisten", "Lege eine Tabelle an: Jede Zeile füllt ein Etikett.", "/DataLists/Edit", "Neue Datenliste"),
+        };
     }
 }

@@ -144,6 +144,9 @@ public static class ShareLogic
 
     // ------------------------------------------------------------------------------------------------ shares
 
+    /// <summary>A design that somebody gives to somebody is wanted, also when nothing is on it yet.</summary>
+    private static Task KeepDesignAsync(DtDbContext db, ItemKind kind, long id) => kind == ItemKind.Design ? DesignLogic.KeepAsync(db, id) : Task.CompletedTask;
+
     /// <summary>
     /// Shares an item with a person (<paramref name="isTeam"/> false) or a team. Needs Edit on the item (Manage for everything the rules allow). A share that exists is changed. The person must have an active,
     /// approved account; a team must be one the sharer is a member of. Returns the share.
@@ -189,6 +192,7 @@ public static class ShareLogic
         }
 
         await db.SaveChangesAsync();
+        await KeepDesignAsync(db, kind, itemId);
         // the optional message of the dialog goes to the log and, below, into the notification of the receiver(s)
         var text = message?.Trim() ?? "";
         var note = text.Length == 0 ? "" : " – " + (text.Length > 200 ? text[..200] : text);
@@ -307,6 +311,7 @@ public static class ShareLogic
         }
 
         await biz.Db.SaveChangesAsync();
+        await KeepDesignAsync(biz.Db, kind, id);
         if (wasSignedIn && audience == LinkAudience.Public)
         {
             await biz.Db.LinkGrant.Where(g => g.ShareLinkId == link.Id).ExecuteDeleteAsync();

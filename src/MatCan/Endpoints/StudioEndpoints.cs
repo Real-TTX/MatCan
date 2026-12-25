@@ -37,8 +37,8 @@ public static class StudioEndpoints
             Results.Json((await TemplateLogic.FamiliesAsync(biz)).SelectMany(f => f.Variants).Select(t => TemplateShape(t)), Web))
             .RequireAuthorization("SignedIn");
 
-        // ?occasion=&format=&q=&skip=&take= -> { total, templates, occasions: [{ key, name, count }], formats: [{ key, name, count, group }], families: [{ key, name, occasion, category, variants: [template + canEdit] }] }
-        // the gallery of templates: one entry per family (docs/PLAN-TEMPLATES.md section 2), the filter lists counted with the other filter applied.
+        // ?occasion=&format=&q=&skip=&take= -> { total, templates, occasions: [{ key, name, count }], formats: [{ key, name, count, group }], families: [{ key, name, occasion, category, start, variants: [template + canEdit, colour, ratio] }] }
+        // start = the id of the variant the tile begins with (what the search or the format filter found); the gallery of templates: one entry per family (docs/PLAN-TEMPLATES.md section 2), the filter lists counted with the other filter applied.
         app.MapGet("/api/templates/gallery", async (Biz biz, string? occasion, string? format, string? q, int? skip, int? take) =>
         {
             var gallery = await TemplateLogic.GalleryAsync(biz, new TemplateFilter(occasion, format, q), skip ?? 0, take ?? TemplateLogic.PageSize);
@@ -68,11 +68,11 @@ public static class StudioEndpoints
 
         // ---------------------------------------------------------------------------------------- designs
 
-        // { preset?: "business-card" | "custom", width?, height?, unit?: "mm"|"px", name? } -> { id, url }
+        // { preset?: "business-card" | "custom", width?, height?, unit?: "mm"|"px", name?, blank? } -> { id, url }; blank: true is what the format tiles send (Design.IsBlank: in no list until it is used)
         app.MapPost("/api/designs", (HttpContext http, IAntiforgery antiforgery, Biz biz) => LibraryEndpoints.Guard(http, antiforgery, async () =>
         {
-            var body = await http.Request.ReadFromJsonAsync<CreateBody>(Web, http.RequestAborted) ?? new CreateBody(null, null, null, null, null, null, null);
-            var design = await DesignLogic.CreateFromFormatAsync(biz, body.Preset, body.Width, body.Height, body.Unit, body.Name, body.SpaceId, body.FolderId);
+            var body = await http.Request.ReadFromJsonAsync<CreateBody>(Web, http.RequestAborted) ?? new CreateBody(null, null, null, null, null, null, null, null);
+            var design = await DesignLogic.CreateFromFormatAsync(biz, body.Preset, body.Width, body.Height, body.Unit, body.Name, body.SpaceId, body.FolderId, body.Blank == true);
             return Results.Json(new { id = design.Id, url = DesignerUrl(design.Id) }, Web);
         })).RequireAuthorization("SignedIn");
 
@@ -230,6 +230,7 @@ public static class StudioEndpoints
         name = f.Name,
         occasion = f.Occasion,
         category = f.Category,
+        start = f.Shown.Id,
         variants = f.Variants.Select(v => TemplateShape(v, manageable.Contains(v.Id))).ToList(),
     };
 
@@ -256,6 +257,8 @@ public static class StudioEndpoints
         fold = FormatPresets.Find(t.TemplateFormat)?.Fold ?? "none",
         order = t.TemplateOrder,
         variants = t.Variants,
+        colour = t.Colour,
+        ratio = t.Ratio,
         canEdit,
     };
 
@@ -340,7 +343,7 @@ public static class StudioEndpoints
         return new UploadRead(list, null);
     }
 
-    private sealed record CreateBody(string? Preset, double? Width, double? Height, string? Unit, string? Name, long? SpaceId, long? FolderId);
+    private sealed record CreateBody(string? Preset, double? Width, double? Height, string? Unit, string? Name, long? SpaceId, long? FolderId, bool? Blank);
 
     private sealed record TargetBody(long? SpaceId, long? FolderId);
 

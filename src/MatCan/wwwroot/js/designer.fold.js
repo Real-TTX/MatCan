@@ -97,7 +97,7 @@
       el.appendChild(D.el('div', { class: 'dt-pop' }, [
         D.el('h4', { class: 'dt-pop__title', text: 'Falz' }),
         seg.el,
-        D.el('p', { class: 'dt-pop__hint', text: 'Die Seite ist der aufgeklappte Bogen: Die Falz liegt in der Mitte. Falzlinie und Rand erscheinen nur im Editor, nie im Druck oder Download.' }),
+        D.el('p', { class: 'dt-pop__hint', text: 'Der aufgeklappte Bogen, die Falz liegt in der Mitte. Falzlinie und Rand siehst du nur im Editor.' }),
         guides.el,
       ]));
     } });

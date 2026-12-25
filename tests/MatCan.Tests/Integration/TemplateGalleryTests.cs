@@ -302,10 +302,9 @@ public sealed class TemplateGalleryTests(AppTests.AppFactory factory) : Platform
             var ofTemplate = await TemplateLogic.FamilyOfAsync(biz, families[0].Variants[0].Id);
             Assert.Equal(families[0].Key, ofTemplate!.Key);
             Assert.Null(await TemplateLogic.FamilyOfAsync(biz, long.MaxValue));
-            Assert.Equal((await TemplateLogic.FeaturedAsync(biz, 3)).Select(t => t.Id), (await DesignLogic.FeaturedTemplatesAsync(biz, 3)).Select(t => t.Id));
-            var featured = await DesignLogic.FeaturedTemplatesAsync(biz, 6);
-            Assert.Equal(featured.Count, featured.Select(t => t.TemplateFamily ?? t.Id.ToString()).Distinct().Count());
-            Assert.True(featured.Select(t => t.TemplateOccasion).Distinct().Count() >= 4, "the row shows the variety of the occasions");
+            // the row on the start page: the picks of the month (TemplatePicksTests), in their order
+            var featured = await DesignLogic.FeaturedTemplatesAsync(biz, TemplatePicks.Shown);
+            Assert.Equal(TemplatePicks.ForMonth(biz.Now.Month), featured.Select(t => t.TemplateKey));
 
             var template = all.Families.SelectMany(f => f.Variants).First();
             var copy = await DesignLogic.UseTemplateAsync(biz, template.Id);
@@ -344,6 +343,14 @@ public sealed class TemplateGalleryTests(AppTests.AppFactory factory) : Platform
 
             using var family2 = JsonDocument.Parse(await client.GetStringAsync("/api/templates/" + variant.GetProperty("id").GetInt64() + "/family"));
             Assert.Equal(family.GetProperty("key").GetString(), family2.RootElement.GetProperty("key").GetString());
+            // what the tile and the dialog draw before the picture is there: both answers bring the colour and the proportions
+            foreach (var v in new[] { variant, family2.RootElement.GetProperty("variants")[0] })
+            {
+                Assert.Matches("^#[0-9a-f]{6}$", v.GetProperty("colour").GetString());
+                Assert.True(v.GetProperty("ratio").GetDouble() > 0);
+            }
+
+            Assert.Contains(family.GetProperty("variants").EnumerateArray(), v => v.GetProperty("id").GetInt64() == family.GetProperty("start").GetInt64());
         }
 
         using (var templates = JsonDocument.Parse(await client.GetStringAsync("/api/templates")))
@@ -376,5 +383,34 @@ public sealed class TemplateGalleryTests(AppTests.AppFactory factory) : Platform
         Assert.Equal("vertical", document.GetProperty("fold").GetString());
         Assert.Equal(["Außen (Rückseite | Vorderseite)", "Innen"], document.GetProperty("pages").EnumerateArray().Select(p => p.GetProperty("name").GetString()));
         Assert.Equal((210d, 148d), (document.GetProperty("width").GetDouble(), document.GetProperty("height").GetDouble()));
+    }
+
+    /// <summary>What a tile of the start page or of a team shows: the order of the rows stays, a template carries all the variants of its family, and everything has its colour and its proportions.</summary>
+    [Fact]
+    public async Task Single_templates_carry_their_family_their_colour_and_their_proportions()
+    {
+        if (!Enabled)
+        {
+            return;
+        }
+
+        await As(Role.Viewer, async biz =>
+        {
+            var families = await TemplateLogic.FamiliesAsync(biz);
+            var asked = new[] { families[3].Variants[1], families[0].Variants[0] };
+            // nothing of the family is known yet, as in a query for single rows
+            var plain = asked.Select(r => r with { Siblings = [], Variants = 1, Colour = null, Ratio = null }).ToList();
+
+            var tiles = await TemplateLogic.WithVariantsAsync(biz, plain);
+            Assert.Equal(asked.Select(r => r.Id), tiles.Select(r => r.Id));
+            Assert.Equal(families[3].Variants.Select(v => v.Id), tiles[0].Siblings.Select(v => v.Id));
+            Assert.All(tiles, r => Assert.Equal(r.Siblings.Count, r.Variants));
+            Assert.All(tiles.Concat(tiles[0].Siblings), r => Assert.Matches("^#[0-9a-f]{6}$", r.Colour));
+            Assert.All(tiles, r => Assert.True(r.Ratio is > 0.2 and < 5, r.Name));
+
+            var looks = await TemplateLooks.FillAsync(biz, plain);
+            Assert.Equal(tiles.Select(r => (r.Id, r.Colour, r.Ratio)), looks.Select(r => (r.Id, r.Colour, r.Ratio)));
+            Assert.Empty(await TemplateLogic.WithVariantsAsync(biz, []));
+        });
     }
 }

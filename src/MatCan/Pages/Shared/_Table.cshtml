@@ -1,14 +1,33 @@
 @model TableModel
 @*
-    The one table control. Every cell carries its data-label: on a phone the rows become cards. A table without rows shows the empty state instead.
+    The one table control. Every cell carries its data-label: on a phone the rows become cards. A table without rows shows one of two states instead: "nothing yet" (how the first one is
+    made, Model.First) or "nothing matches" (the way back to the whole list).
     Several tables can share a page: Model.Id makes the caption and the empty state unique.
 *@
-@if (Model.Rows.Count == 0)
+@if (Model.Rows.Count == 0 && Model.ShowsFirst)
+{
+    var first = Model.First!;
+    @* the primary button of the list actions below hides itself while this one is there (MatUi, LIST-11) *@
+    <div class="mat-empty mat-empty--first" id="@Model.Id-empty">
+        <span class="mat-empty__icon">@Ui.Icon(first.Icon)</span>
+        <div class="mat-empty__title">@first.Title</div>
+        <p>@first.Text</p>
+        @if (first.Href is not null)
+        {
+            <a class="mat-btn mat-btn--primary" href="@first.Href">@Ui.Icon(first.ButtonIcon)<span>@first.Button</span></a>
+        }
+    </div>
+}
+else if (Model.Rows.Count == 0)
 {
     <div class="mat-empty" id="@Model.Id-empty">
-        <span class="mat-empty__icon">@Ui.Icon(Model.EmptyIcon)</span>
-        <div class="mat-empty__title">@Model.EmptyTitle</div>
-        <p>@Model.EmptyText</p>
+        <span class="mat-empty__icon">@Ui.Icon("dt:search-x")</span>
+        <div class="mat-empty__title">Nichts gefunden</div>
+        <p>Ändere die Suche oder den Filter.</p>
+        @if (Model.List is not null)
+        {
+            <a class="mat-btn mat-btn--secondary" href="@Model.List.ResetUrl">@Ui.Icon("x")<span>Zurücksetzen</span></a>
+        }
     </div>
 }
 else

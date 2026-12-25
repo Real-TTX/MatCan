@@ -6,6 +6,12 @@
 
 <div class="mat-grid dt-stats">
     @Ui.Kpi("Benutzer", Fmt.Integer(f.Users), null, "users", href: "/Admin/Users")
+    @Ui.Kpi("Designs", Fmt.Integer(f.Designs), null, "layers")
+    @Ui.Kpi("Vorlagen", Fmt.Integer(f.Templates), null, "template", href: "/Templates")
+    @Ui.Kpi("Bilder", Fmt.Integer(f.Assets), null, "image")
+    @Ui.Kpi("Schriften", Fmt.Integer(f.Fonts), null, "type")
+    @Ui.Kpi("Datenlisten", Fmt.Integer(f.DataLists), null, "database")
+    @Ui.Kpi("Serienausgaben", Fmt.Integer(f.Outputs), null, "dt:printer")
     @Ui.Kpi("KI-Läufe", Fmt.Integer(f.AiRuns), null, "sparkles", href: "/Admin/Ai/Runs")
 </div>
 

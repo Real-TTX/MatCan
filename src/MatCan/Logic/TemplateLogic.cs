@@ -7,14 +7,14 @@ namespace MatCan.Logic;
 
 /// <summary>
 /// The variants of one kind of template (plan 6): "Geburtstagskarte" in the styles Klassisch, Modern, Verspielt. A template without a family is a family of one (its key is <c>t&lt;id&gt;</c>).
-/// <see cref="Variants"/> is sorted by <c>TemplateOrder</c>, then id; the first one is the one the tile shows.
+/// <see cref="Variants"/> is sorted by <c>TemplateOrder</c>, then id; the first one is the one the tile shows, unless a search or a format asked for another one (<see cref="Shown"/>).
 /// </summary>
 public sealed record TemplateFamilyRow(string Key, string Name, string? Occasion, string? Category, IReadOnlyList<DesignRow> Variants)
 {
     public DesignRow First => Variants[0];
 
-    /// <summary>The words the search looks at (already folded: see <see cref="TemplateLogic.Fold"/>).</summary>
-    internal string Haystack { get; init; } = "";
+    /// <summary>The variant a tile starts with: the one the search or the format filter found, else the first.</summary>
+    public DesignRow Shown { get; init; } = Variants[0];
 }
 
 /// <summary>What the gallery narrows by: the occasion, the format key, the search text. Anything blank is "all".</summary>
@@ -73,8 +73,7 @@ public static class TemplateLogic
                 var variants = g.OrderBy(d => d.TemplateOrder).ThenBy(d => d.Id).Select(d => d with { Variants = g.Count() }).ToList();
                 var first = variants[0];
                 var name = string.IsNullOrWhiteSpace(first.TemplateFamilyName) ? first.Name : first.TemplateFamilyName!;
-                var haystack = Fold(string.Join(' ', new[] { name, first.Category, first.TemplateOccasion }.Concat(variants.SelectMany(v => new[] { v.Name, v.TemplateVariant, v.Description, v.TemplateTags }))));
-                return new TemplateFamilyRow(g.Key, name, first.TemplateOccasion, first.Category, variants) { Haystack = haystack };
+                return new TemplateFamilyRow(g.Key, name, first.TemplateOccasion, first.Category, variants);
             })
             .ToList();
         var occasionOrder = TemplateMeta.Occasions.ToList();
@@ -82,13 +81,16 @@ public static class TemplateLogic
         return [.. families.OrderBy(f => Rank(f.Occasion)).ThenBy(f => f.First.TemplateOrder == 0 ? int.MaxValue : f.First.TemplateOrder).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(f => f.First.Id)];
     }
 
-    /// <summary>The family that holds the template (null when the person may not see it or it is no template).</summary>
+    /// <summary>The family that holds the template, with the colours and proportions of its variants (null when the person may not see it or it is no template).</summary>
     public static async Task<TemplateFamilyRow?> FamilyOfAsync(Biz biz, long templateId)
-        => (await FamiliesAsync(biz)).FirstOrDefault(f => f.Variants.Any(v => v.Id == templateId));
+    {
+        var family = (await FamiliesAsync(biz)).FirstOrDefault(f => f.Variants.Any(v => v.Id == templateId));
+        return family is null ? null : family with { Variants = [.. await TemplateLooks.FillAsync(biz, family.Variants)] };
+    }
 
-    private static bool MatchesQuery(TemplateFamilyRow family, string[] words) => words.All(w => family.Haystack.Contains(w, StringComparison.Ordinal));
+    private static bool HasFormat(DesignRow variant, string? format) => string.IsNullOrEmpty(format) || string.Equals(variant.TemplateFormat, format, StringComparison.OrdinalIgnoreCase);
 
-    private static bool MatchesFormat(TemplateFamilyRow family, string? format) => string.IsNullOrEmpty(format) || family.Variants.Any(v => string.Equals(v.TemplateFormat, format, StringComparison.OrdinalIgnoreCase));
+    private static bool MatchesFormat(TemplateFamilyRow family, string? format) => family.Variants.Any(v => HasFormat(v, format));
 
     /// <summary>The occasion filter: empty = all, <see cref="NoOccasion"/> = the templates without one (the chip "Weitere"), else the occasion.</summary>
     private static bool MatchesOccasion(TemplateFamilyRow family, string? occasion)
@@ -97,11 +99,28 @@ public static class TemplateLogic
     /// <summary>The key of the filter entry for templates that have no occasion.</summary>
     public const string NoOccasion = "none";
 
-    /// <summary>The families that fit the filter, then a page of them (<paramref name="skip"/>, <paramref name="take"/>).</summary>
+    /// <summary>
+    /// The families that fit the filter, then a page of them (<paramref name="skip"/>, <paramref name="take"/>). Without a search they stand in the order of the gallery (by occasion), with one the best hits
+    /// come first (<see cref="TemplateSearch"/>).
+    /// </summary>
     public static async Task<TemplateGallery> GalleryAsync(Biz biz, TemplateFilter filter, int skip = 0, int take = PageSize)
     {
-        var all = await FamiliesAsync(biz);
-        return Gallery(all, filter, skip, take);
+        var gallery = Gallery(await FamiliesAsync(biz), filter, skip, take);
+        var looks = (await TemplateLooks.FillAsync(biz, [.. gallery.Families.SelectMany(f => f.Variants)])).ToDictionary(v => v.Id);
+        return gallery with { Families = [.. gallery.Families.Select(f => f with { Variants = [.. f.Variants.Select(v => looks[v.Id])], Shown = looks[f.Shown.Id] })] };
+    }
+
+    /// <summary>
+    /// The rows of single templates (the start page) as tiles need them: with the variants of their family (<see cref="DesignRow.Siblings"/>, <see cref="DesignRow.Variants"/>), the colours and the
+    /// proportions. The order stays.
+    /// </summary>
+    public static async Task<List<DesignRow>> WithVariantsAsync(Biz biz, IReadOnlyList<DesignRow> templates)
+    {
+        var keys = templates.Select(t => t.TemplateFamily).Where(k => !string.IsNullOrEmpty(k)).Distinct().ToList();
+        var siblings = keys.Count == 0 ? [] : await DesignLogic.TemplateQuery(biz).Where(d => d.TemplateFamily != null && keys.Contains(d.TemplateFamily)).ToListAsync();
+        var looks = (await TemplateLooks.FillAsync(biz, [.. templates.Concat(siblings).DistinctBy(d => d.Id)])).ToDictionary(d => d.Id);
+        var families = Group(siblings).ToDictionary(f => f.Key, f => f.Variants.Select(v => looks[v.Id] with { Variants = v.Variants }).ToList(), StringComparer.Ordinal);
+        return [.. templates.Select(t => looks[t.Id] with { Variants = families.TryGetValue(t.TemplateFamily ?? "", out var family) ? family.Count : 1, Siblings = family ?? [] })];
     }
 
     public static TemplateGallery Gallery(IReadOnlyList<TemplateFamilyRow> all, TemplateFilter filter, int skip, int take)
@@ -112,10 +131,11 @@ public static class TemplateLogic
             query = query[..100];
         }
 
-        var words = Fold(query).Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var hits = TemplateSearch.Rank(all, query);
+        var hitOf = hits?.ToDictionary(h => h.Family.Key, StringComparer.Ordinal);
         var occasion = filter.Occasion == NoOccasion ? NoOccasion : TemplateMeta.OccasionOf(filter.Occasion);
         var format = string.IsNullOrWhiteSpace(filter.Format) ? null : FormatPresets.Find(filter.Format.Trim())?.Key;
-        var searched = all.Where(f => MatchesQuery(f, words)).ToList();
+        var searched = hits is null ? all : hits.Select(h => h.Family).ToList();
 
         var matching = searched.Where(f => MatchesOccasion(f, occasion) && MatchesFormat(f, format)).ToList();
 
@@ -139,29 +159,7 @@ public static class TemplateLogic
             .ToList();
 
         var size = Math.Clamp(take, 1, MaxPageSize);
-        var page = matching.Skip(Math.Max(0, skip)).Take(size).ToList();
+        var page = matching.Skip(Math.Max(0, skip)).Take(size).Select(f => f with { Shown = hitOf?.GetValueOrDefault(f.Key)?.Start(v => HasFormat(v, format)) ?? f.Variants.FirstOrDefault(v => HasFormat(v, format)) ?? f.First }).ToList();
         return new TemplateGallery(matching.Count, all.Sum(f => f.Variants.Count), page, occasions, formatKeys);
-    }
-
-    /// <summary>
-    /// The row on the start page: one template per family (the first variant, with its number of variants), the first of each occasion, then the second of each, and so on, so the row shows the variety.
-    /// </summary>
-    public static async Task<List<DesignRow>> FeaturedAsync(Biz biz, int take)
-    {
-        var families = await FamiliesAsync(biz);
-        var groups = families.GroupBy(f => f.Occasion ?? f.Category ?? "").Select(g => g.ToList()).ToList();
-        var picked = new List<DesignRow>();
-        for (var round = 0; picked.Count < take && groups.Any(g => g.Count > round); round++)
-        {
-            foreach (var group in groups.Where(g => g.Count > round))
-            {
-                if (picked.Count < take)
-                {
-                    picked.Add(group[round].First);
-                }
-            }
-        }
-
-        return picked;
     }
 }

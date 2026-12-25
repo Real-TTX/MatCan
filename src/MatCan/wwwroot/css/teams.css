@@ -16,8 +16,6 @@
 .dt-bhead__id--plain { display: block; }
 .dt-teamhead { padding-block-end: var(--mat-space-3); }
 .dt-teamhead__name { padding-inline: 0; }
-.dt-linktabs { margin-bottom: var(--mat-space-4); flex-wrap: wrap; }
-@media (max-width: 719px) { .dt-linktabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-inline: calc(-1 * var(--mat-space-1)); } .dt-linktabs::-webkit-scrollbar { display: none; } .dt-linktabs .mat-tab { flex: none; } }
 
 /* ---- the overview /Teams ---- */
 .dt-teamgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr)); gap: var(--mat-space-4); }
@@ -61,6 +59,5 @@
   .dt-members__role .mat-select { min-width: 0; width: 100%; }
 }
 
-/* ---- team templates: a tile with the button to take it back under it ---- */
-.dt-tplwrap { display: grid; gap: var(--mat-space-1); align-content: start; }
-.dt-tplwrap__remove { margin: 0; }
+/* ---- team templates: a tile with the form that takes it back (its button is pressed by the menu of the tile) ---- */
+.dt-tplwrap { min-width: 0; }

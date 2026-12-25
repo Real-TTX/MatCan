@@ -53,6 +53,7 @@ public sealed record BrowserView
 
     public string EmptyText { get; init; } = "";
 
+    /// <summary>One short sentence between the tabs and the list (what lies here); hidden while there is nothing yet, because the empty state says it then.</summary>
     public string? Hint { get; init; }
 
     /// <summary>Only these kinds, comma separated (the search of the start page).</summary>
@@ -69,13 +70,12 @@ public sealed record BrowserView
 
     public bool ExcludeTemplates { get; init; }
 
-    public int TrashDays { get; init; } = 30;
-
     public string Id { get; init; } = "dt-browser";
 
-    /// <summary>A team area: its tabs (Projekte, Mitglieder ...) are drawn under the header, and its colour and members next to the name.</summary>
+    /// <summary>The tabs under the header: of a team (Projekte, Mitglieder ...), or of "Projekte" (<see cref="ProjectTabs"/>) on its four pages.</summary>
     public LinkTabsModel? Tabs { get; init; }
 
+    /// <summary>A team area: its colour and members are drawn next to the name.</summary>
     public string? TeamColor { get; init; }
 
     /// <summary>The name of the team (the badge shows its initials); the title may be the name of a folder inside it.</summary>
@@ -96,6 +96,31 @@ public static class BrowserViews
 
     /// <summary>The base address of the browser of an area the person is a member of.</summary>
     public static string BaseOf(SpaceRow space) => space.Kind == SpaceKind.Personal ? PersonalBase : TeamBase(space.Slug ?? "");
+
+    /// <summary>
+    /// The way to where a design lies, for the breadcrumb of its pages: the area (Projekte or the team) and the folder it is in, "Freigegeben" when the person is no member of the area, and "Vorlagen"
+    /// for a design that belongs to no area (the ones the app brings along). The last step is where "Zurück" and deleting lead.
+    /// </summary>
+    public static async Task<IReadOnlyList<(string Text, string? Url)>> WayToAsync(Biz biz, long? spaceId, long? folderId)
+    {
+        if (spaceId is null)
+        {
+            return [("Vorlagen", "/Templates")];
+        }
+
+        if ((await SpaceLogic.MySpacesAsync(biz)).FirstOrDefault(s => s.Id == spaceId) is not { } space)
+        {
+            return [(ProjectTabs.Heading, PersonalBase), ("Freigegeben", "/Freigegeben")];
+        }
+
+        var way = new List<(string Text, string? Url)> { (space.Kind == SpaceKind.Personal ? ProjectTabs.Heading : space.Name, BaseOf(space)) };
+        if (folderId is { } id && await FolderLogic.GetAsync(biz, id) is { } folder)
+        {
+            way.Add((folder.Name, $"{BaseOf(space)}/Ordner/{id}"));
+        }
+
+        return way;
+    }
 
     /// <summary>An area (top level or a folder inside it): the person is a member of it.</summary>
     public static async Task<BrowserView> ForSpaceAsync(Biz biz, SpaceRow space, long? folderId)
@@ -127,7 +152,7 @@ public static class BrowserViews
         }
         else
         {
-            crumbs.Add(new BrowserCrumb(title, null, space.Id, null));
+            crumbs.Add(new BrowserCrumb(space.Kind == SpaceKind.Personal ? ProjectTabs.Heading : title, null, space.Id, null));
         }
 
         var team = space.Kind == SpaceKind.Team;
@@ -135,7 +160,7 @@ public static class BrowserViews
         {
             Mode = "space",
             Scope = "space",
-            Tabs = team ? TeamTabs.For(space, TeamTabs.Projects) : null,
+            Tabs = team ? TeamTabs.For(space, TeamTabs.Projects) : folderId is null ? ProjectTabs.For(ProjectTabs.Mine) : null,
             TeamColor = team ? space.Color : null,
             TeamName = team ? space.Name : "",
             TeamMembers = team ? await SpaceLogic.MemberNamesAsync(biz, space.Id, 5) : [],
@@ -153,7 +178,7 @@ public static class BrowserViews
             StorageName = space.Kind == SpaceKind.Personal ? SpaceLogic.PersonalName : space.Name,
             EmptyIcon = "folder-open",
             EmptyTitle = folderId is null ? "Hier ist noch nichts" : "Dieser Ordner ist leer",
-            EmptyText = canWrite ? "Lege mit „Neu“ ein Design, einen Ordner oder eine Datenliste an, oder ziehe Bilder aus dem Explorer hierher." : "In diesem Bereich darfst du nur ansehen.",
+            EmptyText = canWrite ? "Erstelle ein Design oder lade Bilder hoch." : "Hier darfst du nur ansehen.",
         };
     }
 
@@ -189,7 +214,7 @@ public static class BrowserViews
             SpacesJson = SpacesJson(spaces),
             EmptyIcon = "folder-open",
             EmptyTitle = "Dieser Ordner ist leer",
-            EmptyText = place.CanEdit ? "Du darfst hier etwas ablegen: Lege mit „Neu“ etwas an." : "Du darfst diesen Ordner nur ansehen.",
+            EmptyText = place.CanEdit ? "Erstelle ein Design oder lade Bilder hoch." : "Hier darfst du nur ansehen.",
         };
     }
 
@@ -198,13 +223,14 @@ public static class BrowserViews
         Mode = "shared",
         Scope = "shared",
         Title = "Freigegeben",
-        Sub = "Alles, was andere mit dir geteilt haben: direkt, über ein Team oder über einen Link, den du geöffnet hast.",
-        Crumbs = [new BrowserCrumb("Freigegeben", null)],
+        Hint = "Was andere mit dir geteilt haben.",
+        Crumbs = [new BrowserCrumb(ProjectTabs.Heading, null)],
+        Tabs = ProjectTabs.For(ProjectTabs.Shared),
         BaseUrl = "/Freigegeben",
         SpacesJson = SpacesJson(await SpaceLogic.MySpacesAsync(biz)),
         EmptyIcon = "dt:share-2",
         EmptyTitle = "Noch nichts freigegeben",
-        EmptyText = "Wenn jemand ein Design, einen Ordner oder eine Datenliste mit dir teilt, siehst du es hier.",
+        EmptyText = "Wenn jemand etwas mit dir teilt, liegt es hier.",
     };
 
     public static async Task<BrowserView> ForStarredAsync(Biz biz) => new()
@@ -212,12 +238,12 @@ public static class BrowserViews
         Mode = "starred",
         Scope = "starred",
         Title = "Mit Stern",
-        Sub = "Was du mit einem Stern markiert hast, ordentlich beieinander.",
-        Crumbs = [new BrowserCrumb("Mit Stern", null)],
+        Crumbs = [new BrowserCrumb(ProjectTabs.Heading, null)],
+        Tabs = ProjectTabs.For(ProjectTabs.Starred),
         SpacesJson = SpacesJson(await SpaceLogic.MySpacesAsync(biz)),
         EmptyIcon = "star",
         EmptyTitle = "Noch nichts mit Stern",
-        EmptyText = "Markiere Designs, Ordner und Datenlisten über das Menü „⋯“ mit einem Stern, dann findest du sie hier schnell wieder.",
+        EmptyText = "Gib etwas über „⋯“ einen Stern, dann findest du es hier wieder.",
     };
 
     public static async Task<BrowserView> ForTrashAsync(Biz biz) => new()
@@ -225,12 +251,13 @@ public static class BrowserViews
         Mode = "trash",
         Scope = "trash",
         Title = "Papierkorb",
-        Crumbs = [new BrowserCrumb("Papierkorb", null)],
+        Hint = $"Nach {Ui.Plural(biz.Platform.TrashDays, "Tag", "Tagen")} wird hier alles endgültig gelöscht.",
+        Crumbs = [new BrowserCrumb(ProjectTabs.Heading, null)],
+        Tabs = ProjectTabs.For(ProjectTabs.Trash),
         SpacesJson = SpacesJson(await SpaceLogic.MySpacesAsync(biz)),
         EmptyIcon = "trash",
         EmptyTitle = "Der Papierkorb ist leer",
-        EmptyText = "Was du löschst, liegt hier noch eine Weile und lässt sich zurückholen.",
-        TrashDays = biz.Platform.TrashDays,
+        EmptyText = $"Was du löschst, liegt hier noch {Ui.Plural(biz.Platform.TrashDays, "Tag", "Tage")}.",
     };
 
     /// <summary>The row "Zuletzt verwendet" of the start page.</summary>
@@ -248,7 +275,7 @@ public static class BrowserViews
         ExcludeTemplates = true,
         EmptyIcon = "layers",
         EmptyTitle = "Noch nichts verwendet",
-        EmptyText = "Wähle oben ein Format oder eine Vorlage: Dein erstes Design ist in einem Klick angelegt. Was du öffnest oder änderst, steht danach hier.",
+        EmptyText = "Was du öffnest oder änderst, steht danach hier.",
     };
 
     /// <summary>The hits of the search of the start page: everything the person may see (templates have their own section).</summary>

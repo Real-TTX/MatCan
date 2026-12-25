@@ -7,7 +7,7 @@
 @if (Model.RecoveryCodes is not null)
 {
     <dt-card title="Wiederherstellungscodes" icon="key">
-        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Speichere diese Codes jetzt an einem sicheren Ort. Sie werden nur einmal angezeigt. Jeder Code gilt einmal, falls du dein Handy nicht hast.</div></div>
+        <div class="mat-alert mat-alert--warning">@Ui.Icon("alert")<div class="mat-alert__body">Speichere diese Codes für den Fall, dass dein Handy fehlt. Du siehst sie nur jetzt, jeder gilt einmal.</div></div>
         <ul class="dt-codes" id="recovery-codes">
             @foreach (var code in Model.RecoveryCodes)
             {
@@ -52,7 +52,7 @@
     }
     else
     {
-        <p class="mat-muted">Mit einer Authenticator-App schützt du dein Konto doppelt: Zum Passwort kommt ein Code, der sich alle 30 Sekunden ändert.</p>
+        <p class="mat-muted">Schützt dein Konto doppelt: Zum Passwort kommt ein Code aus einer Authenticator-App.</p>
         <form method="post" asp-page-handler="Begin">
             <div class="mat-btn-row">
                 <button type="submit" class="mat-btn mat-btn--primary">@Ui.Icon("shield")<span>Einrichten</span></button>

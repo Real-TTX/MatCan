@@ -1,6 +1,7 @@
 // Checks the file browser and what hangs on it (docs/PLAN-PLATFORM.md section 1, items 2 to 5 and 19; docs/PLAN-PLATFORM.md "P2"):
-//  - Projekte: the path (drop target), folders three levels deep, the menu "Neu" (Design, Ordner, Bilder hochladen, Datenliste), grid and list, filter by kind, sort, search, paging
-//  - selection (checkbox, Shift, Ctrl, Strg+A, the bar "N ausgewählt"), the menu of an item (right click, "⋯"), inline rename, copy, star
+//  - Projekte: the tabs, the toolbar (Filter and Sortierung as dialogs) and its state in the address, /Designs (leads there), an area with nothing in it
+//  - the path (drop target), folders three levels deep, the menu "Neu" (Design, Ordner, Bilder hochladen, Datenliste, Design importieren), grid and list, filter by kind, sort, search, paging
+//  - selection (checkbox, Shift, Ctrl, Strg+A, the bar "N ausgewählt"), the menu of an item (right click, "⋯"; template, properties, print, download of a design), inline rename, copy, star
 //  - moving: by dragging onto a folder and onto the path, by the dialog "Verschieben nach …" (also "Neuer Ordner" in it), into a team
 //  - the trash: restore (a folder brings its content back), delete for good, empty; Mit Stern; Freigegeben (an item shared through the API); files dropped from the explorer
 //  - the filter "Bereich" on the lists, the menu of the shell (Teams), a team area made through the API, a member without access sees nothing, the phone (list, long press, selection bar)
@@ -15,7 +16,7 @@ const lib = require('./lib.js');
 const { openDesigner } = require('./editor-lib.js');
 
 const args = process.argv.slice(2);
-const { base, problems, watch, launch, newContext, login, ensureAccounts, postJson, shareWith } = lib(args, { ignoreUrl: /\/(api\/(items|folders|designs|spaces)|(Projekte|Freigegeben)\/Ordner\/)/ });
+const { base, problems, watch, launch, newContext, login, ensureAccounts, postJson, shareWith, uploadImage, purgeImage } = lib(args, { ignoreUrl: /\/(api\/(items|folders|designs|spaces)|(Projekte|Freigegeben)\/Ordner\/)/ });
 const outIndex = args.indexOf('--out');
 const outDir = path.resolve(outIndex >= 0 ? args[outIndex + 1] : path.join(os.tmpdir(), 'matcan-projects-check'));
 fs.mkdirSync(outDir, { recursive: true });
@@ -68,22 +69,71 @@ const stamp = String(Date.now()).slice(-6);
     await p.mouse.up();
     return lit;
   };
+  // the toolbar: Filter and Sortierung are dialogs with "Anwenden"
+  const useDialog = async (p, button, ...options) => {
+    await p.click(button);
+    await p.waitForSelector('dialog[data-browser-dialog][open]');
+    for (const o of options) { await p.click(`dialog[data-browser-dialog] .mat-option:has(input[value="${o}"])`); }
+    await p.click('dialog[data-browser-dialog] button[type=submit]');
+    await p.waitForFunction(() => !document.querySelector('dialog[data-browser-dialog]'));
+    await ready(p);
+  };
+  const filterBy = (p, art) => useDialog(p, '[data-browser-filter]', art);
+  const activeItem = p => p.$eval('.mat-nav a.is-active', a => a.textContent.trim());
   const created = { designs: [], folders: [], lists: [], assets: [] };
+  const others = [];
   const purge = async (kind, id) => { await postJson(page, '/api/items/trash', { items: [{ kind, id }] }); await postJson(page, '/api/items/purge', { items: [{ kind, id }] }); };
 
   // ------------------------------------------------------------------------------------------------ the page and the menu
   await section('the page', async () => {
+    // something has to lie there: an area with nothing in it has no toolbar (see "empty")
+    others.push(['folder', (await postJson(page, '/api/folders', { name: `Immer da ${stamp}` })).body.id]);
     await openPage(page, '/Projekte');
-    check('/Projekte: the heading is "Meine Projekte"', (await page.textContent('h1')).trim() === 'Meine Projekte');
-    check('/Projekte: the menu item "Projekte" is current', (await page.$eval('.mat-nav a.is-active', a => a.textContent.trim())) === 'Projekte');
+    check('/Projekte: the heading is "Projekte"', (await page.textContent('h1')).trim() === 'Projekte');
+    check('/Projekte: the menu item "Projekte" is current', (await activeItem(page)) === 'Projekte');
     check('/Projekte: the storage of the area is shown with a bar', await page.isVisible('[data-storage] .mat-meter') && /von 2 GB/.test(await page.textContent('[data-storage]')));
-    check('the toolbar has Neu, the filter chips, the search, the sort and the view', await page.isVisible('[data-browser-new]') && (await page.$$('.dt-chip')).length === 6 && await page.isVisible('.dt-btool__search input') && await page.isVisible('.dt-btool__sort') && (await page.$$('.dt-btool__view button')).length === 2);
-    const menuTexts = await page.$$eval('.mat-nav [data-nav-panel="main"] a', els => els.map(e => e.textContent.trim()));
-    check('the menu has Projekte, Freigegeben, Mit Stern, Alle Teams and Papierkorb', ['Projekte', 'Freigegeben', 'Mit Stern', 'Alle Teams', 'Papierkorb'].every(t => menuTexts.includes(t)), menuTexts.join('|'));
-    for (const [url, item] of [['/Freigegeben', 'Freigegeben'], ['/Mit-Stern', 'Mit Stern'], ['/Papierkorb', 'Papierkorb']]) {
+    const bar = await page.$$eval('.mat-toolbar.dt-btool button, .mat-toolbar.dt-btool input, .mat-toolbar.dt-btool .mat-toolbar__info', els => els.map(e => e.tagName === 'INPUT' ? 'Suche' : (e.textContent.trim().replace(/^\d.*/, 'Anzahl') || e.getAttribute('aria-label'))));
+    check('the toolbar is the one of every list: Neu, the search, the count, Filter, Sortierung, the view; no selects', bar.join('|') === 'Neu|Suche|Anzahl|Filter|Sortierung|Kacheln|Liste' && (await page.$$('.dt-btool select')).length === 0, bar.join('|'));
+    const tabs = await page.$$eval('.dt-linktabs a', els => els.map(e => e.textContent.trim()));
+    check('/Projekte has the tabs Meine Projekte, Freigegeben, Mit Stern, Papierkorb', tabs.join('|') === 'Meine Projekte|Freigegeben|Mit Stern|Papierkorb', tabs.join('|'));
+    for (const [url, tab] of [['/Projekte', 'Meine Projekte'], ['/Freigegeben', 'Freigegeben'], ['/Mit-Stern', 'Mit Stern'], ['/Papierkorb', 'Papierkorb']]) {
       await openPage(page, url);
-      check(`${url}: the heading and the current menu item are "${item}"`, (await page.textContent('h1')).trim() === item && (await page.$eval('.mat-nav a.is-active', a => a.textContent.trim())) === item);
+      check(`${url}: the heading stays "Projekte", the tab "${tab}" is open, the menu marks "Projekte"`, (await page.textContent('h1')).trim() === 'Projekte' && (await page.$$eval('.dt-linktabs a[aria-current=page]', els => els.map(e => e.textContent.trim()).join('|'))) === tab && (await activeItem(page)) === 'Projekte');
     }
+  });
+
+  await section('address', async () => {
+    // the old list of designs
+    const lies = await postJson(page, '/api/folders', { name: `Fach ${stamp}` });
+    const inside = `Tief ${stamp}`;
+    others.push(['design', (await postJson(page, '/api/designs', { preset: 'a6-landscape', name: inside, folderId: lies.body.id })).body.id], ['folder', lies.body.id]);
+    await openPage(page, '/Designs?q=' + stamp);
+    check('/Designs leads to /Projekte with the filter Designs and keeps the search', page.url() === `${base}/Projekte?art=design&q=${stamp}`, page.url());
+    check('the search field and the chip show it', (await page.inputValue('.dt-btool input[type=search]')) === stamp && (await page.textContent('.dt-btools .mat-chip')).trim() === 'Art: Designs' && await page.isVisible('[data-browser-filter].is-active .mat-badge'));
+    check('a kind is looked for in the whole area, not only at its top', (await names(page)).join('|') === inside, (await names(page)).join('|'));
+    check('the count names what is listed', (await page.textContent('.dt-btool .mat-toolbar__info')).trim() === '1 Design', await page.textContent('.dt-btool .mat-toolbar__info'));
+    await page.click('.dt-btools .mat-chip__x');
+    await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length > 1);
+    check('the × of the chip takes the filter away, in the address too', page.url() === `${base}/Projekte?q=${stamp}` && await page.locator('.dt-btools .mat-chips').isHidden(), page.url());
+    await page.fill('.dt-btool input[type=search]', '');
+    await page.waitForFunction(() => !location.search);
+    await ready(page);
+    await useDialog(page, '[data-browser-sort]', 'name');
+    check('another sort stands in the address and on its button; names start with A', page.url() === base + '/Projekte?sort=name' && (await page.textContent('[data-browser-sort] small')).trim() === 'Name ↑', page.url());
+    await useDialog(page, '[data-browser-sort]', 'desc');
+    check('the direction too', page.url() === base + '/Projekte?sort=name&dir=desc', page.url());
+    const before = (await names(page)).join('|');
+    await page.reload({ waitUntil: 'networkidle' });
+    await ready(page);
+    check('a reload shows the same list', (await names(page)).join('|') === before && (await page.textContent('[data-browser-sort] small')).trim() === 'Name ↓');
+    await page.click('[data-browser-sort]');
+    await page.click('dialog[data-browser-dialog] button:has-text("Standardreihenfolge")');
+    await page.waitForFunction(() => !location.search);
+    check('"Standardreihenfolge" goes back', await page.locator('[data-browser-sort] small').isHidden());
+    await openPage(page, '/Projekte?art=quatsch&sort=quatsch');
+    check('a word the address does not know is no filter', await page.locator('.dt-btools .mat-chips').isHidden() && (await names(page)).length > 1);
+    await page.goto(base + '/Designs?filter=templates', { waitUntil: 'domcontentloaded' });
+    check('/Designs?filter=templates still leads to the gallery', page.url() === base + '/Templates', page.url());
   });
 
   // ------------------------------------------------------------------------------------------------ folders three deep, "Neu"
@@ -97,7 +147,7 @@ const stamp = String(Date.now()).slice(-6);
     await openPage(page, '/Projekte');
     await page.click('[data-browser-new]');
     await page.waitForSelector('.dt-menu');
-    check('"Neu" offers Design, Ordner, Bilder hochladen, Datenliste', (await menuLabels(page)).join('|') === 'Design|Ordner|Bilder hochladen|Datenliste', (await menuLabels(page)).join('|'));
+    check('"Neu" offers Design, Ordner, Bilder hochladen, Datenliste, Design importieren', (await menuLabels(page)).join('|') === 'Design|Ordner|Bilder hochladen|Datenliste|Design importieren', (await menuLabels(page)).join('|'));
     await page.click('.dt-menu .dt-menu__item:has-text("Ordner")');
     await page.waitForSelector('dialog[open] input[name=value]');
     await page.fill('dialog[open] input[name=value]', top);
@@ -111,7 +161,8 @@ const stamp = String(Date.now()).slice(-6);
     await page.waitForURL(new RegExp(`/Projekte/Ordner/${topId}$`));
     await ready(page);
     check('the folder opens at /Projekte/Ordner/{id} with the path "Meine Projekte › Projekt"', (await crumbs(page)).join('|').replace(/\s+/g, ' ') === `Meine Projekte|${top}`, (await crumbs(page)).join('|'));
-    check('an empty folder says so and offers a way on', (await page.textContent('.dt-bempty')).includes('Dieser Ordner ist leer') && await page.isVisible('.dt-bempty button:has-text("Ordner anlegen")'));
+    check('an empty folder says so and offers a way on, without a toolbar over nothing', (await page.textContent('.dt-bempty .mat-empty--first')).includes('Dieser Ordner ist leer') && (await page.$$eval('.dt-bempty button', els => els.map(e => e.textContent.trim()).join('|'))) === 'Design erstellen|Ordner anlegen|Bilder hochladen' && await page.locator('.dt-btool').isHidden());
+    check('inside a folder there are no tabs, the path leads back', (await page.$$('.dt-linktabs')).length === 0);
     await shot(page, 'empty-folder');
     const a = await postJson(page, '/api/folders', { name: mid, parentId: topId });
     midId = a.body.id;
@@ -159,32 +210,33 @@ const stamp = String(Date.now()).slice(-6);
     check('a data list made with "Neu" lies in the folder', (await tile(page, listName).count()) === 1 && (await tile(page, listName).getAttribute('data-kind')) === 'datalist');
     check('the folder holds the folder, two designs and a list', (await names(page)).length === 4 && (await names(page))[0] === mid, (await names(page)).join('|'));
 
-    await page.click('.dt-chip[data-kind-filter="design"]');
+    await filterBy(page, 'design');
     await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length === 2 && !document.querySelector('.dt-bitem--folder'));
-    check('the chip "Designs" keeps the two designs', (await names(page)).every(n => n === designA || n === designB));
-    await page.click('.dt-chip[data-kind-filter="folder"]');
+    check('the filter "Designs" keeps the two designs', (await names(page)).every(n => n === designA || n === designB));
+    await filterBy(page, 'folder');
     await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length === 1 && document.querySelector('.dt-bitem--folder'));
-    check('the chip "Ordner" keeps the folder', (await names(page))[0] === mid);
-    await page.click('.dt-chip[data-kind-filter="datalist"]');
+    check('the filter "Ordner" keeps the folder', (await names(page))[0] === mid);
+    await filterBy(page, 'datalist');
     await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length === 1 && document.querySelector('.dt-bitem--datalist'));
-    check('the chip "Datenlisten" keeps the list', (await names(page))[0] === listName);
-    await page.click('.dt-chip[data-kind-filter=""]');
+    check('the filter "Datenlisten" keeps the list', (await names(page))[0] === listName);
+    await page.click('.dt-btools .mat-chip__x');
     await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length === 4);
 
-    await page.fill('.dt-btool__search input', 'beschrift');
+    await page.fill('.dt-btool input[type=search]', 'beschrift');
     await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length === 1);
     check('the search finds by a part of the name, in this folder', (await names(page))[0] === designB);
-    await page.fill('.dt-btool__search input', 'gibt-es-nicht-' + stamp);
+    await page.fill('.dt-btool input[type=search]', 'gibt-es-nicht-' + stamp);
     await page.waitForSelector('.dt-bempty:not([hidden]) .mat-empty__title');
-    check('a search without a hit says so and offers to reset', (await page.textContent('.dt-bempty')).includes('Nichts gefunden') && await page.isVisible('.dt-bempty button:has-text("zurücksetzen")'));
-    await page.click('.dt-bempty button:has-text("zurücksetzen")');
+    check('a search without a hit says so, keeps the toolbar and offers to reset', (await page.textContent('.dt-bempty')).includes('Nichts gefunden') && (await page.$$('.dt-bempty .mat-empty--first')).length === 0 && await page.isVisible('.dt-btool') && await page.isVisible('.dt-bempty button:has-text("Zurücksetzen")'));
+    await page.click('.dt-bempty button:has-text("Zurücksetzen")');
     await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length === 4);
+    check('"Zurücksetzen" empties the field and the address', (await page.inputValue('.dt-btool input[type=search]')) === '' && !new URL(page.url()).search);
 
-    await page.selectOption('.dt-btool__sort', 'name');
+    await useDialog(page, '[data-browser-sort]', 'name');
     await page.waitForFunction(() => document.querySelectorAll('.dt-bitem').length === 4);
     const sorted = (await names(page)).slice(1);
     check('sorted by name (folders first)', JSON.stringify(sorted) === JSON.stringify([...sorted].sort((x, y) => x.localeCompare(y, 'de'))), sorted.join('|'));
-    await page.selectOption('.dt-btool__sort', 'updated');
+    await useDialog(page, '[data-browser-sort]', 'updated');
 
     await settle(page);
     await shot(page, 'projects-grid');
@@ -226,6 +278,7 @@ const stamp = String(Date.now()).slice(-6);
     await page.waitForSelector('.dt-menu');
     const entries = await menuLabels(page);
     check('the context menu of a design: Öffnen, Teilen, Umbenennen, Verschieben, Kopie, Stern, Papierkorb', ['Öffnen', 'Teilen …', 'Umbenennen', 'Verschieben nach …', 'Kopie erstellen', 'Mit Stern markieren', 'In den Papierkorb'].every(t => entries.includes(t)), entries.join('|'));
+    check('and what only the old list of designs had: Herunterladen, Drucken, Eigenschaften, Als Vorlage anbieten', ['Herunterladen', 'Drucken', 'Eigenschaften', 'Als Vorlage anbieten'].every(t => entries.includes(t)), entries.join('|'));
     await page.waitForTimeout(300);
     await shot(page, 'context-menu');
     await page.keyboard.press('Escape');
@@ -245,6 +298,31 @@ const stamp = String(Date.now()).slice(-6);
     const hasShare = await page.evaluate(() => !!(window.DtShare && window.DtShare.open));
     check('"Teilen …" calls the dialog (or says that it is coming)', hasShare ? (await page.$$('dialog[open]')).length === 1 || (await page.$$('.dt-share')).length >= 0 : (await toastText(page)).includes('Teilen kommt gleich'), String(hasShare));
     if (hasShare) { await page.keyboard.press('Escape'); await page.waitForTimeout(300); }
+
+    // a template and back; properties, print and download lead to their pages
+    await useMenuItem(page, tile(page, designA), 'Als Vorlage anbieten');
+    await page.waitForFunction(n => /Vorlage/.test(document.querySelector(`.dt-bitem[data-name="${n}"] .dt-bitem__kind`).textContent), designA);
+    check('"Als Vorlage anbieten" puts the design into the gallery', (await get(page, '/api/templates')).body.some(t => t.id === created.designs[0]));
+    await useMenuItem(page, tile(page, designA), 'Nicht mehr als Vorlage anbieten');
+    await page.waitForFunction(n => !/Vorlage/.test(document.querySelector(`.dt-bitem[data-name="${n}"] .dt-bitem__kind`).textContent), designA);
+    check('and "Nicht mehr als Vorlage anbieten" takes it out again', !(await get(page, '/api/templates')).body.some(t => t.id === created.designs[0]));
+    const idA = await tile(page, designA).getAttribute('data-id');
+    await useMenuItem(page, tile(page, designA), 'Eigenschaften');
+    await page.waitForURL(new RegExp(`/Designs/Edit/${idA}$`));
+    const way = await page.$$eval('.mat-crumbs li', els => els.map(e => e.textContent.trim()));
+    check('"Eigenschaften" opens them; the breadcrumb is the way to the folder and the menu marks "Projekte"', way.join('|') === `MatCan|Projekte|${top}|${designA}` && (await activeItem(page)) === 'Projekte', way.join('|'));
+    check('"Zurück" leads back to that folder', (await page.$$(`a[href="/Projekte/Ordner/${topId}"]:has-text("Zurück")`)).length === 1);
+    await openPage(page, `/Projekte/Ordner/${topId}`);
+    await useMenuItem(page, tile(page, designA), 'Drucken');
+    await page.waitForURL(new RegExp(`/Designs/${idA}/Print$`));
+    check('"Drucken" opens the print page', true);
+    await openPage(page, `/Projekte/Ordner/${topId}`);
+    await useMenuItem(page, tile(page, designA), 'Herunterladen');
+    await page.waitForURL(new RegExp(`/Designs/${idA}/Designer`));
+    await page.waitForSelector('dialog[open]:has-text("Herunterladen")', { timeout: 20000 }).catch(() => { });
+    check('"Herunterladen" opens the editor with the dialog; a reload does not ask again', (await page.$$('dialog[open]:has-text("PNG")')).length === 1 && page.url() === `${base}/Designs/${idA}/Designer`, page.url());
+    await page.keyboard.press('Escape');
+    await openPage(page, `/Projekte/Ordner/${topId}`);
 
     // rename inline
     await useMenuItem(page, tile(page, designB), 'Umbenennen');
@@ -276,7 +354,7 @@ const stamp = String(Date.now()).slice(-6);
     await page.waitForFunction(n => { const s = document.querySelector(`.dt-bitem[data-name="${n}"] .dt-bitem__star`); return s && !s.hidden; }, designA);
     check('a starred item shows a star', true);
     await openPage(page, '/Mit-Stern');
-    check('/Mit-Stern lists it', (await names(page)).includes(designA) && (await page.textContent('h1')).trim() === 'Mit Stern');
+    check('/Mit-Stern lists it', (await names(page)).includes(designA) && (await page.textContent('.mat-crumbs li:last-child')).trim() === 'Mit Stern');
     await shot(page, 'starred');
     await useMenuItem(page, tile(page, designA), 'Stern entfernen');
     await page.waitForFunction(n => !document.querySelector(`.dt-bitem[data-name="${n}"]`), designA);
@@ -349,8 +427,8 @@ const stamp = String(Date.now()).slice(-6);
     check('the folder is gone from the area and a toast says so', (await toastText(page)).includes('Papierkorb'));
     await openPage(page, '/Papierkorb');
     check('/Papierkorb lists the folder only (not what lay in it)', (await names(page)).includes(top) && !(await names(page)).includes(designA) && !(await names(page)).includes(mid));
-    check('it says that the trash empties itself after 30 days', (await page.textContent('.dt-bhead')).includes('nach 30 Tagen'));
-    check('the button "Papierkorb leeren" is there', await page.isVisible('[data-browser-empty-trash]'));
+    check('it says in one sentence that the trash empties itself after 30 days', (await page.textContent('[data-browser-hint]')).trim() === 'Nach 30 Tagen wird hier alles endgültig gelöscht.');
+    check('the button "Papierkorb leeren" is there, below the list', await page.evaluate(() => { const b = document.querySelector('[data-browser-empty-trash]').getBoundingClientRect(); const l = document.querySelector('.dt-bgrid').getBoundingClientRect(); return b.height > 0 && b.top >= l.bottom && Math.abs(b.left - l.left) <= 1; }));
     check('a trashed item does not link anywhere', (await page.$$(`.dt-bitem[data-name="${top}"] a`)).length === 0);
     await shot(page, 'trash');
     await tile(page, top).click({ button: 'right' });
@@ -388,6 +466,7 @@ const stamp = String(Date.now()).slice(-6);
     await page.click('dialog[open] button[value=ok]');
     await page.waitForSelector('.dt-bempty:not([hidden])');
     check('"Papierkorb leeren" empties it', (await page.textContent('.dt-bempty')).includes('Der Papierkorb ist leer') && (await get(page, `/api/designs/${e1.body.id}`)).status === 404);
+    check('an empty trash has no toolbar, no sentence above and no button', await page.locator('.dt-btool').isHidden() && await page.locator('[data-browser-hint]').isHidden() && await page.locator('[data-browser-empty-trash]').isHidden());
   });
 
   // ------------------------------------------------------------------------------------------------ files dropped from the explorer
@@ -456,15 +535,16 @@ const stamp = String(Date.now()).slice(-6);
     // every frame shows the whole saved picture: an <img> that is higher or wider than its frame is cut off
     const frames = async selector => { await page.waitForFunction(q => Array.from(document.querySelectorAll(q)).every(i => i.complete && i.naturalWidth > 0), selector).catch(() => { }); return page.$$eval(selector, l => l.map(i => { const r = i.getBoundingClientRect(); const f = i.parentElement.getBoundingClientRect(); return { pic: [r.width, r.height].map(Math.round), frame: [f.width, f.height].map(Math.round), whole: r.width > 20 && r.height > 20 && r.top >= f.top - 0.5 && r.bottom <= f.bottom + 0.5 && r.left >= f.left - 0.5 && r.right <= f.right + 0.5 }; })); };
     const whole = (list, n) => list.length === n && list.every(x => x.whole);
-    await page.goto(base + '/Designs?q=' + stamp, { waitUntil: 'networkidle' });
-    const tiles = await frames('.dt-designtile .dt-designthumb img');
-    check('/Designs, tiles: the saved pictures are whole in their frames', whole(tiles, shapes.length), JSON.stringify(tiles));
+    await openPage(page, '/Projekte?art=design&q=' + encodeURIComponent('Bild '));
+    const mine = `.dt-bitem[data-name^="Bild "][data-name$="${stamp}"] .dt-bpic > img`;
+    const tiles = await frames(mine);
+    check('Designs as tiles: the saved pictures are whole in their frames', whole(tiles, shapes.length), JSON.stringify(tiles));
     await shot(page, 'saved-pictures-tiles');
-    await page.click('[data-view-switch][aria-label="Tabelle"]');
-    const cells = await frames('.dt-designcell .dt-designthumb img');
-    check('/Designs, table: the saved pictures are whole, all rows have one height', whole(cells, shapes.length) && new Set(cells.map(c => c.frame.join('x'))).size === 1, JSON.stringify(cells));
+    await page.click('.dt-btool__view [data-view="list"]');
+    const cells = await frames(mine);
+    check('Designs as a list: the saved pictures are whole, all rows have one height', whole(cells, shapes.length) && new Set(cells.map(c => c.frame.join('x'))).size === 1, JSON.stringify(cells));
     await shot(page, 'saved-pictures-table');
-    await page.click('[data-view-switch]:not([aria-label="Tabelle"])');
+    await page.click('.dt-btool__view [data-view="grid"]');
     for (const s of shapes.slice(0, 1).concat(shapes.slice(3, 4))) {
       await page.goto(`${base}/Designs/Edit/${s.id}`, { waitUntil: 'networkidle' });
       const [preview] = await frames('.dt-designpreview .dt-designthumb img');
@@ -496,9 +576,10 @@ const stamp = String(Date.now()).slice(-6);
     await ready(page);
     check('the team area: heading, current menu item, storage of the team', (await page.textContent('h1')).trim() === teamName && (await page.$eval('.mat-nav a.is-active', a => a.textContent.trim())) === teamName && /von 10 GB/.test(await page.textContent('[data-storage]')));
 
-    // a folder and a design made there
-    await page.click('[data-browser-new]');
-    await page.click('.dt-menu .dt-menu__item:has-text("Ordner")');
+    // a folder and a design made there: a new team has nothing yet, so the buttons of the empty state are the way
+    check('a new team says what to do first and has no toolbar yet', (await page.textContent('.dt-bempty .mat-empty--first')).includes('Hier ist noch nichts') && await page.locator('.dt-btool').isHidden());
+    await shot(page, 'team-empty');
+    await page.click('.dt-bempty button:has-text("Ordner anlegen")');
     await page.waitForSelector('dialog[open] input[name=value]');
     await page.fill('dialog[open] input[name=value]', `Teamordner ${stamp}`);
     await page.click('dialog[open] button[value=ok]');
@@ -510,8 +591,7 @@ const stamp = String(Date.now()).slice(-6);
     await page.waitForURL(new RegExp(`/Teams/${team.slug}/Projekte/Ordner/${teamFolder.id}$`));
     await ready(page);
     check('the path of a team folder starts with the team', (await crumbs(page))[0].startsWith(teamName), (await crumbs(page)).join('|'));
-    await page.click('[data-browser-new]');
-    await page.click('.dt-menu .dt-menu__item:has-text("Design")');
+    await page.click('.dt-bempty button:has-text("Design erstellen")');
     await page.waitForSelector('#dt-create[open]');
     check('the dialog asks "Speichern in" and has the team chosen', (await page.$eval('#dt-create-space', s => s.selectedOptions[0].textContent.trim())) === 'Team ' + teamName, await page.$eval('#dt-create-space', s => Array.from(s.options).map(o => o.textContent).join('|')));
     await shot(page, 'create-dialog-area');
@@ -521,6 +601,10 @@ const stamp = String(Date.now()).slice(-6);
     created.designs.push(teamDesignId);
     const teamDesign = await get(page, `/api/designs/${teamDesignId}`);
     check('the design made there lies in the team folder', teamDesign.body.spaceId === team.id && teamDesign.body.folderId === teamFolder.id, JSON.stringify([teamDesign.body.spaceId, teamDesign.body.folderId]));
+    // a design that was only clicked on is in no list until something is done with it
+    await openPage(page, `/Teams/${team.slug}/Projekte?art=design`);
+    check('a blank design of the team is in no list yet', (await page.$$(`a[href*="/Designs/${teamDesignId}/"], a[href*="/Designs/Edit/${teamDesignId}"], [data-id="${teamDesignId}"]`)).length === 0);
+    await postJson(page, `/api/designs/${teamDesignId}/rename`, { name: `Teamdesign ${stamp}` });
 
     // the area filter on the lists
     const teamList = await postJson(page, '/api/items/new-datalist', { name: `Teamliste ${stamp}`, spaceId: team.id });
@@ -532,14 +616,21 @@ const stamp = String(Date.now()).slice(-6);
     check('Datenlisten of the team: only the team\'s', (await page.textContent('main')).includes(`Teamliste ${stamp}`) && !(await page.textContent('main')).includes(listName));
     await page.goto(base + '/DataLists?bereich=mine', { waitUntil: 'networkidle' });
     check('Datenlisten of Meine Projekte: not the team\'s', (await page.textContent('main')).includes(listName) && !(await page.textContent('main')).includes(`Teamliste ${stamp}`));
-    for (const url of ['/Assets', '/Outputs', '/Fonts', '/Sheets', '/Designs']) {
+    // a list with nothing in it has no toolbar, so it has no filter either: a picture for "Bilder", and the series only when the person has one (there is no API to make one)
+    const picture = await uploadImage(page, `Bereich ${stamp}`);
+    for (const url of ['/Assets', '/Outputs', '/Fonts', '/Sheets']) {
       await page.goto(base + url, { waitUntil: 'networkidle' });
-      check(`${url}: has the filter "Bereich" with the team`, (await page.$$(`select[name="bereich"] option[value="team-${team.id}"]`)).length === 1);
+      const nothing = url === '/Outputs' && (await page.$$('.mat-empty--first')).length === 1;
+      check(`${url}: ${nothing ? 'nothing there yet, so no toolbar and no filter' : 'has the filter "Bereich" with the team'}`, (await page.$$(`select[name="bereich"] option[value="team-${team.id}"]`)).length === (nothing ? 0 : 1));
     }
     await page.goto(base + '/Assets', { waitUntil: 'networkidle' });
     check('/Assets: the storage bar is there', await page.isVisible('[data-storage]'));
-    await page.goto(base + `/Designs?bereich=team-${team.id}`, { waitUntil: 'networkidle' });
-    check('/Designs of the team: only the team\'s designs', (await page.$$('main .mat-tile, main table tbody tr')).length >= 1 && !(await page.textContent('main')).includes(designA));
+    await purgeImage(page, picture.id);
+    await openPage(page, `/Teams/${team.slug}/Projekte?art=design`);
+    check('the filter Designs in the team area: the team\'s designs, also the ones in its folders', (await names(page)).length === 1 && (await page.getAttribute('.dt-bitem', 'data-id')) === String(teamDesignId), (await names(page)).join('|'));
+    await page.goto(base + `/Designs/Edit/${teamDesignId}`, { waitUntil: 'networkidle' });
+    const teamWay = await page.$$eval('.mat-crumbs li', els => els.map(e => e.textContent.trim()));
+    check('the properties of a team design: the way starts with the team, and the menu marks the team', teamWay[1] === teamName && teamWay[2] === `Teamordner ${stamp}` && (await activeItem(page)) === teamName, teamWay.join('|'));
   });
 
   // ------------------------------------------------------------------------------------------------ moving into a team, the team's viewer
@@ -570,7 +661,7 @@ const stamp = String(Date.now()).slice(-6);
     check('a team viewer has no "Neu" and no drop of files', (await viewer.$$('[data-browser-new]')).length === 0);
     await tile(viewer, mover).click({ button: 'right' });
     await viewer.waitForSelector('.dt-menu');
-    check('their menu has no Umbenennen, Verschieben, Papierkorb', (await menuLabels(viewer)).join('|') === 'Öffnen|Kopie erstellen|Mit Stern markieren', (await menuLabels(viewer)).join('|'));
+    check('their menu has no Umbenennen, Verschieben, Papierkorb', (await menuLabels(viewer)).join('|') === 'Öffnen|Herunterladen|Drucken|Kopie erstellen|Mit Stern markieren|Eigenschaften', (await menuLabels(viewer)).join('|'));
     await shot(viewer, 'team-viewer');
     await viewer.keyboard.press('Escape');
     const refused = await postJson(viewer, '/api/items/trash', { items: [{ kind: 'design', id: d.body.id }] });
@@ -604,7 +695,10 @@ const stamp = String(Date.now()).slice(-6);
     await shareWith(page, 'design', created.designs[0], accounts.viewer.email, 'Edit');
     await openPage(viewer, '/Freigegeben');
     check('Freigegeben lists the folder and the design that were shared', (await names(viewer)).includes(mid) && (await names(viewer)).includes(designA), (await names(viewer)).join('|'));
-    check('the chip "Bilder" is not there (images are not shared one by one)', (await viewer.$$('.dt-chip[data-kind-filter="asset"]')).length === 0);
+    await viewer.click('[data-browser-filter]');
+    const arts = await viewer.$$eval('dialog[data-browser-dialog] .mat-option', els => els.map(e => e.textContent.trim()));
+    check('the filter does not offer "Bilder" (images are not shared one by one)', arts.includes('Designs') && !arts.includes('Bilder'), arts.join('|'));
+    await viewer.keyboard.press('Escape');
     check('there is no "Neu" on the top level of Freigegeben', (await viewer.$$('[data-browser-new]')).length === 0);
     await shot(viewer, 'shared');
     await viewer.click(`.dt-bitem[data-name="${mid}"] .dt-bitem__name`);
@@ -636,11 +730,24 @@ const stamp = String(Date.now()).slice(-6);
     check('phone: the list is the default view', (await p.getAttribute('[data-browser]', 'data-view')) === 'list');
     check('phone: nothing scrolls sideways', await p.evaluate(() => document.documentElement.scrollWidth <= 391));
     check('phone: the checkboxes and "⋯" are visible without hovering', await p.evaluate(() => { const c = document.querySelector('.dt-bitem__check'); const m = document.querySelector('.dt-bitem__more'); return getComputedStyle(c).opacity === '1' && getComputedStyle(m).opacity === '1'; }));
+    const tool = await p.evaluate(() => {
+      const bar = document.querySelector('.dt-btool');
+      const frame = bar.getBoundingClientRect();
+      const seen = Array.from(bar.querySelectorAll('button, input')).filter(e => e.offsetWidth > 1).map(e => e.getBoundingClientRect());
+      return { height: Math.round(frame.height), tops: new Set(seen.map(r => Math.round(r.top + r.height / 2))).size, inside: seen.every(r => r.left >= frame.left && r.right <= frame.right), small: seen.filter(r => r.width < 40 || r.height < 40).length, search: Math.round(bar.querySelector('input').getBoundingClientRect().width), n: seen.length };
+    });
+    check('phone: the toolbar is one line without cut-off: Neu, the search, Filter, Sortierung, one button for the other view', tool.tops === 1 && tool.height < 70 && tool.inside && tool.small === 0 && tool.search >= 110 && tool.n === 5, JSON.stringify(tool));
     await settle(p);
     await shot(p, 'phone-projects');
     await p.locator('.dt-bitem .dt-bitem__check').first().check({ force: true });
     const bar = await p.locator('.dt-bsel').boundingBox();
     check('phone: the selection bar sits at the bottom of the screen', bar && bar.y > 844 - 160 && bar.y + bar.height <= 844 + 1, JSON.stringify(bar));
+    const sel = await p.evaluate(() => {
+      const box = document.querySelector('.dt-bsel');
+      const seen = Array.from(box.querySelectorAll('button')).filter(e => e.offsetWidth > 1);
+      return { fits: box.scrollWidth <= box.clientWidth, count: box.querySelector('.dt-bsel__count').textContent, cut: seen.filter(e => { const s = e.querySelector('span'); return s && s.scrollWidth > s.clientWidth + 1; }).length, words: seen.map(e => { const s = e.querySelector('span'); return s ? s.getAttribute('data-short') || s.textContent.trim() : e.getAttribute('aria-label'); }), small: seen.filter(e => e.offsetHeight < 44 || e.offsetWidth < 44).length };
+    });
+    check('phone: "N ausgewählt" and all its actions fit, each with its word, at least 44 px', sel.fits && sel.count === '1 ausgewählt' && sel.cut === 0 && sel.small === 0 && sel.words.includes('Verschieben') && sel.words.includes('Papierkorb'), JSON.stringify(sel));
     await shot(p, 'phone-selection');
     await p.keyboard.press('Escape');
     // a long press opens the menu
@@ -658,10 +765,11 @@ const stamp = String(Date.now()).slice(-6);
     await openPage(p, '/Projekte');
     await p.tap('[data-browser-new]');
     await p.waitForSelector('.dt-menu');
-    check('phone: "Neu" opens its menu', (await menuLabels(p)).length === 4);
+    check('phone: "Neu" opens its menu', (await menuLabels(p)).length === 5);
     await p.keyboard.press('Escape');
     await openPage(p, '/Papierkorb');
     check('phone: /Papierkorb fits', await p.evaluate(() => document.documentElement.scrollWidth <= 391));
+    check('phone: the open tab is scrolled into view', await p.evaluate(() => { const r = document.querySelector('.dt-linktabs a[aria-current=page]').getBoundingClientRect(); return r.left >= 0 && r.right <= 391; }));
     await shot(p, 'phone-trash');
     await openPage(p, '/Mit-Stern');
     await shot(p, 'phone-starred');
@@ -687,6 +795,14 @@ const stamp = String(Date.now()).slice(-6);
     await page.goto(base + '/Projekte', { waitUntil: 'networkidle' });
     await settle(page);
     await shot(page, 'projects-root');
+    // a wide screen: the breadcrumb and the bell stand in the frame of the page
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    for (const url of ['/Projekte', '/Designs/Create']) {
+      await page.goto(base + url, { waitUntil: 'networkidle' });
+      const at = await page.evaluate(() => { const x = s => document.querySelector(s).getBoundingClientRect(); const p = document.querySelector('main .mat-page, main.mat-page, .mat-page'); const c = getComputedStyle(p); const r = p.getBoundingClientRect(); return { crumbs: x('.mat-crumbs').left, page: r.left + parseFloat(c.paddingLeft), right: r.right - parseFloat(c.paddingRight), bell: Math.max(...Array.from(document.querySelectorAll('.mat-topbar button, .mat-topbar a')).map(e => e.getBoundingClientRect().right)) }; });
+      check(`1920 px, ${url}: the breadcrumb starts where the page starts`, Math.abs(at.crumbs - at.page) <= 1 && at.bell <= at.right + 12, JSON.stringify(at));
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
   });
 
   // ------------------------------------------------------------------------------------------------ clean up
@@ -695,6 +811,7 @@ const stamp = String(Date.now()).slice(-6);
     for (const id of created.lists) { await purge('datalist', id); }
     for (const id of created.designs) { await purge('design', id); }
     for (const id of created.folders) { await purge('folder', id); }
+    for (const [kind, id] of others) { await purge(kind, id); }
     await page.goto(base + '/Projekte', { waitUntil: 'networkidle' });
     check('clean up: nothing of the check is left in the area', !(await names(page)).some(n => n.includes(stamp)), (await names(page)).join('|'));
   });

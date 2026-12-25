@@ -10,6 +10,6 @@ public sealed class IndexModel(Biz biz) : BrowserPageBase(biz)
     public async Task OnGetAsync()
     {
         View = await BrowserViews.ForStarredAsync(Biz);
-        HeadFor(View, ("Mit Stern", null));
+        HeadFor(View, ("Projekte", "/Projekte"), ("Mit Stern", null));
     }
 }
