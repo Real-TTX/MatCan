@@ -22,7 +22,7 @@ const outDir = path.resolve(outIndex >= 0 ? args[outIndex + 1] : path.join(requi
 const results = [];
 let current = '';
 const check = (name, ok, detail) => { results.push({ name: current + name, ok: !!ok, detail }); };
-const { idle, raf2, state, nodeOf, openDesigner, createDesign, geometry, handleCentre, drag, selectIds, waitState, svgText, near, openPanel, touchDrag } = E;
+const { idle, raf2, state, nodeOf, openDesigner, createDesign, geometry, handleCentre, drag, selectIds, pressTool, quick, waitState, svgText, near, openPanel, touchDrag } = E;
 
 const snap = (page, on) => page.evaluate(v => { window.DtDesigner.app.snapping = v; }, on);
 const elementOf = (page, id) => nodeOf(page, id);
@@ -269,10 +269,10 @@ async function typeInto(page, text) {
   await page.keyboard.press('Enter');
   await idle(page);
   check('size in pt', (await elementOf(page, textId)).fontSize === 30);
-  await page.click('#dt-ctx button[aria-label="Abstand und Textfeld"]');
+  await pressTool(page, 'Textfeld');
   await page.waitForSelector('.dt-popover');
   await page.selectOption('.dt-popover select[aria-label="Passend machen"]', 'shrink');
-  check('"Passend machen" (shrink to fit) is in the spacing popover', (await elementOf(page, textId)).fit === 'shrink' && await page.isVisible('.dt-popover input[aria-label="Kleinste Größe"]'));
+  check('"Passend machen" (shrink to fit) is in the popover "Textfeld"', (await elementOf(page, textId)).fit === 'shrink' && await page.isVisible('.dt-popover input[aria-label="Kleinste Größe"]'));
   await page.click('.dt-popover .mat-seg__btn[aria-label="Unten"]');
   check('and the vertical alignment', (await elementOf(page, textId)).valign === 'bottom');
   await page.keyboard.press('Escape');
@@ -305,7 +305,8 @@ async function typeInto(page, text) {
   await page.keyboard.press('Escape');
   await page.click(`.dt-layer[data-id="${imageId}"]`);
   check('and through the layers panel', (await state(page)).sel.includes(imageId));
-  check('a locked selection shows the lock in the toolbar', await page.isVisible('#dt-ctx button[aria-label="Entsperren"]'));
+  await raf2(page);
+  check('a locked selection: "Entsperren" in the small bar at it, with its word', (await quick(page, 'Entsperren').innerText()).trim() === 'Entsperren');
   await page.click(`.dt-layer[data-id="${imageId}"] .dt-layer__toggle[aria-label^="Entsperren"]`);
   await page.click(`.dt-layer[data-id="${imageId}"] .dt-layer__toggle[aria-label^="Ausblenden"]`);
   await idle(page);

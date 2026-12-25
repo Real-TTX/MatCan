@@ -20,7 +20,7 @@ const outDir = path.resolve(outIndex >= 0 ? args[outIndex + 1] : path.join(requi
 const results = [];
 let current = '';
 const check = (name, ok, detail) => { results.push({ name: current + name, ok: !!ok, detail }); };
-const { idle, state, nodeOf, openDesigner, createDesign, geometry, handleCentre, drag, selectIds, waitState, svgText, near, openPanel, pngFile, fontFile, pasteFiles, pasteText, dropFiles, raf2 } = E;
+const { idle, state, nodeOf, openDesigner, createDesign, geometry, handleCentre, drag, selectIds, waitState, svgText, near, openPanel, pngFile, fontFile, pasteFiles, pasteText, dropFiles, raf2, tool, pressTool, quick } = E;
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const menuItem = (page, label, level) => page.locator(`.dt-menu[data-level="${level || 0}"] .dt-menu__item`, { has: page.locator('.dt-menu__label', { hasText: new RegExp('^' + esc(label) + '$') }) });
@@ -35,6 +35,7 @@ async function rightClick(page, id) {
   await page.waitForSelector('.dt-menu', { timeout: 5000 });
 }
 const kind = page => page.getAttribute('#dt-ctx', 'data-kind');
+const chosenFormat = page => page.evaluate(() => { const b = document.querySelector('.dt-dl__formats [aria-checked="true"], .dt-dl__formats [aria-pressed="true"], .dt-dl__formats .is-active'); return b && b.getAttribute('data-fmt'); });
 const panelTitle = page => page.textContent('#dt-panel-title');
 const pageCentre = async page => { const r = await page.evaluate(() => { const s = document.getElementById('dt-sheet').getBoundingClientRect(); return { x: s.left + s.width / 2, y: s.top + s.height / 2, l: s.left, t: s.top, w: s.width, h: s.height }; }); return r; };
 
@@ -117,7 +118,7 @@ async function fresh(page, body) {
   s = await state(page);
   const rectId = s.sel[0];
   check('a click on a shape tile adds it to the page and selects it', (await nodeOf(page, rectId)).shape === 'rect' && s.elements.length === 2);
-  check('the toolbar became the shape toolbar (Füllung, Rand, Ecken)', (await kind(page)) === 'shape' && await page.isVisible('#dt-ctx button[aria-label="Füllung"]') && await page.isVisible('#dt-ctx button[aria-label="Randfarbe"]') && await page.isVisible('#dt-ctx button[aria-label="Ecken"]'));
+  check('the toolbar became the shape toolbar (Füllung, Rand, Ecken)', (await kind(page)) === 'shape' && await page.isVisible('#dt-ctx button[aria-label="Füllung"]') && await page.isVisible('#dt-ctx button[aria-label="Rand"]') && await page.isVisible('#dt-ctx button[aria-label="Ecken"]'));
   await page.click('.dt-tile[data-add="line"]');
   await idle(page);
   check('a line selects the line toolbar', (await kind(page)) === 'line' && await page.isVisible('#dt-ctx button[aria-label="Linienfarbe"]'));
@@ -139,7 +140,7 @@ async function fresh(page, body) {
   let image = await nodeOf(page, imageId);
   check('a click on an upload inserts it as an image in the middle of the page', image && image.type === 'image' && image.source.asset === uploadKey && near(image.x + image.w / 2, 75, 0.2) && near(image.y + image.h / 2, 50, 0.2), JSON.stringify(image && image.source));
   check('sized by its aspect ratio (3:2), at most 40 % of the page', image && near(image.w / image.h, 1.5, 0.05) && image.w <= 60.01 && image.h <= 40.01);
-  check('the toolbar became the image toolbar (Ersetzen, Einpassen)', (await kind(page)) === 'image' && await page.isVisible('#dt-ctx button:has-text("Ersetzen")') && await page.isVisible('#dt-ctx button:has-text("Einpassen")'));
+  check('the toolbar became the image toolbar (Ersetzen, Zuschneiden)', (await kind(page)) === 'image' && await page.isVisible('#dt-ctx button:has-text("Ersetzen")') && await page.isVisible('#dt-ctx button:has-text("Zuschneiden")'));
   await shot(page, 'canva-1440-image.png');
   await openPanel(page, 'uploads');
   await shot(page, 'canva-1440-uploads.png');
@@ -164,9 +165,9 @@ async function fresh(page, body) {
   check('the size field takes a value', (await nodeOf(page, textId)).fontSize === 30);
   await page.click('#dt-ctx button[aria-label="Ausrichtung"]');
   check('the alignment button cycles (center -> right)', (await nodeOf(page, textId)).align === 'right');
-  await page.click('#dt-ctx button[aria-label="Großbuchstaben"]');
+  await pressTool(page, 'Großbuchstaben');
   check('Großbuchstaben', (await nodeOf(page, textId)).uppercase === true);
-  await page.click('#dt-ctx button[aria-label="Großbuchstaben"]');
+  await pressTool(page, 'Großbuchstaben');
   // the font list: every name in its own font, searchable
   await page.click('#dt-ctx .dt-tb--font');
   await page.waitForSelector('.dt-fontlist__item');
@@ -193,7 +194,7 @@ async function fresh(page, body) {
   check('the hex field sets the colour', (await nodeOf(page, textId)).color === '#123456');
   await page.keyboard.press('Escape');
   // transparency
-  await page.click('#dt-ctx button[aria-label="Transparenz"]');
+  await pressTool(page, 'Transparenz');
   await page.waitForSelector('.dt-popover .dt-range');
   await page.$eval('.dt-popover .dt-range', r => { r.value = '40'; r.dispatchEvent(new Event('input', { bubbles: true })); });
   check('the transparency slider sets the opacity', near((await nodeOf(page, textId)).opacity, 0.4, 0.001));
@@ -212,7 +213,7 @@ async function fresh(page, body) {
   // several elements and the page
   await page.evaluate(([a, b]) => window.DtDesigner.app.select([a, b]), [textId, rectId]);
   await raf2(page);
-  check('several elements: Gruppieren and Ausrichten', (await kind(page)) === 'multi' && await page.isVisible('#dt-ctx button:has-text("Gruppieren")') && await page.isVisible('#dt-ctx button:has-text("Ausrichten")'));
+  check('several elements: Gruppieren in the small bar, Ausrichten in the toolbar', (await kind(page)) === 'multi' && await page.isVisible('#dt-quick button:has-text("Gruppieren")') && await page.isVisible('#dt-ctx button:has-text("Ausrichten")'));
   await page.evaluate(() => window.DtDesigner.app.select([]));
   await raf2(page);
   check('nothing selected: the page again', (await kind(page)) === 'page');
@@ -746,7 +747,7 @@ async function fresh(page, body) {
   s = await state(page);
   const grp = s.elements[0];
   check('Ctrl+G groups the selection; the group box is the union of its children', s.elements.length === 1 && grp.type === 'group' && grp.children.length === 2 && near(grp.x, 20, 0.01) && near(grp.y, 20, 0.01) && near(grp.w, 75, 0.01) && near(grp.h, 45, 0.01), JSON.stringify([grp.x, grp.y, grp.w, grp.h]));
-  check('the group is selected and the toolbar offers "Gruppierung aufheben"', s.sel[0] === grp.id && await page.isVisible('#dt-ctx button:has-text("Gruppierung aufheben")'));
+  check('the group is selected and the small bar offers "Gruppierung aufheben"', s.sel[0] === grp.id && await page.isVisible('#dt-quick button:has-text("Gruppierung aufheben")'));
   const gg = await geometry(page, grp.id);
   const ga0 = await page.evaluate(cid => { const D = window.DtDesigner; const r = D.app.locate(cid, false); return D.canvas.toClient(D.toWorld(r.chain, { x: r.el.x + r.el.w / 2, y: r.el.y + r.el.h / 2 })); }, gA);
   await page.evaluate(() => { window.DtDesigner.app.snapping = false; });
@@ -987,6 +988,8 @@ async function fresh(page, body) {
   await page.waitForSelector('dialog.dt-downloaddlg[open]');
   const fmts = await page.$$eval('.dt-dl__format', f => f.map(x => x.textContent.trim()));
   check('the dialog offers PNG, JPG, PDF and SVG', fmts.join('|') === 'PNG|JPG|PDF|SVG', fmts.join('|'));
+  check('without a memory a design in mm starts with PDF', await chosenFormat(page) === 'pdf', await chosenFormat(page));
+  await page.click('.dt-dl__formats [data-fmt="png"]');
   check('with one page there is no page choice; the size is shown in pixels', !(await page.isVisible('.dt-dl__formats ~ .dt-f:has(.mat-seg__btn[data-pages])')) && /1772 × 1181 px/.test(await page.textContent('.dt-dl__pixels')));
   await shot(page, 'canva-1440-download.png');
   let [download] = await Promise.all([page.waitForEvent('download'), page.click('dialog.dt-downloaddlg button[data-value="go"]')]);
@@ -996,6 +999,7 @@ async function fresh(page, body) {
   // x2 size, JPG, SVG
   await page.click('#dt-download');
   await page.waitForSelector('dialog.dt-downloaddlg[open]');
+  check('the dialog remembers the format of the last download', await chosenFormat(page) === 'png', await chosenFormat(page));
   await page.click('.dt-dl__formats [data-fmt="jpeg"]');
   await page.click('.mat-seg__btn[data-size="scale"]');
   await page.click('.mat-seg__btn[data-scale="2"]');
@@ -1140,7 +1144,7 @@ async function fresh(page, body) {
   await viewer.click('#dt-download');
   await viewer.waitForSelector('dialog.dt-downloaddlg[open]');
   [download] = await Promise.all([viewer.waitForEvent('download'), viewer.click('dialog.dt-downloaddlg button[data-value="go"]')]);
-  check('Herunterladen works for a viewer', /.(png|zip)$/.test(download.suggestedFilename()), download.suggestedFilename());
+  check('Herunterladen works for a viewer', /.(pdf|png|zip)$/.test(download.suggestedFilename()), download.suggestedFilename());
   await viewer.waitForSelector('dialog.dt-downloaddlg', { state: 'detached' });
   check('Drucken is enabled for a viewer', !(await viewer.isDisabled('#dt-print')));
   await viewer.keyboard.press('Control+v');
@@ -1208,7 +1212,7 @@ async function fresh(page, body) {
   await idle(phone);
   s = await state(phone);
   check('adding text works on a phone (the sheet closes, the text is selected)', s.elements.length === 1 && s.elements[0].text === 'Handy' && !(await phone.isVisible('#dt-panel')) && (await kind(phone)) === 'text');
-  check('the toolbar is a horizontal scroller above the tab bar', await phone.evaluate(() => { const c = document.getElementById('dt-ctx').getBoundingClientRect(); const t = document.getElementById('dt-tabbar').getBoundingClientRect(); const i = document.querySelector('.dt-ctx__inner'); return Math.abs(c.bottom - t.top) <= 2 && i.scrollWidth > i.clientWidth; }));
+  check('the toolbar is a horizontal scroller above the tab bar', await phone.evaluate(() => { const c = document.getElementById('dt-ctx').getBoundingClientRect(); const t = document.getElementById('dt-tabbar').getBoundingClientRect(); const i = document.querySelector('.dt-ctx__row'); return Math.abs(c.bottom - t.top) <= 2 && i.scrollWidth > i.clientWidth; }));
   const pe = s.elements[0];
   const cdp = await phoneContext.newCDPSession(phone);
   const pg = await geometry(phone, pe.id);

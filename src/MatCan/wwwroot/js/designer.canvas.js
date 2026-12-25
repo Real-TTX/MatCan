@@ -380,7 +380,7 @@
 
   // ================================================================================================ overlay
 
-  var drawOverlaySoon = D.rafOnce(drawOverlayNow);
+  var drawOverlaySoon = D.rafOnce(function () { drawOverlayNow(); app.emit('overlay'); });   // the bar at the element (designer.quickbar.js) keeps out of the way of what was drawn
   function drawOverlay() { drawOverlaySoon(); }
 
   function box(e) { return { x: e.x, y: e.y, w: e.w, h: e.h, rotation: e.rotation || 0 }; }
@@ -1011,6 +1011,12 @@
     var hit = pick(hitDeep(p), deep && !extend);
     var pinned = hit && isFixed(hit.id) ? hit : null;
     if (ev.pointerType === 'touch') { startLongPress(ev); }
+    // A press on something that lies on top of what is selected: a drag takes along what is selected (a small star under the box of a headline could not be moved otherwise); a press without a
+    // drag selects what lies on top, as always (deferSingle, endGesture).
+    if (hit && !extend && !deep && !app.isSelected(hit.id) && !(pinned && isBackground(pinned)) && onSelected(p)) {
+      startMove(ev, hit, false);
+      if (gesture) { gesture.deferSingle = true; return; }
+    }
     if (hit && !pinned) {
       if (extend) {
         var wasSelected = app.isSelected(hit.id);
@@ -1031,6 +1037,17 @@
       return;
     }
     startMarquee(ev, pinned);
+  }
+
+  /** The point lies in the frame of a selected element that can be moved (of a line: on the line). */
+  function onSelected(p) {
+    return app.selected().some(function (e) {
+      if (isFixed(e.id)) { return false; }
+      var at = D.toFrame(nodeChain(e.id), p);
+      if (e.type === 'shape' && e.shape === 'line') { return hitDistance(e, at) <= pointTolerance(); }
+      var l = D.toLocal(e, at);
+      return Math.abs(l.x) <= e.w / 2 && Math.abs(l.y) <= e.h / 2;
+    });
   }
 
   function moveGesture(ev) {
@@ -1326,7 +1343,7 @@
     var changed = (node ? node.id : null) !== (hover ? hover.node.id : null);
     hover = node ? { node: node } : null;
     if (changed) { drawOverlay(); }
-    viewport.classList.toggle('is-over-element', !!node && app.isSelected(node.id) && !isFixed(node.id) && app.editable());
+    viewport.classList.toggle('is-over-element', !!node && app.editable() && (app.isSelected(node.id) ? !isFixed(node.id) : onSelected(pointerToDoc(ev))));
   }
 
   function endGesture(ev, cancelled) {
@@ -1406,6 +1423,15 @@
   function pinchState() {
     var pts = Array.from(touches.values());
     return { d: Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1, mid: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 } };
+  }
+
+  /** A finger on something that floats above the canvas (the small bar at the element). Alone it presses that; together with a second finger it pinches like any other, or the browser would zoom the whole page. */
+  function onFinger(ev) {
+    if (ev.pointerType !== 'touch' || !app.doc) { return; }
+    if (ev.type !== 'pointerdown') { if (pinch) { onMove(ev); } else if (touches.has(ev.pointerId)) { touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); } return; }
+    if (ev.isPrimary) { forgetTouches(); }
+    touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+    if (touches.size === 2) { cancelLongPress(); startPinch(); }
   }
 
   function startPinch() {
@@ -1752,6 +1778,9 @@
     textPatch: textPatch,
     neededTextHeight: neededTextHeight,
     isEditing: function () { return !!textEdit; },
+    /** A drag, a text that is edited, or a mode (cropping, setting a pin): what belongs to the selection keeps out of the way. */
+    onFinger: onFinger,
+    isBusy: function () { return !!(gesture || pinch || textEdit || modal); },
     /** Resolves when no drawing is running or waiting (the browser checks wait for it). */
     whenIdle: function () { return renderPromise.then(function () { return renderBusy || renderQueued ? D.canvas.whenIdle() : undefined; }); },
     dropAsset: dropAsset,

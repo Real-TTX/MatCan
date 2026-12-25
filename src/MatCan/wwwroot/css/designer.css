@@ -253,22 +253,26 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 
 /* ---- Contextual toolbar ---- */
 .dt-ctx { flex: none; position: relative; height: var(--dt-ctx-h); background: var(--mat-surface); border-bottom: 1px solid var(--mat-border); z-index: 8; }
-.dt-ctx__inner { display: flex; align-items: center; height: 100%; padding: 0 var(--mat-space-3); overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
-.dt-ctx__group { display: flex; align-items: center; gap: 2px; margin: 0 auto 0 0; min-width: min-content; }
+/* the row holds what fits (the script moves the rest behind "Mehr"), so nothing is cut and nothing scrolls sideways; only a phone swipes the row */
+.dt-ctx__inner { display: flex; align-items: center; gap: 2px; height: 100%; padding: 0 var(--mat-space-3); overflow: hidden; }
+.dt-ctx__row { display: flex; align-items: center; gap: 2px; flex: none; height: 100%; }
 .dt-ctx__sep { flex: none; width: 1px; height: 1.4rem; margin: 0 var(--mat-space-2); background: var(--mat-border); }
 .dt-tb { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 2.25rem; height: 2.25rem; padding: 0 var(--mat-space-2); border: 1px solid transparent; border-radius: var(--mat-radius); background: transparent; color: var(--mat-text); font: inherit; font-size: var(--mat-fs-sm); font-weight: 560; white-space: nowrap; cursor: pointer; }
 .dt-tb .mat-icon { width: 1.15rem; height: 1.15rem; color: var(--mat-text); }
 .dt-tb:hover:not(:disabled) { background: var(--mat-surface-3); }
 .dt-tb:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .dt-tb:disabled { opacity: .4; cursor: not-allowed; }
-.dt-tb[aria-pressed="true"], .dt-tb.is-open, .dt-tb[aria-expanded="true"] { background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); }
+.dt-tb[aria-pressed="true"], .dt-tb[aria-pressed="true"]:hover:not(:disabled), .dt-tb.is-open, .dt-tb[aria-expanded="true"] { background: var(--mat-accent-soft-strong); color: var(--mat-accent-text); }
 .dt-tb[aria-pressed="true"] .mat-icon, .dt-tb.is-open .mat-icon { color: var(--mat-accent-text); }
-.dt-tb--text { padding: 0 var(--mat-space-3); }
+.dt-tb__text { display: none; }
+.dt-tb--text .dt-tb__text, .dt-more .dt-tb__text { display: inline; }
+.dt-tb--text { padding: 0 var(--mat-space-3) 0 var(--mat-space-2); }
 .dt-tb--accent { background: var(--mat-accent); color: var(--mat-on-accent); }
 .dt-tb--accent .mat-icon { color: var(--mat-on-accent); }
 .dt-tb--accent:hover:not(:disabled) { background: var(--mat-accent-hover); }
 .dt-tb__chev { width: .9rem !important; height: .9rem !important; margin-right: -2px; color: var(--mat-text-muted) !important; }
-.dt-tb--font { min-width: 9.5rem; max-width: 12rem; justify-content: space-between; border-color: var(--mat-border-strong); padding: 0 var(--mat-space-2) 0 var(--mat-space-3); }
+/* one width for every font: the toolbar does not rearrange itself while fonts are tried */
+.dt-tb--font { width: 10.5rem; justify-content: space-between; border-color: var(--mat-border-strong); padding: 0 var(--mat-space-2) 0 var(--mat-space-3); }
 .dt-tb__fontname { overflow: hidden; text-overflow: ellipsis; font-size: var(--mat-fs-md); font-weight: 500; }
 .dt-tb--sq { min-width: 1.75rem; width: 1.75rem; height: 1.75rem; padding: 0; }
 .dt-tb__size { display: inline-flex; align-items: center; gap: 2px; flex: none; margin: 0 2px; border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); padding: 0 2px; height: 2.25rem; }
@@ -277,12 +281,28 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-tb__size .dt-num:focus { box-shadow: none; background: var(--mat-surface-3); }
 .dt-tb__ic { position: relative; display: inline-grid; place-items: center; width: 1.4rem; height: 1.4rem; margin-bottom: 3px; }
 .dt-tb__swatch { position: absolute; left: -1px; right: -1px; bottom: -5px; height: 4px; border-radius: 2px; background-color: var(--dt-swatch, transparent); box-shadow: inset 0 0 0 1px var(--mat-border-strong); }
-.dt-tb__swatch.is-none { background-image: linear-gradient(135deg, transparent 44%, var(--mat-danger) 44% 56%, transparent 56%); }
+.dt-tb__swatch.is-none { visibility: hidden; }   /* no colour, no strip: at this size a crossed-out one looks like dirt */
 .dt-tb__glyph { font-weight: 700; font-size: 1.15rem; line-height: 1; }
 .dt-tb__input { width: 14rem; flex: none; }
 .dt-tb__input.is-invalid { border-color: var(--mat-danger); }
 .dt-tb__status { flex: none; max-width: 16rem; overflow: hidden; text-overflow: ellipsis; font-size: var(--mat-fs-xs); color: var(--mat-danger-text); }
 .dt-tb__note { font-size: var(--mat-fs-sm); color: var(--mat-text-muted); padding: 0 var(--mat-space-2); }
+/* "Mehr": the controls that found no place on the bar, as a list with their words. A part of the toolbar, not a popover: the controls stay alive and the script only moves them */
+.dt-ctx.is-more { z-index: 25; }
+.dt-more { position: absolute; left: var(--dt-more-x, 8px); top: calc(100% + 4px); display: flex; flex-direction: column; min-width: 13rem; max-height: calc(100dvh - var(--dt-more-top, 100px) - 16px); overflow-y: auto; box-sizing: border-box; padding: var(--mat-space-1); background: var(--mat-surface); border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius-lg); box-shadow: var(--mat-shadow-2); animation: mat-menu-in var(--mat-dur) var(--mat-ease); }
+.dt-more .dt-tb { width: 100%; justify-content: flex-start; gap: var(--mat-space-3); padding: 0 var(--mat-space-3); font-weight: 500; }
+.dt-more .dt-tb--accent { background: transparent; color: inherit; }
+.dt-tb__chev.is-quiet { display: none; }
+.dt-more .dt-tb__chev { display: block; margin-left: auto; transform: rotate(-90deg); }
+.dt-more__line { flex: none; height: 1px; margin: var(--mat-space-1) 0; background: var(--mat-border); }
+/* ---- The bar at the selected element (designer.quickbar.js) ---- */
+.dt-quick { position: absolute; left: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 1px; padding: 2px; border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius-lg); background: var(--mat-surface); color: var(--mat-text); box-shadow: var(--mat-shadow-1); white-space: nowrap; visibility: hidden; -webkit-user-select: none; user-select: none; touch-action: none; }
+.dt-quick.is-shown { visibility: visible; }
+.dt-quick__btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; min-width: 1.95rem; height: 1.95rem; padding: 0; border: 0; border-radius: var(--mat-radius); background: transparent; color: inherit; font-size: var(--mat-fs-sm); font-weight: 560; cursor: pointer; }
+.dt-quick__btn.has-word { padding: 0 var(--mat-space-3) 0 var(--mat-space-2); }
+.dt-quick__btn .mat-icon { width: 1.1rem; height: 1.1rem; }
+.dt-quick__btn:hover, .dt-quick__btn[aria-expanded="true"] { background: var(--mat-surface-3); }
+.dt-quick__btn:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
 .dt-slotchips { display: flex; align-items: center; gap: var(--mat-space-1); }
 .dt-slot { position: relative; display: inline-flex; }
 .dt-slotchip { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 2px; border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); background-color: var(--mat-surface-2); background-image: conic-gradient(var(--mat-surface-3) 25%, transparent 0 50%, var(--mat-surface-3) 0 75%, transparent 0); background-size: 8px 8px; color: var(--mat-text-muted); cursor: pointer; overflow: hidden; }
@@ -469,22 +489,17 @@ polygon.dt-ov-hover.is-locked { stroke-dasharray: 5 4; }
 .dt-keys kbd { display: inline-block; min-width: 1.5rem; padding: 1px 6px; border: 1px solid var(--mat-border-strong); border-bottom-width: 2px; border-radius: var(--mat-radius-sm); background: var(--mat-surface-2); color: var(--mat-text); font: 600 var(--mat-fs-xs) var(--mat-font); text-align: center; }
 .dt-keys__or { font-size: var(--mat-fs-xs); color: var(--mat-text-muted); margin: 0 2px; }
 
-/* ---- Narrower windows: the toolbar keeps its icons, the words go (tooltips stay) ---- */
+/* ---- Narrower windows ---- */
 @media (max-width: 1279px) {
-  .dt-tb--font { min-width: 8rem; }
+  .dt-tb--font { width: 9rem; }
   .dt-zoombar__pages { display: none; }
   .dt-zoombar__range { width: 5.5rem; }
 }
 
-/* the toolbar keeps its words only while it has the room: the script adds is-compact when the controls would not fit (an open panel takes 340 px) */
+/* cropping has a toolbar of its own that keeps all its controls: where they do not fit the words next to the icons go */
 .dt-ctx.is-compact .dt-tb--text:not(.dt-tb--accent):not(.dt-tb--keeptext) .dt-tb__text { display: none; }
 .dt-ctx.is-compact .dt-tb--text:not(.dt-tb--accent):not(.dt-tb--keeptext) { padding: 0 var(--mat-space-2); }
-.dt-ctx.is-compact .dt-tb--font { min-width: 7.5rem; }
-/* still too wide: tighter buttons and separators */
-.dt-ctx.is-tight .dt-tb { min-width: 2rem; padding: 0 5px; }
-.dt-ctx.is-tight .dt-tb--font { min-width: 6rem; max-width: 7rem; }
-.dt-ctx.is-tight .dt-ctx__sep { margin: 0 3px; }
-.dt-ctx.is-tight .dt-ctx__group { gap: 0; }
+.dt-ctx.is-mode .dt-ctx__inner { overflow-x: auto; scrollbar-width: none; }
 
 /* ---- Tablet: the panel is a drawer on top of the canvas, the rail stays ---- */
 @media (max-width: 1023px) {
@@ -501,7 +516,7 @@ polygon.dt-ov-hover.is-locked { stroke-dasharray: 5 4; }
 
 /* ---- Phone: the editor of the app: canvas, strip, toolbar, tab bar; panels are bottom sheets ---- */
 @media (max-width: 767px) {
-  .dt-ds { --dt-top-h: 48px; --dt-ctx-h: 52px; }
+  .dt-ds { --dt-top-h: 48px; --dt-ctx-h: 58px; }
   .dt-top { gap: 0; }
   .dt-top__file, .dt-top__series, .dt-top__print, .dt-top__state-text, .dt-zoombar__range, .dt-zoombar [id="dt-zoom-in"], .dt-zoombar [id="dt-zoom-out"], .dt-zoombar__pages { display: none; }
   .dt-top__state { margin-left: var(--mat-space-1); }
@@ -513,6 +528,34 @@ polygon.dt-ov-hover.is-locked { stroke-dasharray: 5 4; }
   .dt-ds__stage { order: 1; }
   .dt-bottom { order: 2; min-height: 0; }
   .dt-ctx { order: 3; border-top: 1px solid var(--mat-border); border-bottom: 0; }
+  /* one row to swipe, the words under the icons; "Mehr" stands beside it and never scrolls away. The row fades out where it goes on */
+  .dt-ctx__inner { gap: 0; padding: 0; }
+  .dt-ctx__row { flex: 1 1 auto; min-width: 0; padding: 0 var(--mat-space-1); box-sizing: border-box; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; overscroll-behavior-x: contain; --dt-fade-l: 0px; --dt-fade-r: 0px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--dt-fade-l), #000 calc(100% - var(--dt-fade-r)), transparent calc(100% - var(--dt-fade-r) / 2)); mask-image: linear-gradient(to right, transparent, #000 var(--dt-fade-l), #000 calc(100% - var(--dt-fade-r)), transparent calc(100% - var(--dt-fade-r) / 2)); }
+  .dt-ctx__row::-webkit-scrollbar { display: none; }
+  .dt-ctx.has-before .dt-ctx__row { --dt-fade-l: 28px; }
+  .dt-ctx.has-after .dt-ctx__row { --dt-fade-r: 40px; }
+  .dt-ctx:not(.is-mode) .dt-tb { flex-direction: column; justify-content: center; gap: 3px; min-width: 56px; width: auto; height: 52px; padding: 0 6px; font-size: 11px; line-height: 14px; font-weight: 600; }
+  .dt-ctx:not(.is-mode) .dt-tb .mat-icon { width: 1.35rem; height: 1.35rem; }
+  .dt-ctx:not(.is-mode) .dt-tb__text { display: block; }
+  .dt-ctx:not(.is-mode) .dt-tb__chev { display: none; }
+  .dt-ctx:not(.is-mode) .dt-tb__ic { margin-bottom: 0; }
+  .dt-ctx:not(.is-mode) .dt-ctx__more { flex: none; border-radius: 0; border-left: 1px solid var(--mat-border); }
+  .dt-ctx:not(.is-mode) .dt-ctx__sep { display: none; }
+  /* a small arrow where the row goes on: a fade alone says nothing when a gap lies at the edge */
+  .dt-ctx.has-after:not(.is-mode) .dt-ctx__inner::after { content: ""; position: absolute; right: 67px; top: 50%; width: 6px; height: 6px; margin-top: -4px; border: solid var(--mat-text-muted); border-width: 2px 2px 0 0; transform: rotate(45deg); pointer-events: none; }
+  .dt-tb--font { border-color: transparent; }
+  .dt-tb__fontname { max-width: 4.5rem; height: 22px; line-height: 22px; font-size: 15px; }
+  /* the size: the word stands under the number, minus and plus are as high as the row */
+  .dt-tb__size { display: grid; grid-template-columns: 44px 56px 44px; grid-template-rows: 32px 14px; align-content: center; gap: 0; height: 52px; margin: 0; padding: 0; border: 0; }
+  .dt-tb__size .dt-ib.dt-tb { grid-row: 1 / -1; min-width: 44px; width: 44px; height: 52px; min-height: 0; padding: 0 0 14px; }
+  .dt-tb__size .dt-numwrap { width: 56px; }
+  .dt-tb__size .dt-num { height: 30px; min-height: 0; padding: 0 2px; border: 1px solid var(--mat-border-strong); border-radius: var(--mat-radius); }
+  .dt-tb__size .dt-num::-webkit-calendar-picker-indicator { display: none !important; }
+  .dt-tb__size .dt-tb__text { grid-column: 2; grid-row: 2; font-size: 11px; line-height: 14px; font-weight: 600; text-align: center; pointer-events: none; }
+  .dt-ctx.is-more { z-index: 60; }
+  .dt-more { position: fixed; left: 0; right: 0; top: auto; bottom: calc(var(--dt-tabbar-h) + var(--mat-safe-bottom)); display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--mat-space-1) 0; max-height: 55dvh; padding: var(--mat-space-3) var(--mat-space-2); border-width: 1px 0 0; border-radius: var(--mat-radius-xl) var(--mat-radius-xl) 0 0; }
+  .dt-ctx:not(.is-mode) .dt-more .dt-tb { width: 100%; min-width: 0; min-height: 60px; height: auto; padding: 0 2px; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+  .dt-more__line { grid-column: 1 / -1; }
   .dt-stage { padding: 24px 16px; }
   .dt-pages { --dt-thumb-h: 40px; padding-top: 6px; }
   .dt-zoombar { height: 48px; padding-right: var(--mat-space-2); }
@@ -538,15 +581,18 @@ polygon.dt-ov-hover.is-locked { stroke-dasharray: 5 4; }
 .is-readonly .dt-top__name { cursor: default; }
 
 /* Fingers: bigger targets (44 px) where it matters. */
+@media (pointer: coarse) and (min-width: 768px) {
+  .dt-tb__size { height: 2.9rem; padding: 0; }
+  .dt-tb__size .dt-num { height: 2.75rem; }
+}
 @media (pointer: coarse) {
   .dt-ds input:not([type=checkbox]):not([type=radio]):not([type=range]), .dt-ds select, .dt-ds textarea, .dt-popover input, .dt-popover select, .dt-ds .mat-input, .dt-ds .mat-select { font-size: 16px; }
   .dt-tb { min-width: 2.75rem; height: 2.75rem; }
-  .dt-tb--sq { min-width: 2.25rem; width: 2.25rem; height: 2.25rem; }
-  .dt-tb__size { height: 3rem; }
-  .dt-tb__size .dt-num { height: 2.75rem; }
+  .dt-tb--sq { min-width: 2.75rem; width: 2.75rem; }
+  .dt-quick__btn { min-width: 2.75rem; height: 2.75rem; }
   .dt-slotchip { width: 2.75rem; height: 2.75rem; }
   .dt-downloaddlg .mat-seg__btn, .dt-dl__page { min-height: 2.75rem; }
-  .dt-slotchip__more { opacity: 1; width: 1.5rem; height: 1.5rem; top: -7px; right: -7px; }
+  .dt-slotchip__more { display: none; }
   .dt-thumb__more { position: static; opacity: 1; width: 1.6rem; height: 1.6rem; outline: 0; background: transparent; }
   .dt-ds .mat-btn--sm, .dt-ds .mat-btn--icon.mat-btn--sm { min-height: var(--mat-control-h); }
   .dt-ds .mat-btn--icon.mat-btn--sm { min-width: var(--mat-control-h); }

@@ -99,7 +99,7 @@
       var validate = function () { var bad = hex.value.trim() !== '' && hex.value.trim() !== '#' && !normHex(hex.value); hex.setAttribute('aria-invalid', String(bad)); hex.title = bad ? 'Ein Hex-Wert hat 3 oder 6 Zeichen von 0 bis 9 und a bis f, zum Beispiel #1fb3d6.' : ''; };
       hex.addEventListener('input', function () { validate(); var c = normHex(hex.value); if (c) { ctx.set(c, false); } });
       hex.addEventListener('change', function () { validate(); var c = normHex(hex.value); if (c) { ctx.set(c, true); } });
-      hex.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { var c = normHex(hex.value); if (c) { ctx.set(c, true); } api.close(); } });
+      hex.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); var c = normHex(hex.value); if (c) { ctx.set(c, true); } api.close(); } });   // preventDefault: the focus goes to the button, which the same key would press (the picker came back)
       if (none) { none.addEventListener('click', function () { ctx.set(null, true); }); }
       var body = D.el('div', { class: 'dt-colorpop__body' });
       colourPane.appendChild(body);

@@ -66,6 +66,18 @@ async function drag(page, from, to, options) {
 }
 
 const selectIds = async (page, ids) => { await page.evaluate(i => window.DtDesigner.app.select(i), ids); await raf2(page); };
+
+/** A control of the toolbar by its label, ready to be used: what has no room in the bar stands in "Mehr", which is opened then (how much fits depends on the width). */
+async function tool(page, label, touch) {
+  await raf2(page);
+  const inMore = await page.evaluate(l => { const more = document.getElementById('dt-more'); return !!more && more.hidden && Array.from(more.querySelectorAll('[aria-label]')).some(x => x.getAttribute('aria-label') === l); }, label);
+  if (inMore) { await (touch ? page.tap('.dt-ctx__more') : page.click('.dt-ctx__more')); }
+  return page.locator('#dt-ctx [aria-label="' + label + '"]');
+}
+const pressTool = async (page, label, touch) => { const t = await tool(page, label, touch); await (touch ? t.tap() : t.click()); };
+/** A command of the small bar at the selected element (Duplizieren, Löschen, Sperren, Gruppieren ..., "Weitere Befehle" = the context menu). */
+const quick = (page, label) => page.locator('#dt-quick button[aria-label="' + label + '"]');
+
 const waitState = (page, wanted, timeout) => page.waitForFunction(w => window.DtDesigner.app.saveState === w, wanted, { timeout: timeout || 10000 });
 const svgText = page => page.evaluate(() => Array.from(document.querySelectorAll('#dt-page svg text')).map(t => t.textContent).join('|'));
 const near = (a, b, tolerance) => Math.abs(a - b) <= tolerance;
@@ -197,4 +209,4 @@ async function longPress(client, at, ms) {
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
-module.exports = { idle, raf2, state, nodeOf, openDesigner, createDesign, geometry, handleCentre, drag, selectIds, waitState, svgText, near, openPanel, png, pngFile, fontFile, pasteFiles, pasteText, dropFiles, pngSize, zipNames, readDownload, touchDrag, longPress };
+module.exports = { idle, raf2, state, nodeOf, openDesigner, createDesign, geometry, handleCentre, drag, selectIds, tool, pressTool, quick, waitState, svgText, near, openPanel, png, pngFile, fontFile, pasteFiles, pasteText, dropFiles, pngSize, zipNames, readDownload, touchDrag, longPress };
