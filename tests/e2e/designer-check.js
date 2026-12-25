@@ -1019,6 +1019,228 @@ async function typeInto(page, text) {
       same(r(s, t, 'abGHijkl'), [[2, 4]]) && same(r(s, t, 'abcdEFkl'), [[4, 6]]) && same(r(s, t, 'abcdXYijkl'), [[4, 6]]) && same(r([{ start: 0, end: 4, weight: 700 }], t, 'xabcdEFGHijkl'), [[0, 5]]) && same(r(s, t, 'abcdEFGHijklm'), [[4, 8]]);
   }));
 
+  // the text field (designer.textfield.js): people see values, never braces; a style can belong to the marked words only
+  current = 'text field: ';
+  await fineContext.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  const rest = async p => { await idle(p); await raf2(p); };
+  /** A document of texts with fields of its own, in the place of whatever is open. */
+  const texts = (p, list, fields) => p.evaluate(async o => {
+    const D = window.DtDesigner; const app = D.app;
+    app.select([]);
+    app.edit(doc => { doc.fields = o.fields; }, { structure: true });
+    app.preview = { listId: null, list: null, rows: [], index: 0 }; app.emit('preview');
+    app.edit(doc => { doc.pages[app.pageIndex].elements = []; }, { structure: true });
+    const ids = o.list.map(t => app.addElement('text', Object.assign({ fontFamily: 'Montserrat', fontSize: 18, fit: 'shrink', minFontSize: 6 }, t)));
+    app.select([]); await D.canvas.whenIdle(); return ids;
+  }, { list, fields: fields || [{ key: 'Name', label: 'Vorname', type: 'text', sample: 'Anna' }, { key: 'Preis', label: 'Preis', type: 'price', sample: '2.99', decimals: 2 }] });
+  /** The open field (words, marked range, what is seen), the samples, the toolbar and the undo steps. */
+  const typing = p => p.evaluate(() => {
+    const D = window.DtDesigner; const app = D.app; const e = app.editing;
+    const at = document.activeElement; const pressed = {};
+    ['Fett', 'Kursiv', 'Unterstrichen', 'Durchgestrichen'].forEach(n => { const b = document.querySelector(`#dt-ctx [aria-label="${n}"]`); pressed[n] = b && b.getAttribute('aria-pressed'); });
+    return {
+      open: !!e, words: e ? e.field.words().text : null, spans: e ? JSON.stringify(e.field.words().spans || []) : null, range: e ? e.field.range() : null, seen: e ? e.el.innerText : null, chips: e ? e.el.querySelectorAll('.dt-textedit__field').length : 0,
+      keys: !!at && at.classList.contains('dt-textedit'), marked: String(window.getSelection()), pressed, undo: app.undoStack.length, samples: Object.fromEntries(app.doc.fields.map(f => [f.key, f.sample])),
+      drawn: Object.fromEntries(Array.from(document.querySelectorAll('#dt-page g[data-el-id]')).map(g => [g.getAttribute('data-el-id'), g.textContent])),
+    };
+  });
+  const keysOf = async (p, ...list) => { for (const k of list) { await p.keyboard.press(k); } await rest(p); };
+  const writeIn = async (p, words) => { await p.keyboard.type(words); await rest(p); };
+  /** A double click into a text, `at` = the share of its width. */
+  const openText = async (p, id, at) => { const r = await p.evaluate(i => { const b = window.DtDesigner.canvas.clientRectOf(i); return { left: b.left, top: b.top, width: b.width, height: b.height }; }, id); await p.mouse.dblclick(r.left + r.width * (at || 0.5), r.top + r.height / 2); await p.waitForSelector('.dt-textedit'); await rest(p); };
+  const mark = (p, from, to) => p.evaluate(r => { window.DtDesigner.app.editing.field.select(r[0], r[1]); }, [from, to]);
+  let f;
+
+  const [withField, single, price, plainText] = await texts(fine, [
+    { text: 'Einladung für {{Name}}', x: 10, y: 8, w: 90, h: 10, align: 'center' }, { text: '{{Name}}', x: 10, y: 24, w: 50, h: 10 },
+    { text: '{{Preis}}', x: 80, y: 24, w: 40, h: 10, align: 'right' }, { text: 'Brot und Butter', x: 10, y: 56, w: 60, h: 20 },
+  ]);
+  const zero = (await typing(fine)).undo;
+
+  // a text that is one field: its sample
+  await openText(fine, single);
+  f = await typing(fine);
+  check('a text that is only a field shows its value, all of it marked, no braces and no chip', f.seen === 'Anna' && f.marked === 'Anna' && f.chips === 0, JSON.stringify(f));
+  await writeIn(fine, 'Berta');
+  f = await typing(fine);
+  check('typing changes the sample, every text with the field follows at once', f.samples.Name === 'Berta' && f.drawn[withField] === 'Einladung für Berta' && (await nodeOf(fine, single)).text === '{{Name}}', JSON.stringify(f));
+  await keysOf(fine, 'Escape');
+  check('all of it is one undo step', (await typing(fine)).undo === zero + 1);
+  await keysOf(fine, 'Control+z');
+  f = await typing(fine);
+  check('which brings the old sample back', f.samples.Name === 'Anna' && f.drawn[single] === 'Anna' && f.undo === zero, JSON.stringify(f));
+  await openText(fine, single); await writeIn(fine, 'Anna'); await keysOf(fine, 'Escape');
+  check('the same value typed again is no step', (await typing(fine)).undo === zero);
+  await openText(fine, single); await keysOf(fine, 'Delete', 'Escape');
+  f = await typing(fine);
+  check('an empty value is not taken: the text and its value stay', f.samples.Name === 'Anna' && f.undo === zero && f.drawn[single] === 'Anna', JSON.stringify(f));
+  await openText(fine, single); await keysOf(fine, 'End'); await writeIn(fine, ' Maria Luise'); await keysOf(fine, 'Control+z');
+  f = await typing(fine);
+  check('Ctrl+Z in the field takes the last word back and leaves it open', f.open && f.words.trim() === 'Anna Maria' && f.samples.Name === f.words, JSON.stringify(f));
+  await keysOf(fine, 'Control+z', 'Control+z', 'Control+z', 'Escape');
+  check('and at the end no step is left', (await typing(fine)).undo === zero && (await typing(fine)).samples.Name === 'Anna');
+  await openText(fine, single); await writeIn(fine, 'Otto'); await fine.click('#dt-ctx [aria-label="Schrift vergrößern"]'); await rest(fine); await writeIn(fine, ' Max');
+  const sizeNow = (await nodeOf(fine, single)).fontSize;
+  await keysOf(fine, 'Control+z', 'Control+z', 'Control+z', 'Escape');
+  f = await typing(fine);
+  check('the same with a size in between', sizeNow > 18 && (await nodeOf(fine, single)).fontSize === 18 && f.samples.Name === 'Anna' && f.undo === zero, JSON.stringify([sizeNow, f]));
+  await openText(fine, price);
+  const shownPrice = (await typing(fine)).seen;
+  await writeIn(fine, '3,49 €'); await keysOf(fine, 'Enter');
+  f = await typing(fine);
+  check('a price is typed as people see it, Enter ends it', shownPrice === '2,99' && !f.open && f.samples.Preis === '3,49 €' && f.drawn[price] === '3,49' && (await nodeOf(fine, price)).text === '{{Preis}}', JSON.stringify([shownPrice, f]));
+  await keysOf(fine, 'Control+z');
+
+  // a text with a field in it: a chip
+  await openText(fine, withField, 0.3);
+  f = await typing(fine);
+  check('a longer text shows its field as a chip with the value and opens with a caret', f.seen === 'Einladung für Anna' && f.chips === 1 && f.range.from === f.range.to, JSON.stringify(f));
+  const chip = await fine.$eval('.dt-textedit__field', c => ({ title: c.title, back: getComputedStyle(c).backgroundColor }));
+  check('the chip is coloured and named', chip.title === 'Feld „Vorname“' && !/rgba\(0, 0, 0, 0\)/.test(chip.back), JSON.stringify(chip));
+  await keysOf(fine, 'End', 'ArrowLeft');
+  const caretWas = (await typing(fine)).range.from;
+  await writeIn(fine, 'dich, ');
+  await keysOf(fine, 'End'); await writeIn(fine, '!');
+  f = await typing(fine);
+  check('one arrow goes over the chip, words before and behind it leave it whole', caretWas === 14 && f.words === 'Einladung für dich, {{Name}}!' && f.seen === 'Einladung für dich, Anna!', JSON.stringify([caretWas, f]));
+  await keysOf(fine, 'ArrowLeft', 'Backspace');
+  const fieldGone = (await typing(fine)).words;
+  await keysOf(fine, 'Control+z');
+  check('Backspace takes the field out in one go, Ctrl+Z brings it back', fieldGone === 'Einladung für dich, !' && (await typing(fine)).words === 'Einladung für dich, {{Name}}!', fieldGone);
+  const ime = await fineContext.newCDPSession(fine);
+  await keysOf(fine, 'End');
+  await ime.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 });
+  await ime.send('Input.imeSetComposition', { text: 'にほ', selectionStart: 2, selectionEnd: 2 });
+  await ime.send('Input.insertText', { text: '日本' }); await rest(fine);
+  check('a composing keyboard writes behind it without breaking it', (await typing(fine)).words === 'Einladung für dich, {{Name}}!日本', (await typing(fine)).words);
+  await keysOf(fine, 'Control+z', 'Escape');
+  f = await typing(fine);
+  check('closing makes one step, the drawing has the value', f.undo === zero + 1 && (await nodeOf(fine, withField)).text === 'Einladung für dich, {{Name}}!' && f.drawn[withField] === 'Einladung für dich, Anna!', JSON.stringify(f));
+  await keysOf(fine, 'Control+z');
+  check('nothing in the layers shows braces', await fine.evaluate(id => { const D = window.DtDesigner; return !/[{}]/.test(D.elementTitle(D.app.element(id))); }, withField));
+
+  // the row of a data list
+  await fine.evaluate(async () => { const app = window.DtDesigner.app; app.preview = { listId: 1, list: { id: 1, name: 'Gäste', columns: [{ key: 'Name', label: 'Vorname', type: 'text' }] }, rows: [{ id: 1, values: { Name: 'Rosalinde' } }], index: 0 }; app.emit('preview'); await window.DtDesigner.canvas.whenIdle(); });
+  await openText(fine, single);
+  f = await typing(fine);
+  const fromRow = f.chips === 1 && f.seen === 'Rosalinde';
+  await keysOf(fine, 'Home'); await writeIn(fine, 'Für '); await keysOf(fine, 'Escape');
+  f = await typing(fine);
+  check('a value from the row of a list is a chip: only the words around it change', fromRow && (await nodeOf(fine, single)).text === 'Für {{Name}}' && f.samples.Name === 'Anna' && f.drawn[single] === 'Für Rosalinde', JSON.stringify(f));
+  await openText(fine, price);
+  check('a field without a column keeps its sample', (await typing(fine)).chips === 0);
+  await keysOf(fine, 'Escape', 'Control+z');
+  await fine.evaluate(async () => { const app = window.DtDesigner.app; app.preview = { listId: null, list: null, rows: [], index: 0 }; app.emit('preview'); await window.DtDesigner.canvas.whenIdle(); });
+
+  // the clipboard
+  await fine.evaluate(() => navigator.clipboard.write([new ClipboardItem({ 'text/plain': new Blob(['eins\r\nzwei {{Name}}'], { type: 'text/plain' }), 'text/html': new Blob(['<b>eins</b><br>zwei'], { type: 'text/html' }) })]));
+  await openText(fine, plainText); await keysOf(fine, 'End', 'Control+v');
+  f = await typing(fine);
+  check('paste takes the plain words', f.words === 'Brot und Buttereins\nzwei {{Name}}' && f.spans === '[]' && f.chips === 1, JSON.stringify(f));
+  await keysOf(fine, 'Control+a', 'Control+x');
+  const outside = await fine.evaluate(() => navigator.clipboard.readText());
+  const cut = (await typing(fine)).words;
+  await keysOf(fine, 'Control+v');
+  check('cut words are plain words elsewhere and keep their field in here', outside.replace(/\r/g, '') === 'Brot und Buttereins\nzwei Anna' && cut === '' && (await typing(fine)).words === 'Brot und Buttereins\nzwei {{Name}}', JSON.stringify([outside, cut]));
+  await keysOf(fine, 'Control+z', 'Control+z', 'Control+z', 'Escape');
+  check('all of it taken back in the field leaves no step', (await typing(fine)).undo === zero && (await nodeOf(fine, plainText)).text === 'Brot und Butter');
+
+  current = 'marked words: ';
+  const tool = async name => { await fine.click(`#dt-ctx [aria-label="${name}"]`); await rest(fine); };
+  await openText(fine, plainText); await keysOf(fine, 'Home', 'Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowRight', 'Shift+ArrowRight');
+  await tool('Fett');
+  f = await typing(fine);
+  check('Fett styles the marked words only, they stay marked and the field keeps the keys', f.spans === '[{"start":0,"end":4,"weight":700}]' && f.marked === 'Brot' && f.keys && f.pressed.Fett === 'true' && (await nodeOf(fine, plainText)).fontWeight === 400, JSON.stringify(f));
+  check('the field shows it', await fine.evaluate(() => { const s = Array.from(document.querySelectorAll('.dt-textedit span')).find(x => x.textContent === 'Brot'); return !!s && getComputedStyle(s).fontWeight === '700'; }));
+  await keysOf(fine, 'Shift+ArrowRight', 'Shift+ArrowRight');
+  check('a range of both says so', (await typing(fine)).pressed.Fett === 'mixed');
+  await keysOf(fine, 'Control+i', 'Control+u'); await tool('Durchgestrichen');
+  f = await typing(fine);
+  check('Ctrl+I, Ctrl+U and the button for strike act on the range as well', /"start":0,"end":4,"weight":700,"italic":true,"underline":true,"strike":true/.test(f.spans) && f.pressed.Kursiv === 'true' && f.pressed.Unterstrichen === 'true' && f.pressed.Durchgestrichen === 'true', JSON.stringify(f));
+  await keysOf(fine, 'Control+z', 'Control+z', 'Control+z');
+  check('Ctrl+Z takes one style after the other', (await typing(fine)).spans === '[{"start":0,"end":4,"weight":700}]', (await typing(fine)).spans);
+  await mark(fine, 9, 15); await tool('Textfarbe');
+  await fine.click('.dt-popover input[type=text]'); await fine.waitForTimeout(80);
+  f = await typing(fine);
+  check('the colour panel leaves the field open and the words marked, also when it has the keys', f.open && !f.keys && f.range.from === 9 && f.range.to === 15 && await fine.evaluate(() => !window.CSS || !CSS.highlights || Array.from(CSS.highlights.get('dt-marked') || []).map(String).join() === 'Butter'), JSON.stringify(f));
+  await fine.fill('.dt-popover input[type=text]', '#1a7f37'); await fine.keyboard.press('Enter'); await rest(fine);
+  f = await typing(fine);
+  check('a typed colour colours them', /\{"start":9,"end":15,"color":"#1a7f37"\}/.test(f.spans) && (await nodeOf(fine, plainText)).color === '#000000', f.spans);
+  await shot(fine, 'designer-1440-marked-words.png');
+  await fine.keyboard.press('Escape'); await fine.waitForTimeout(80);
+  f = await typing(fine);
+  check('the field gets the keys back when the panel closes', f.open && f.keys && f.marked === 'Butter', JSON.stringify(f));
+  await keysOf(fine, 'ArrowRight'); await writeIn(fine, 'brot'); await keysOf(fine, 'Backspace');
+  check('typing behind the words extends their style, deleting shrinks it', /\{"start":9,"end":18,"color":"#1a7f37"\}/.test((await typing(fine)).spans), (await typing(fine)).spans);
+  await keysOf(fine, 'Escape');
+  f = await typing(fine);
+  check('all of it is one undo step, drawn in its styles', f.undo === zero + 1 && await inkOf(fine, plainText) === 'Brot/700//,Butterbro///#1a7f37', JSON.stringify([f.undo - zero, await inkOf(fine, plainText)]));
+  await selectIds(fine, [plainText]);
+  check('the toolbar of the closed text shows a mixed state', (await typing(fine)).pressed.Fett === 'mixed');
+  await keysOf(fine, 'Control+b');
+  const whole = await nodeOf(fine, plainText);
+  check('without a range bold means the whole text and takes the weight of the words', whole.fontWeight === 700 && whole.spans.length === 1 && whole.spans[0].color === '#1a7f37', JSON.stringify(whole.spans));
+  await keysOf(fine, 'Control+z', 'Control+z');
+  // the steps of the toolbar and the words, in their order
+  await openText(fine, plainText); await keysOf(fine, 'End'); await writeIn(fine, ' AB'); await tool('Schrift vergrößern'); await writeIn(fine, ' CD');
+  const larger = (await nodeOf(fine, plainText)).fontSize;
+  await keysOf(fine, 'Control+z'); const u0 = [(await typing(fine)).words, (await nodeOf(fine, plainText)).fontSize];
+  await keysOf(fine, 'Control+z'); const u2 = [(await typing(fine)).words, (await nodeOf(fine, plainText)).fontSize];
+  await keysOf(fine, 'Control+z'); const u3 = (await typing(fine)).words;
+  check('Ctrl+Z goes back through words and sizes in their order', larger > 18 && u0[0].trim() === 'Brot und Butter AB' && u0[1] === larger && u2[0].trim() === 'Brot und Butter AB' && u2[1] === 18 && u3.trim() === 'Brot und Butter', JSON.stringify([larger, u0, u2, u3]));
+  await keysOf(fine, 'Escape');
+  // a double click marks a word, a drag over a field takes the whole field
+  const placeOf = word => fine.evaluate(w => { const walk = document.createTreeWalker(document.querySelector('.dt-textedit'), 4); let t; while ((t = walk.nextNode())) { const i = t.data.indexOf(w); if (i >= 0) { const r = document.createRange(); r.setStart(t, i); r.setEnd(t, i + w.length); const b = r.getBoundingClientRect(); return { x: b.x, y: b.y + b.height / 2, w: b.width }; } } return null; }, word);
+  await openText(fine, withField, 0.3);
+  const a1 = await placeOf('für'); const a2 = await placeOf('Anna');
+  await fine.mouse.dblclick(a1.x + a1.w / 2, a1.y); await rest(fine);
+  const oneWord = (await typing(fine)).marked.trim();
+  await keysOf(fine, 'Home');       // a press on marked words would mean dragging them
+  await fine.mouse.move(a1.x + 1, a1.y); await fine.mouse.down(); await fine.mouse.move(a2.x + a2.w * 0.4, a2.y, { steps: 6 }); await fine.mouse.up(); await rest(fine);
+  f = await typing(fine);
+  check('a double click marks a word, dragging into a field takes all of it', oneWord === 'für' && f.marked === 'für Anna' && f.range.to === 22, JSON.stringify([oneWord, f]));
+  await tool('Fett'); await keysOf(fine, 'Escape');
+  check('a style can lie on a field', /Anna\/700/.test(await inkOf(fine, withField)), await inkOf(fine, withField));
+  await keysOf(fine, 'Control+z');
+  check('everything is undone at the end', (await typing(fine)).undo === zero);
+
+  // the text field under a finger. The keyboard of a fieldPhone cannot be opened here: a stand-in for visualViewport says how much of the screen it covers.
+  current = 'text field on a phone: ';
+  const fieldPhoneContext = await newContext(browser, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  await fieldPhoneContext.addInitScript(() => {
+    const view = new EventTarget(); let covered = 0;
+    Object.defineProperties(view, { height: { get: () => window.innerHeight - covered }, width: { get: () => window.innerWidth }, offsetTop: { get: () => 0 }, offsetLeft: { get: () => 0 }, scale: { get: () => 1 } });
+    Object.defineProperty(window, 'visualViewport', { get: () => view });
+    window.__keyboard = n => { covered = n; view.dispatchEvent(new Event('resize')); };
+  });
+  const fieldPhone = await fieldPhoneContext.newPage();
+  watch(fieldPhone, 'phone text field');
+  await login(fieldPhone, accounts.designer);
+  await openDesigner(fieldPhone, base, (await createDesign(fieldPhone, postJson, { preset: 'label-150x100' })).id);
+  const [words] = await texts(fieldPhone, [{ text: 'Ein kleines Wort', x: 10, y: 40, w: 120, h: 10 }]);
+  const fieldSpot = await fieldPhone.evaluate(i => { const b = window.DtDesigner.canvas.clientRectOf(i); return { x: b.left + 40, y: b.top + b.height / 2 }; }, words);
+  await fieldPhone.touchscreen.tap(fieldSpot.x, fieldSpot.y); await fieldPhone.touchscreen.tap(fieldSpot.x, fieldSpot.y); await fieldPhone.waitForSelector('.dt-textedit'); await rest(fieldPhone);
+  check('a double tap opens it with the keys, inside the tap', (await typing(fieldPhone)).keys);
+  const barAt = () => fieldPhone.$eval('#dt-ctx', b => { const r = b.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, lifted: b.classList.contains('is-lifted') }; });
+  await fieldPhone.evaluate(() => window.__keyboard(330)); await raf2(fieldPhone);
+  let lift = await barAt();
+  check('the toolbar stands on the keyboard', near(lift.bottom, 844 - 330, 1.5), JSON.stringify(lift));
+  await mark(fieldPhone, 4, 11); await rest(fieldPhone);
+  const press = async handle => { await handle.scrollIntoViewIfNeeded(); const b = await handle.boundingBox(); await fieldPhone.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2); await rest(fieldPhone); };
+  await press(await fieldPhone.$('#dt-ctx [aria-label="Kursiv"]'));
+  f = await typing(fieldPhone);
+  check('a tap on a button styles the marked words and leaves them marked, with the keys', f.spans === '[{"start":4,"end":11,"italic":true}]' && f.marked === 'kleines' && f.keys, JSON.stringify(f));
+  await shot(fieldPhone, 'designer-390-text-field.png');
+  await press(await fieldPhone.$('#dt-ctx [aria-label="Textfarbe"]')); await fieldPhone.evaluate(() => window.__keyboard(0)); await fieldPhone.waitForTimeout(150);
+  f = await typing(fieldPhone); lift = await barAt();
+  check('the colour sheet sends the keyboard away, the field stays open with its range', f.open && !f.keys && f.range.from === 4 && f.range.to === 11 && !lift.lifted, JSON.stringify([f, lift]));
+  await press(await fieldPhone.$('.dt-popover .dt-swatch[title="#2f86f6"]'));
+  check('a swatch colours the words', /"color":"#2f86f6"/.test((await typing(fieldPhone)).spans), (await typing(fieldPhone)).spans);
+  await fieldPhone.touchscreen.tap(195, 150); await rest(fieldPhone); await fieldPhone.waitForTimeout(80);
+  f = await typing(fieldPhone);
+  check('a tap beside closes the sheet and the field, the styles are drawn', !f.open && !(await fieldPhone.$('.dt-popover')) && /kleines\/\/italic\/#2f86f6/.test(await inkOf(fieldPhone, words)), JSON.stringify([f.open, await inkOf(fieldPhone, words)]));
+  await fieldPhoneContext.close();
+
   current = 'small frames: ';
   const tiny = await lay(fine, [{ kind: 'icon', x: 30, y: 30, w: 3, h: 3 }, { kind: 'text', text: 'klein', x: 60, y: 30, w: 30, h: 3.5, fontSize: 8 }, { kind: 'rect', x: 40, y: 60, w: 40, h: 25 }, { kind: 'rect', x: 50, y: 87, w: 20, h: 8 }]);
   /** What a press on these places of an element (parts of its box) would catch: the names of the handles, empty = the element itself. */

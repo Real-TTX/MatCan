@@ -531,17 +531,29 @@
     return shapes[e.shape] || 'Form';
   };
 
-  /** The name shown in the layers panel: the own name, else something that tells the element apart. */
+  /** How a person calls a field: its label, for a placeholder without a field its key. */
+  D.fieldLabel = function (key) {
+    var f = D.app && D.app.doc ? D.fieldByKey(D.app.doc, key) : null;
+    return (f && f.label) || key;
+  };
+
+  /** The name shown in the layers panel: the own name, else something that tells the element apart. A field stands there with its sample (or its label), never with braces. */
   D.elementTitle = function (e) {
     if (e.name) { return e.name; }
+    var shown = function (words) {
+      return String(words || '').replace(TOKEN_PATTERN, function (all, key) {
+        var f = D.app && D.app.doc ? D.fieldByKey(D.app.doc, key) : null;
+        return (f && global.DtEngine.formatValue(f, f.sample, D.app.doc.locale).trim()) || D.fieldLabel(key);
+      });
+    };
     if (e.type === 'text') {
-      var line = String(e.text || '').split(/\r?\n/)[0].trim();
+      var line = shown(e.text).split(/\r?\n/)[0].trim();
       return line ? (line.length > 28 ? line.slice(0, 27) + '…' : line) : 'Text';
     }
-    if (e.type === 'image' && e.source) { return 'Bild: ' + (e.source.field ? '{{' + e.source.field + '}}' : e.source.asset); }
+    if (e.type === 'image' && e.source) { return 'Bild: ' + (e.source.field ? 'Feld „' + D.fieldLabel(e.source.field) + '“' : e.source.asset); }
     if (e.type === 'icon') { return 'Icon: ' + e.icon; }
     if (e.type === 'qr') { return 'QR-Code'; }
-    if (e.type === 'barcode') { return 'Barcode ' + (e.value || ''); }
+    if (e.type === 'barcode') { return 'Barcode ' + shown(e.value); }
     return D.typeLabel(e);
   };
 
@@ -813,7 +825,7 @@
         // the field closes first. When that makes no step of its own (a new text left empty goes, an emptied text with a field gets its words back), it is what this undo takes back
         var steps = app.undoStack.length;
         var last = app.undoStack[steps - 1];
-        var changed = edit.el.value !== edit.original;
+        var changed = edit.changed();
         edit.commit();
         if (changed && (app.undoStack.length < steps || app.undoStack[app.undoStack.length - 1] === last)) { return; }
       }
@@ -825,6 +837,25 @@
       if (!app.editable() || !app.redoStack.length) { return; }
       app.undoStack.push(snapshot());
       restore(app.redoStack.pop());
+    };
+    /** Goes back to where this step began, also when others came after it (the undo inside the text field: the steps that only carried its words stay out of it). One redo leads back. */
+    app.undoTo = function (step) {
+      var i = app.undoStack.indexOf(step);
+      if (!app.editable() || i < 0) { return false; }
+      app.redoStack.push(snapshot());
+      app.undoStack.length = i;
+      restore(step);
+      return true;
+    };
+    /** Forgets those of these steps that are the last ones and changed nothing in the end (a sample that was typed over and typed back). */
+    app.dropEmptySteps = function (steps) {
+      var now = JSON.stringify(app.doc);
+      var from = -1;
+      for (var i = app.undoStack.length - 1; i >= 0 && steps.indexOf(app.undoStack[i]) >= 0; i--) { if (app.undoStack[i].json === now) { from = i; } }
+      if (from < 0) { return; }
+      app.undoStack.length = from;
+      app.lastMerge = null;
+      app.emit('history');
     };
     /** The last thing that happened is that this element was added: takes it back as if it had never been there (no undo and no redo step stays). False when something else happened since. */
     app.takeBackAdd = function (id) {
@@ -1714,16 +1745,23 @@
     };
 
     // ---------------------------------------------------------------------------------------- values of the preview
+    function previewCells() { return app.preview.rows[D.clamp(app.preview.index, 0, app.preview.rows.length - 1)].values || {}; }
+    function previewColumns() { return new Set((app.preview.list.columns || []).map(function (col) { return D.lower(col.key); })); }
+    /** The value of this field that is shown comes from the data list, not from its sample. */
+    app.fromList = function (key) {
+      var lower = D.lower(key);
+      return !!app.preview.list && app.preview.rows.length > 0 && (previewColumns().has(lower) || Object.keys(previewCells()).some(function (k) { return D.lower(k) === lower; }));
+    };
     /** Values by field key for the engine: the samples, over them the row of the data list that is shown. */
     app.computeValues = function () {
       var values = global.DtEngine.sampleValues(app.doc);
       var p = app.preview;
       if (p.list && p.rows.length) {
-        var row = p.rows[D.clamp(p.index, 0, p.rows.length - 1)];
         var byLower = {};
-        Object.keys(row.values || {}).forEach(function (k) { byLower[D.lower(k)] = row.values[k]; });
+        var cells = previewCells();
+        Object.keys(cells).forEach(function (k) { byLower[D.lower(k)] = cells[k]; });
         // a field that is a column of the list takes the cell, and an empty (or missing) cell is empty; a field without a column keeps its sample
-        var columns = new Set(((p.list.columns) || []).map(function (col) { return D.lower(col.key); }));
+        var columns = previewColumns();
         Object.keys(values).forEach(function (k) {
           var lower = D.lower(k);
           if (Object.prototype.hasOwnProperty.call(byLower, lower)) { values[k] = byLower[lower]; }

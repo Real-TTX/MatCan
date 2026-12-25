@@ -209,6 +209,7 @@ benutzt sie so:
 
 - **In einem Text:** `{{Name}}` wird durch den Wert der Datenliste ersetzt. Der Text darf mehr enthalten („Heute: {{Name}} für {{Preis}} €“). Groß und klein ist egal, Leerzeichen
   in den Klammern auch. Ein unbekannter Schlüssel bleibt leer; der Designer warnt davor.
+  Auf der Zeichenfläche siehst du immer den Wert: Ein Doppelklick auf einen Text, der nur aus einem Feld besteht, ändert den Beispielwert; in einem längeren Text steht das Feld als farbiges Kästchen zwischen den Wörtern.
 - **Als Bild:** Ein Bild oder ein Platz einer **Bildleiste** wird an ein Feld der Art *Bild* gebunden. In der Datenliste steht dann der **Schlüssel eines Mediums** (`flag-de`, `icon-bio`);
   die Zelle bietet die Medien mit Vorschau zur Auswahl an. Die Bildleiste stellt die Bilder in einer Reihe nebeneinander, **leere Plätze fallen weg** und die übrigen rücken auf.
 - **Ausblenden, wenn leer:** Im Reiter *Daten (Zusatz)* hat das ausgewählte Element die *Anzeigebedingung* „Nur wenn <Feld> gefüllt ist“. So verschwindet eine Zeile samt Beschriftung

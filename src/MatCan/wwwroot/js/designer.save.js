@@ -110,6 +110,7 @@
     clearTimeout(autosaveTimer);
     if (o.open && D.canvas.isTyping()) { D.canvas.keepTextEdit(); }
     else if (o.auto && D.canvas.isTyping()) { schedule(); return Promise.resolve(false); }
+    else if (o.auto) { D.canvas.keepTextEdit(); }      // left for the toolbar: it stays open, and what is marked in it stays marked
     else if (D.canvas.isEditing()) { D.canvas.endTextEdit(true); }
     if (saving) { saveAgain = true; return savePromise; }
     if (!app.dirty && !o.force) { return Promise.resolve(true); }
@@ -275,13 +276,13 @@
     window.addEventListener('offline', function () { if (saveAbort) { saveAbort.abort(); } if (app.dirty) { app.setSaveState('offline'); } });
     document.addEventListener('visibilitychange', function () {
       if (!document.hidden || !config.canEdit) { return; }
-      if (D.canvas.isTyping()) { D.canvas.keepTextEdit(); }
+      D.canvas.keepTextEdit();
       if (app.dirty) { save({ auto: true, open: true }); }
     });
     window.addEventListener('pagehide', function () { if (!leaving) { saveKeepalive(); } });
     window.addEventListener('pageshow', function (ev) { if (ev.persisted && keepaliveSent) { keepaliveSent = false; adoptRevision(); } });
     window.addEventListener('beforeunload', function (ev) {
-      if (!leaving && config.canEdit && D.canvas.isTyping()) { D.canvas.keepTextEdit(); }
+      if (!leaving && config.canEdit) { D.canvas.keepTextEdit(); }
       if (leaving || !config.canEdit || !(app.dirty || saving)) { return; }
       // a small document is saved by the keepalive request of pagehide; only a large one (or a conflict) needs the question
       if (!conflictOpen && JSON.stringify(app.doc).length < KEEPALIVE_LIMIT && navigator.onLine) { return; }

@@ -167,7 +167,7 @@
     var warnings = [];
     var used = window.DtEngine.fieldsUsed(app.doc);
     used.forEach(function (u) {
-      if (!u.defined) { warnings.push({ kind: 'field', key: u.key, text: 'Platzhalter {{' + u.key + '}} hat kein Feld.' }); }
+      if (!u.defined) { warnings.push({ kind: 'field', key: u.key, text: 'Der Platzhalter „' + u.key + '“ hat kein Feld.' }); }
     });
     var values = app.values || {};
     var valueOf = function (key) {
@@ -980,7 +980,7 @@
   function onDown(ev) {
     if (!app.doc) { return; }
     if (modal) { if (modal.onDown) { modal.onDown(ev); } return; }
-    if (textEdit && ev.target === textEdit.el) { return; }
+    if (textEdit && textEdit.el.contains(ev.target)) { return; }
     if (textEdit) { endTextEdit(true); }
     if (ev.target.closest && ev.target.closest('.dt-warnbar, .dt-canvas-tools')) { return; }
     if (document.activeElement && document.activeElement !== viewport && document.activeElement.blur && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) { document.activeElement.blur(); }
@@ -1392,7 +1392,7 @@
       if (!isBackground(hit)) { D.toast('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.'); }
       return;
     }
-    if (hit.type === 'text') { startTextEdit(hit.id); return; }
+    if (hit.type === 'text') { startTextEdit(hit.id, { at: p }); return; }
     if (hit.type === 'group') {
       var h = hitDeep(p);
       if (h) { var child = pick({ node: h.node, chain: h.chain }, true); app.select([child.id]); }
@@ -1448,7 +1448,7 @@
   }
 
   function onDblClick(ev) {
-    if (!app.doc || modal || !app.editable() || ev.target.closest('.dt-canvas-tools')) { return; }
+    if (!app.doc || modal || !app.editable() || ev.target.closest('.dt-canvas-tools, .dt-textedit')) { return; }      // in the text field a double click marks a word
     var node = pick(hitDeep(pointerToDoc(ev)), false);
     if (node) { editNode(node, pointerToDoc(ev)); }
   }
@@ -1469,51 +1469,85 @@
   /** A text laid out the way the engine draws it: the size that "shrink" gives it, the list, the placeholders; `over` = asked differently (designer.text.js). */
   function drawnLayout(e, over) { return D.text.layout(e, over); }
 
-  /** The patch for a text that got other words: its spans follow them, its box grows. */
-  function wordsPatch(e, value) {
-    var text = value.slice(0, 5000);
-    return D.text.patch(e, { text: text, spans: D.text.rebase(e.spans, e.text, text) });
+  /** The patch for a text that got other words ({ text, spans } of the text field): its box grows with them. */
+  function wordsPatch(e, words) { return D.text.patch(e, { text: words.text, spans: words.spans }); }
+
+  function sameWords(e, words) {
+    return words.text === e.text && JSON.stringify(window.DtEngine.normalizeSpans(words.spans, words.text, e)) === JSON.stringify(e.spans || []);
   }
 
+  /** What a placeholder shows in the text field: its value as it is drawn, and its label for the time it has none. */
+  function chipOf(key) {
+    var values = textEdit.values = textEdit.values || app.computeValues();
+    var lower = D.lower(key);
+    var known = Object.keys(values).find(function (k) { return D.lower(k) === lower; });
+    var value = known === undefined ? '' : window.DtEngine.formatValue(D.fieldByKey(app.doc, key), values[known], app.doc.locale);
+    return { text: /\S/.test(value) ? value : '', label: D.fieldLabel(key) };
+  }
+
+  /** The text field lies exactly over the element: box, size, line breaks and marks as the engine draws them. */
   function placeTextEdit() {
     if (!textEdit) { return; }
     var r = app.locate(textEdit.id, false);
     if (!r) { endTextEdit(false); return; }
     var k = app.scale();
-    var ta = textEdit.el;
-    var raw = ta.value;
-    // the box, the line breaks and the size it will have when the field closes: people see while they type how it grows
-    var e = raw === r.el.text ? r.el : Object.assign({}, r.el, wordsPatch(r.el, raw));
-    // the size is that of the words as they are drawn (the placeholders resolved), the height of the field comes from the raw text (a document without fields leaves the placeholders in it)
-    var bare = Object.assign({}, app.doc, { fields: [] });
-    var layout = window.DtEngine.layoutText(Object.assign(window.DtEngine.textSpec(Object.assign({}, e, { curve: 0 }), bare, {}, 'token'), { fit: 'none', fontSize: D.text.sizeOf(e) }));
+    var field = textEdit.field;
+    var words = field.words();
+    var sample = textEdit.sample;
+    // the box, the line breaks and the size it will have when the field closes: people see while they type how it grows (a sample is in the document at once)
+    var e = sample || sameWords(r.el, words) ? r.el : Object.assign({}, r.el, wordsPatch(r.el, words));
+    // the size is that of the words as they are drawn, the height of the field comes from what it shows (a field without a value shows its label)
+    var values = Object.assign({}, textEdit.values = textEdit.values || app.computeValues());
+    var size = D.text.sizeOf(e, values);
+    if (sample) { values[sample.key] = words.text; }
+    else { D.tokensOf(e.text).forEach(function (key) { var c = chipOf(key); if (!c.text) { Object.keys(values).forEach(function (v) { if (D.lower(v) === D.lower(key)) { delete values[v]; } }); values[key] = c.label; } }); }
+    var layout = D.text.layout(Object.assign({}, e, { curve: 0 }), { fit: 'none', fontSize: size }, values);
+    var look = e;
+    if (sample && e.spans && e.spans[0].start === 0) {      // the whole value looks like the first letter of its placeholder
+      var s = e.spans[0];
+      look = Object.assign({}, e, { fontWeight: s.weight || e.fontWeight, color: s.color || e.color });
+      ['italic', 'underline', 'strike'].forEach(function (key) { if (s[key] !== undefined) { look[key] = s[key]; } });
+    }
     var padTop = 0;
     if (e.h > 0 && e.valign === 'middle') { padTop = Math.max(0, (e.h - layout.height) / 2); }
     else if (e.h > 0 && e.valign === 'bottom') { padTop = Math.max(0, e.h - layout.height); }
     var height = Math.max(e.h, layout.height);
+    // the marks of a list stand left of the longest line
+    var mark = e.align === 'left' ? 0 : (e.w - layout.indent - layout.width) / (e.align === 'center' ? 2 : 1);
     // the box on the page: unrotated around the world centre of the element, turned by the rotation of the element and of its groups
     var centre = D.toWorld(r.chain, { x: e.x + e.w / 2, y: e.y + e.h / 2 });
     var rotation = (e.rotation || 0) + r.chain.reduce(function (sum, g) { return sum + (g.rotation || 0); }, 0);
-    var set = function (p, v) { ta.style.setProperty(p, v); };
-    set('left', D.round((centre.x - e.w / 2) * k, 2) + 'px');
-    set('top', D.round((centre.y - e.h / 2) * k, 2) + 'px');
-    set('width', D.round(e.w * k, 2) + 'px');
-    set('height', D.round(height * k, 2) + 'px');
-    set('padding-top', D.round(padTop * k, 2) + 'px');
+    var el = textEdit.el;
+    var set = function (p, v) { el.style.setProperty(p, v); };
+    var px = function (v) { return D.round(v * k, 2) + 'px'; };
+    set('left', px(centre.x - e.w / 2));
+    set('top', px(centre.y - e.h / 2));
+    set('width', px(e.w));
+    set('height', px(height));
+    set('padding-top', px(padTop));
+    set('padding-left', px(layout.indent));
     set('transform', rotation ? 'rotate(' + D.round(rotation, 3) + 'deg)' : 'none');
     set('transform-origin', '50% ' + D.round((e.h > 0 ? e.h : layout.height) / height * 50, 2) + '%');
     set('font-family', cssFont(e.fontFamily));
     set('font-size', D.round(layout.fontSize * k, 3) + 'px');
-    set('font-weight', String(e.fontWeight));
-    set('font-style', e.italic ? 'italic' : 'normal');
+    set('font-weight', String(look.fontWeight));
+    set('font-style', look.italic ? 'italic' : 'normal');
     set('line-height', String(e.lineHeight));
     set('letter-spacing', e.letterSpacing ? e.letterSpacing + 'em' : 'normal');
+    set('--dt-te-spacing', (e.letterSpacing || 0) + 'em');
+    set('--dt-te-mark', px(mark));
+    set('--dt-te-base', px(layout.baselineOffset));
     set('text-align', e.align);
     set('text-transform', e.uppercase ? 'uppercase' : 'none');
-    set('text-decoration', (e.underline ? 'underline ' : '') + (e.strike ? 'line-through' : '') || 'none');
-    set('color', e.color);
-    set('caret-color', e.color);
-    set('white-space', e.wrap ? 'pre-wrap' : 'pre');
+    set('color', look.color);
+    // white letters on white paper are seen by their outline only
+    var outline = e.outline && e.outline.width > 0 ? e.outline : null;
+    set('caret-color', outline ? outline.color : look.color);
+    set('-webkit-text-stroke', outline ? px(2 * outline.width * layout.fontSize / layout.fontSizePt) + ' ' + outline.color : '0');
+    el.classList.toggle('is-nowrap', !e.wrap || !!e.curve);
+    ['bullet', 'number'].forEach(function (kind) { el.classList.toggle('is-' + kind, e.list === kind && !e.curve); });
+    ['center', 'right'].forEach(function (side) { el.classList.toggle('is-' + side, e.align === side); });
+    field.look(look);
   }
 
   /** The height the text of an element needs with some properties overridden (for a change of the font, size, spacing ... that must keep the text inside its box). */
@@ -1524,86 +1558,203 @@
   /** Completes a patch of a text element with the box the new style or the new words need (a box never shrinks by itself): D.text.patch. */
   function textPatch(e, patch) { return D.text.patch(e, patch); }
 
+  /** The field whose value is all that a text shows ("{{Name}}" and nothing around it) and that can be typed here: no picture, and no value that comes from the data list. */
+  function fieldBehind(e) {
+    var keys = D.tokensOf(e.text);
+    if (keys.length !== 1 || /\S/.test(e.text.replace(D.TOKEN_PATTERN, ''))) { return null; }
+    var f = D.fieldByKey(app.doc, keys[0]);
+    return f && f.type !== 'image' && !app.fromList(f.key) ? f : null;
+  }
+
+  /**
+   * Opens the text field over a text. A text that is one field and nothing else: what is typed becomes the sample of the field, live in every text that shows it (`sample`, writeSample). Any other
+   * text: its words with their styles, a field in it as a chip; they come into the document when the field closes. options: selectAll (default: all is marked, unless a field would be typed over),
+   * at = the point of the page that was clicked.
+   */
   function startTextEdit(id, options) {
+    var o = options || {};
     var r = app.locate(id, false);
     if (!r || r.el.type !== 'text' || isFixed(id) || !app.editable()) { return; }
-    var e = r.el;
-    if (textEdit) { endTextEdit(true); }
+    if (textEdit) { endTextEdit(true); r = app.locate(id, false); if (!r) { return; } }
     app.select([id]);
-    var ta = D.el('textarea', { class: 'dt-textedit', spellcheck: 'false', 'aria-label': 'Text bearbeiten', rows: 1 });
-    ta.value = e.text;
-    sheet.appendChild(ta);
-    textEdit = { id: id, el: ta, original: e.text };
+    var edit = null;
+    var field = D.textField({
+      value: chipOf,
+      change: function () { if (edit.sample) { writeSample(); } else { placeTextEdit(); } },
+      range: function () { if (textEdit === edit) { app.emit('textrange'); } },
+      command: function (which) { D.text.toggle([id], which); },
+      enter: function () { endTextEdit(true); viewport.focus({ preventScroll: true }); },
+    });
+    edit = textEdit = app.editing = {
+      id: id, el: field.el, field: field, sample: null, values: null, paused: false,
+      /** Puts a placeholder where the caret is. Behind a sample it begins a text of several parts. */
+      insert: function (token) {
+        if (edit.sample) { leaveSample(edit); showWords(edit); placeTextEdit(); token = ' ' + token; }
+        field.insert(token);
+      },
+      commit: function () { endTextEdit(true); },
+      /** The document does not have the words of the field yet. */
+      changed: function () { var e = app.element(id); return !!e && (edit.sample ? !/\S/.test(field.words().text) : !sameWords(e, field.words())); },
+      words: function () { return edit.sample ? app.element(id) : field.words(); },
+      /** The marked words, for D.text.toggle ... : null when nothing or everything is marked, and in a sample (its style is that of the whole text). */
+      marked: function () {
+        var part = edit.sample ? null : field.part();
+        return part ? Object.assign({ e: app.element(id) }, field.words(), part) : null;
+      },
+      style: function (change, group, final) { field.style(change, group); if (final) { field.close(); } },
+      /** The keys go back to the words (a popover closed). */
+      focus: function () { edit.paused = false; field.focus(); },
+      /** The field stays open without the keys: on a phone the keyboard would lie over the colours. */
+      pause: function () { edit.paused = true; field.el.blur(); },
+    };
+    var f = fieldBehind(r.el);
+    if (f) { edit.sample = { key: f.key, run: ++sampleRuns, sample: f.sample, type: f.type, base: null, steps: [] }; }
+    showWords(edit);
+    sheet.appendChild(field.el);
     var g = gMap.get(id);
     if (g) { g.setAttribute('display', 'none'); }
     placeTextEdit();
-    ta.addEventListener('input', placeTextEdit);
-    ta.addEventListener('keydown', function (ev) {
-      var mod = ev.ctrlKey || ev.metaKey;
-      if (ev.key === 'Escape') { ev.stopPropagation(); ev.preventDefault(); endTextEdit(true); viewport.focus({ preventScroll: true }); return; }
-      if (ev.key === 'Enter' && mod) { ev.stopPropagation(); ev.preventDefault(); endTextEdit(true); viewport.focus({ preventScroll: true }); return; }
-      // bold / italic / underline of the whole text box while typing, like everywhere
-      if (mod && !ev.shiftKey && !ev.altKey && /^[biu]$/i.test(ev.key)) {
-        ev.preventDefault();
-        ev.stopPropagation();
-        app.emit('format', ev.key.toLowerCase());
-        return;
-      }
-      if (mod && !ev.shiftKey && !ev.altKey && /^s$/i.test(ev.key)) { return; }   // Ctrl+S saves at once (the document handler)
-      ev.stopPropagation();
-    });
-    ta.addEventListener('blur', function (ev) {
+    field.el.addEventListener('keydown', onTextKey);
+    field.el.addEventListener('blur', function (ev) {
       var next = ev.relatedTarget;
       if (next && next.closest && next.closest('[data-keep-edit]')) { return; }
-      setTimeout(function () { if (textEdit && textEdit.el === ta && document.activeElement !== ta) { endTextEdit(true); } }, 0);
+      setTimeout(function () { if (textEdit === edit && !edit.paused && document.activeElement !== field.el) { endTextEdit(true); } }, 0);
     });
-    textEdit.insert = function (token) {
-      var start = ta.selectionStart === null ? ta.value.length : ta.selectionStart;
-      var end = ta.selectionEnd === null ? start : ta.selectionEnd;
-      ta.setRangeText(token, start, end, 'end');
-      ta.focus({ preventScroll: true });
-      placeTextEdit();
-    };
-    textEdit.commit = function () { endTextEdit(true); };
-    app.editing = textEdit;
-    ta.focus({ preventScroll: true });
-    if (!options || options.selectAll !== false) { ta.select(); } else { ta.setSelectionRange(ta.value.length, ta.value.length); }
+    field.focus();
+    var chips = !edit.sample && D.tokensOf(r.el.text).length > 0;
+    if (chips && o.at) { var c = toClient(o.at); field.caretAt(c.x, c.y); }
+    else if (!chips && o.selectAll !== false) { field.select(0, field.words().text.length); }
+    if (chips && D.tokensOf(r.el.text).some(app.fromList) && !/\S/.test(r.el.text.replace(D.TOKEN_PATTERN, ''))) { D.toast('Dieser Wert kommt aus der Datenliste.'); }
     drawOverlay();
+    liftToolbar();
     app.emit('editing', true);
   }
 
+  /** The words of the element (or the sample it shows) come into the text field. */
+  function showWords(edit) {
+    var e = app.element(edit.id);
+    var s = edit.sample;
+    edit.el.classList.toggle('is-sample', !!s);
+    if (s) { edit.el.title = 'Beispiel für „' + D.fieldLabel(s.key) + '“'; } else { edit.el.removeAttribute('title'); }
+    edit.field.set(s ? { text: chipOf(s.key).text } : { text: e.text, spans: e.spans }, { plain: !!s, oneLine: !!s && /^(price|number)$/.test(s.type), max: s ? 2000 : 5000 });
+  }
+
+  function onTextKey(ev) {
+    var mod = ev.ctrlKey || ev.metaKey;
+    if (ev.isComposing) { ev.stopPropagation(); return; }
+    if (ev.key === 'Escape' || (ev.key === 'Enter' && mod)) { ev.stopPropagation(); ev.preventDefault(); endTextEdit(true); viewport.focus({ preventScroll: true }); return; }
+    // bold / italic / underline of the marked words while typing, like everywhere
+    if (mod && !ev.shiftKey && !ev.altKey && /^[biu]$/i.test(ev.key)) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      app.emit('format', ev.key.toLowerCase());
+      return;
+    }
+    if (mod && !ev.shiftKey && !ev.altKey && /^s$/i.test(ev.key)) { return; }   // Ctrl+S saves at once (the document handler)
+    ev.stopPropagation();
+  }
+
+  var sampleRuns = 0;
+  var writing = false;        // the document changes because of the text field, not by somebody else
+  var BOX = ['x', 'y', 'w', 'h', 'wrap', 'fit', 'fontSize', 'minFontSize'];
+
+  /**
+   * What is typed over a sample goes into its field at once, so every text with that field follows; the box of this one grows, always from the box it had when the typing began. All of it is one undo
+   * step. An empty value waits for the next letter (or for leaveSample).
+   */
+  function writeSample() {
+    var s = textEdit.sample;
+    var r = app.locate(textEdit.id, false);
+    var typed = textEdit.field.words().text;
+    if (!r || !D.fieldByKey(app.doc, s.key) || !/\S/.test(typed)) { placeTextEdit(); return; }
+    if (!s.base) { s.base = { values: app.computeValues(), box: boxOf(r.el) }; }
+    var value = D.text.typedValue(D.fieldByKey(app.doc, s.key), typed, app.doc.locale);
+    var values = Object.assign({}, s.base.values);
+    values[s.key] = value;
+    var from = Object.assign({}, r.el, s.base.box);
+    var box = Object.assign({}, s.base.box, boxOf(D.text.patch(from, { text: from.text }, values, s.base.values)));
+    writing = true;
+    app.edit(function (doc) {
+      var f = D.fieldByKey(doc, s.key);
+      f.sample = value;
+      f.type = s.type === 'text' && /\n/.test(value) ? 'multiline' : s.type;
+      Object.assign(app.element(textEdit.id), box);
+    }, { merge: 'sample:' + s.run, mergeMs: Infinity, render: 'soon', reason: 'field' });
+    writing = false;
+    var step = app.undoStack[app.undoStack.length - 1];
+    if (s.steps.indexOf(step) < 0) { s.steps.push(step); }      // another one after a button of the toolbar
+    textEdit.field.carries(step);
+  }
+
+  function boxOf(e) { var b = {}; BOX.forEach(function (key) { if (e[key] !== undefined) { b[key] = e[key]; } }); return b; }
+
+  /** The end of typing a sample: an empty one gets its old value back, a step that changed nothing is none, and the panels get to know the new value. */
+  function leaveSample(edit) {
+    var s = edit.sample;
+    edit.sample = null;
+    if (!/\S/.test(edit.field.words().text)) {
+      if (s.steps.length) {
+        app.edit(function (doc) {
+          var f = D.fieldByKey(doc, s.key);
+          if (f) { f.sample = s.sample; f.type = s.type; }
+          if (s.base && app.has(edit.id)) { Object.assign(app.element(edit.id), s.base.box); }
+        }, { merge: 'sample:' + s.run, mergeMs: Infinity, reason: 'field' });
+      }
+      if (/\S/.test(s.sample)) { D.toast('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.'); }
+    }
+    if (!s.steps.length) { return; }
+    app.dropEmptySteps(s.steps);
+    app.lastMerge = null;
+    app.emit('doc', { reason: 'field', render: 'now', structure: true });
+  }
+
   /** A text without a word would stay as an element nobody sees: it goes. One that held a field stays with it (the field fills it in every label), only the button deletes that. */
-  function leaveEmpty(e, original) {
-    if (D.tokensOf(original).length) { D.toast('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.'); return; }
+  function leaveEmpty(e) {
+    if (D.tokensOf(e.text).length) { D.toast('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.'); return; }
     if (!app.takeBackAdd(e.id)) { app.deleteIds([e.id]); }
   }
 
   function endTextEdit(commit) {
     if (!textEdit) { return; }
     var edit = textEdit;
+    var words = edit.field.words();
     textEdit = null;
     app.editing = null;
-    var value = edit.el.value;
-    if (edit.el.parentNode) { edit.el.parentNode.removeChild(edit.el); }
+    edit.field.destroy();
     var g = gMap.get(edit.id);
     if (g) { g.removeAttribute('display'); }
     var r = commit ? app.locate(edit.id, false) : null;
-    if (r && !/\S/.test(value)) { leaveEmpty(r.el, edit.original); }
-    else if (r && value !== edit.original) { app.setProps([edit.id], wordsPatch(r.el, value), { merge: false }); }   // the text and the larger box are one step
+    if (r && edit.sample) { leaveSample(edit); }
+    else if (r && !/\S/.test(words.text)) { leaveEmpty(r.el); }
+    else if (r && !sameWords(r.el, words)) { app.setProps([edit.id], wordsPatch(r.el, words), { merge: false }); }   // the text and the larger box are one step
     drawOverlay();
+    liftToolbar();
     app.emit('editing', false);
   }
 
   /** Takes the words of the open text field into the document and leaves the field open (Ctrl+S, a tab that is hidden). A field without a word waits: what becomes of it is decided when it closes. */
   function keepTextEdit() {
-    var r = textEdit ? app.locate(textEdit.id, false) : null;
-    var value = r ? textEdit.el.value : '';
-    if (!r || value === textEdit.original || !/\S/.test(value)) { return; }
-    textEdit.original = value;
-    app.setProps([textEdit.id], wordsPatch(r.el, value), { merge: false });
+    var r = textEdit && !textEdit.sample ? app.locate(textEdit.id, false) : null;
+    var words = r ? textEdit.field.words() : null;
+    if (!r || !/\S/.test(words.text) || sameWords(r.el, words)) { return; }
+    app.setProps([textEdit.id], wordsPatch(r.el, words), { merge: false });
+    textEdit.field.carries(app.undoStack[app.undoStack.length - 1]);
   }
 
   function isTyping() { return !!textEdit && document.activeElement === textEdit.el; }
+
+  /** On a phone the keyboard lies over the lower part of the page, and with it over the toolbar: while words are typed it moves up to the edge of the keyboard. */
+  function liftToolbar() {
+    var bar = document.getElementById('dt-ctx');
+    var vv = window.visualViewport;
+    if (!bar || !vv) { return; }
+    var lifted = parseFloat(bar.style.getPropertyValue('--dt-lift')) || 0;
+    var hidden = isTyping() && window.matchMedia('(max-width: 767px)').matches ? bar.getBoundingClientRect().bottom + lifted - (vv.offsetTop + vv.height) : 0;
+    var lift = hidden > 40 ? Math.round(hidden) : 0;
+    if (lift === lifted) { return; }
+    bar.classList.toggle('is-lifted', lift > 0);
+    bar.style.setProperty('--dt-lift', lift + 'px');
+  }
 
   // ================================================================================================ images on the canvas
 
@@ -1695,12 +1846,16 @@
       else if (ev.render === 'soon') { renderSoon(); }
       else { drawOverlay(); }
       if (ev.structure || ev.render === 'now') { drawOverlay(); }
+      if (textEdit) {
+        textEdit.values = null;
+        if (textEdit.sample && !writing) { textEdit.sample.base = null; }      // somebody else changed the text (a size, an undo): the next letter starts from there
+      }
       placeTextEdit();
     });
     app.on('selection', function () { hover = null; drawOverlay(); });
     app.on('readonly', function () { drawOverlay(); });
     app.on('assets', function () { if (app.doc) { render(); } });
-    app.on('preview', function () { render(); });
+    app.on('preview', function () { if (textEdit) { textEdit.values = null; } render(); });
     app.on('fonts', function () { if (app.doc) { render(); } });
 
     if (window.ResizeObserver) {
@@ -1713,6 +1868,7 @@
       }).observe(viewport);
     }
     document.addEventListener('visibilitychange', function () { if (!document.hidden && app.doc) { drawOverlay(); } });
+    if (window.visualViewport) { window.visualViewport.addEventListener('resize', liftToolbar); window.visualViewport.addEventListener('scroll', liftToolbar); }
   }
 
   /** Brings a node into view (layers panel click, warnings). */

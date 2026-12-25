@@ -217,6 +217,12 @@
     if (p.el.parentNode) { p.el.parentNode.removeChild(p.el); }
     if (p.anchor) { p.anchor.setAttribute('aria-expanded', 'false'); p.anchor.classList.remove('is-open'); }
     if (restoreFocus && p.anchor && p.anchor.focus && document.contains(p.anchor)) { p.anchor.focus({ preventScroll: true }); }
+    // an open text field gets the keys back, unless the press that closed the panel gave them to something else (or closed the field as well)
+    setTimeout(function () {
+      var edit = D.app && D.app.editing;
+      var at = document.activeElement;
+      if (edit && edit.focus && !openPopover && (!at || at === document.body || at === p.anchor)) { edit.focus(); }
+    }, 0);
     if (p.onClose) { p.onClose(); }
   }
 
@@ -274,8 +280,10 @@
     document.addEventListener('pointerdown', openPopover.onOutside, true);
     document.addEventListener('keydown', openPopover.onKey, true);
     window.addEventListener('resize', openPopover.onResize);
+    var touch = window.matchMedia('(pointer: coarse)').matches;
+    if (touch && o.keepEdit !== false && D.app.editing && D.app.editing.pause) { D.app.editing.pause(); }     // the keyboard would lie over the panel
     var first = D.$('input:not([type=hidden]), [data-autofocus]', el);
-    if (first && o.focus !== false && !window.matchMedia('(pointer: coarse)').matches) { first.focus({ preventScroll: true }); }
+    if (first && o.focus !== false && !touch) { first.focus({ preventScroll: true }); }
     return api;
   }
 

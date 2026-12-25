@@ -2,7 +2,8 @@
    - the size that is SEEN: a text with fit "shrink" is drawn smaller than its fontSize, so the size field, "+" and the badge of a drag all speak of the drawn size (sizeOf, setSize, hold);
    - the box follows its words (patch): whoever makes a text larger or longer gets a larger box, not smaller letters. It grows in width around its alignment up to the safe margin of the page, then the
      text wraps and the box grows downwards, then upwards. Only a page that has no more room makes the letters smaller;
-   - the styles of single words (`spans`: offsets into the raw text): they follow the words when these change (rebase, replaceWords) and go when nobody says where they belong now (settleSpans). */
+   - the styles of single words (`spans`: offsets into the raw text): they follow the words when these change (rebase, replaceWords) and go when nobody says where they belong now (settleSpans). What
+     the buttons for bold, italic ... and the text colour show and do (state, toggle, setColour): for the words that are marked in the open text field, else for whole texts. */
 (function () {
   'use strict';
 
@@ -96,9 +97,9 @@
    * The box and the size for the text `next`, which was `old` before the change, when it shall be seen in `size` (`asked`: somebody chose that size, else it is the one it had). `widen`: the box may
    * become wider for it (else only for a word that does not fit), a text that has several lines in its column keeps its line breaks as long as there is room. Returns what must be changed besides.
    */
-  function grow(old, next, size, asked, widen, values) {
+  function grow(old, next, size, asked, widen, values, oldValues) {
     var chain = D.app.locate(old.id, false).chain;
-    var before = Engine.textSpec(old, D.app.doc, D.app.computeValues());
+    var before = Engine.textSpec(old, D.app.doc, oldValues || D.app.computeValues());
     var spec = Engine.textSpec(next, D.app.doc, values);
     var arc = next.curve !== 0;
     var at = function (pt, width, over) { return Engine.layoutText(Object.assign({}, spec, { fit: 'none', fontSize: pt, width: width, wrap: false }, over)); };
@@ -163,9 +164,10 @@
 
   /**
    * Completes a patch for a text so that its words keep the size they are seen in (or get the one the patch asks for with `fontSize`): with the box, the wrapping and, on a full page, the size that go with it.
-   * One undo step with the change itself. `values`: the values after the change when they change too (a new sample). An empty patch only asks for the height (a new text that is on no page yet).
+   * One undo step with the change itself. `values`: the values after the change when they change too (a new sample), `oldValues`: those before it when the document has the new ones already.
+   * An empty patch only asks for the height (a new text that is on no page yet).
    */
-  function patch(e, change, values) {
+  function patch(e, change, values, oldValues) {
     if (e.type !== 'text') { return change; }
     var given = function (k) { return change[k] !== undefined; };
     var known = D.app.locate(e.id, false);
@@ -178,9 +180,9 @@
     var next = applied(e, change);
     var asked = given('fontSize');
     if (e.curve && e.fit !== 'shrink' && !asked) { return change; }
-    var column = e.wrap && layout(e).lines.some(function (l) { return !l.first; });
+    var column = e.wrap && layout(e, null, oldValues).lines.some(function (l) { return !l.first; });
     var widen = e.fit === 'shrink' || !e.wrap || (asked && !column);       // a text that never shrinks stands in a column somebody drew
-    return Object.assign(change, grow(e, next, asked ? change.fontSize : sizeOf(e), asked, widen, values || D.app.computeValues()));
+    return Object.assign(change, grow(e, next, asked ? change.fontSize : sizeOf(e, oldValues), asked, widen, values || D.app.computeValues(), oldValues));
   }
 
   // ================================================================================================ the styles of single words
@@ -216,10 +218,14 @@
     while (head < max && from[head] === to[head]) { head++; }
     var tail = 0;
     while (tail < max - head && from[from.length - 1 - tail] === to[to.length - 1 - tail]) { tail++; }
-    var end = from.length - tail;          // [head, end) of the old words became [head, fresh) of the new ones
-    var fresh = to.length - tail;
+    return splice(spans, head, from.length - tail, to.length - tail - head);
+  }
+
+  /** The spans after the letters [head, end) were replaced by `count` others (the same rule as rebase, for whoever knows the place). */
+  function splice(spans, head, end, count) {
+    var fresh = head + count;
     var typed = end === head;
-    return spans.map(function (s) {
+    return (spans || []).map(function (s) {
       var a = s.start < head || (s.start === head && (!typed || head === 0)) ? s.start : (s.start >= end ? s.start + fresh - end : fresh);
       var b = s.end < head || (s.end === head && !typed) ? s.end : (s.end >= end ? s.end + fresh - end : (s.start <= head ? fresh : a));
       return Object.assign({}, s, { start: a, end: Math.max(a, b) });
@@ -241,5 +247,123 @@
     return { text: text, spans: e.spans && e.spans.map(function (s) { return Object.assign({}, s, { start: move(s.start, false), end: move(s.end, true) }); }) };
   }
 
-  D.text = { layout: layout, sizeOf: sizeOf, hold: hold, setSize: setSize, patch: patch, applied: applied, settleSpans: settleSpans, rebase: rebase, replaceWords: replaceWords };
+  /** The spans with a change ({ weight, italic, underline, strike, color }) laid over the letters [from, to). */
+  function restyle(spans, from, to, change) {
+    var out = [];
+    var at = from;
+    var add = function (a, b, style) { if (b > a) { out.push(Object.assign({}, style, { start: a, end: b })); } };
+    (spans || []).slice().sort(function (a, b) { return a.start - b.start; }).forEach(function (s) {
+      add(s.start, Math.min(s.end, from), s);
+      var a = Math.max(s.start, from);
+      var b = Math.min(s.end, to);
+      if (b > a) { add(at, a, change); add(a, b, Object.assign({}, s, change)); at = b; }
+      add(Math.max(s.start, to), s.end, s);
+    });
+    add(at, to, change);
+    return out;
+  }
+
+  // ================================================================================================ the buttons for bold, italic ... and the colour
+
+  /** The words that are marked in the open text field when `ids` is its text: { e, text, spans, from, to }, else null (then the buttons mean whole texts). */
+  function marked(ids) {
+    var edit = D.app.editing;
+    return edit && edit.marked && ids.length === 1 && ids[0] === edit.id ? edit.marked() : null;
+  }
+
+  /** The value of a field has one style: whoever marked a part of it is told that the whole of it changes. */
+  function tellWhole(ids) {
+    var edit = D.app.editing;
+    if (edit && edit.sample && ids[0] === edit.id && edit.field.part()) { D.toast('Der Stil gilt für das ganze Feld.'); }
+  }
+
+  /** The looks of the letters [from, to) of a text: one entry per piece. Spaces do not count (nobody sees that the space between two bold words is not bold), unless there is nothing else. */
+  function looksOf(e, text, spans, from, to) {
+    var out = [];
+    var add = function (a, b, s) {
+      a = Math.max(a, from);
+      b = Math.min(b, to);
+      if (b > a) { out.push({ blank: !/\S/.test(text.slice(a, b)), bold: (s.weight || e.fontWeight) >= 600, italic: s.italic === undefined ? e.italic : s.italic, underline: s.underline === undefined ? e.underline : s.underline, strike: s.strike === undefined ? e.strike : s.strike, color: s.color || e.color }); }
+    };
+    var at = 0;
+    (spans || []).forEach(function (s) { add(at, s.start, {}); add(s.start, s.end, s); at = s.end; });
+    add(at, text.length, {});
+    var seen = out.filter(function (l) { return !l.blank; });
+    return seen.length ? seen : (out.length ? out : [{ bold: e.fontWeight >= 600, italic: e.italic, underline: e.underline, strike: e.strike, color: e.color }]);
+  }
+
+  /** What the buttons of the toolbar show: { bold, italic, underline, strike: true | false | 'mixed', color } (the colour of the first letters) of the marked words, else of whole texts. */
+  function state(ids) {
+    var m = marked(ids);
+    var looks = [];
+    if (m) { looks = looksOf(m.e, m.text, m.spans, m.from, m.to); }
+    else {
+      var edit = D.app.editing;
+      ids.map(D.app.element).filter(function (e) { return e && e.type === 'text'; }).forEach(function (e) {
+        var words = edit && edit.words && edit.id === e.id ? edit.words() : e;       // what is in the field and not in the document yet
+        looks = looks.concat(looksOf(e, words.text, words.spans, 0, words.text.length));
+      });
+    }
+    var of = function (key) {
+      var on = looks.filter(function (l) { return l[key]; }).length;
+      return on === 0 ? false : (on === looks.length ? true : 'mixed');
+    };
+    return { bold: of('bold'), italic: of('italic'), underline: of('underline'), strike: of('strike'), color: looks.length ? looks[0].color : '#000000' };
+  }
+
+  function nearest(list, target) { return list.reduce(function (best, w) { return Math.abs(w - target) < Math.abs(best - target) ? w : best; }, list[0]); }
+
+  /** The weight of the font of a text that "bold" (or "not bold") stands for; `own` = the weight to go back to when it is one already. */
+  function weightFor(e, bold, own) {
+    var font = D.app.fontIndex.find(function (x) { return x.family === e.fontFamily; });
+    var list = font ? font.weights : [400, 700];
+    if (own !== undefined && (own >= 600) === bold) { return own; }
+    if (!bold) { return list.indexOf(400) >= 0 ? 400 : nearest(list, 400); }
+    var heavy = list.filter(function (w) { return w >= 600; });
+    return heavy.length ? nearest(heavy, 700) : 700;
+  }
+
+  /** "Bold", "italic", "underline", "strike": on unless all of it has it already. For the marked words, else for whole texts (whose words lose a style of their own for it). */
+  function toggle(ids, which) {
+    var on = state(ids)[which] !== true;
+    var m = marked(ids);
+    if (m) {
+      var c = {};
+      c[which === 'bold' ? 'weight' : which] = which === 'bold' ? weightFor(m.e, on, m.e.fontWeight) : on;
+      D.app.editing.style(c);
+      return;
+    }
+    tellWhole(ids);
+    D.app.setProps(ids, function (e) {
+      var c = {};
+      if (which === 'bold') { c.fontWeight = weightFor(e, on); } else { c[which] = on; }
+      return which === 'bold' || which === 'italic' ? patch(e, c) : c;       // only these change how wide the words are
+    }, { merge: false });
+  }
+
+  /** The text colour. `final` false: it is still being dragged in the picker; all of that and the value it ends with are one undo step. */
+  function setColour(ids, value, final) {
+    if (typeof value !== 'string') { return; }
+    if (marked(ids)) { D.app.editing.style({ color: value }, 'colour', final); return; }
+    D.app.setProps(ids, { color: value }, { merge: 'tb:colour:' + ids.join(','), mergeMs: 1500 });
+    if (final) { D.app.lastMerge = null; tellWhole(ids); }
+  }
+
+  // ================================================================================================ the value of a field, typed on the canvas
+
+  /**
+   * What somebody typed over the value they see becomes the sample of a field. A price is typed as it is shown: "1.234" is one thousand two hundred thirty-four where the point groups the digits
+   * (DtEngine.parseNumber takes a single separator for the decimal one).
+   */
+  function typedValue(field, typed, locale) {
+    if ((field.type !== 'price' && field.type !== 'number') || (field.type === 'number' && !D.isNum(field.decimals))) { return typed; }
+    var group = Engine.formatValue({ type: 'price', decimals: 1 }, '1.5', locale).indexOf(',') >= 0 ? '.' : ',';
+    var grouped = group === '.' ? /^\s*[+-]?\d{1,3}\.\d{3}\D*$/ : /^\s*[+-]?\d{1,3},\d{3}\D*$/;
+    return grouped.test(typed) ? typed.replace(group, '') : typed;
+  }
+
+  D.text = {
+    layout: layout, sizeOf: sizeOf, hold: hold, setSize: setSize, patch: patch, applied: applied, settleSpans: settleSpans, rebase: rebase, splice: splice, restyle: restyle, replaceWords: replaceWords,
+    state: state, toggle: toggle, setColour: setColour, typedValue: typedValue,
+  };
 })();
