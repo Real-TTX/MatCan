@@ -83,6 +83,44 @@
     return { el: select, select: select, set: function (v) { if (document.activeElement !== select) { set(v); } } };
   };
 
+  /**
+   * One row of chips that is wider than the panel: a finger swipes it, a mouse gets a round button at the end that has more. options: label (aria), items [{ value, label }], value (the pressed one; undefined = plain
+   * buttons that lead somewhere), onPick(value). Handle: el, set(value).
+   */
+  ui.chipRow = function (o) {
+    var toggles = o.value !== undefined;
+    var scroller = D.el('div', { class: 'dt-chiprow__list', role: 'group', 'aria-label': o.label });
+    var chips = o.items.map(function (it) {
+      var b = D.el('button', { type: 'button', class: 'dt-chiprow__chip', 'data-chip': it.value, text: it.label });
+      b.addEventListener('click', function () { if (toggles) { set(it.value); } o.onPick(it.value); });
+      scroller.appendChild(b);
+      return b;
+    });
+    var turn = function (side, icon, label) {
+      var b = D.el('button', { type: 'button', class: 'dt-chiprow__turn dt-chiprow__turn--' + side, 'aria-label': label, tabindex: '-1', hidden: true }, D.icon(icon));
+      b.addEventListener('click', function () { scroller.scrollBy({ left: (side === 'prev' ? -1 : 1) * scroller.clientWidth * 0.75, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
+      return b;
+    };
+    var prev = turn('prev', 'chevron-left', 'Zurückblättern');
+    var next = turn('next', 'chevron-right', 'Weiterblättern');
+    var el = D.el('div', { class: 'dt-chiprow' }, [scroller, prev, next]);
+    // half a pixel of rounding is no more to scroll
+    var refresh = function () { prev.hidden = scroller.scrollLeft <= 2; next.hidden = scroller.scrollLeft >= scroller.scrollWidth - scroller.clientWidth - 2; };
+    scroller.addEventListener('scroll', refresh, { passive: true });
+    if ('ResizeObserver' in window) { new ResizeObserver(refresh).observe(scroller); }
+    var set = function (value) {
+      chips.forEach(function (b, i) {
+        var on = o.items[i].value === value;
+        b.setAttribute('aria-pressed', String(on));
+        // only the row scrolls (scrollIntoView would also move the panel)
+        if (on && scroller.clientWidth) { scroller.scrollLeft = b.offsetLeft - (scroller.clientWidth - b.offsetWidth) / 2; }
+      });
+    };
+    if (toggles) { set(o.value); requestAnimationFrame(function () { set(o.value); }); }
+    requestAnimationFrame(refresh);
+    return { el: el, set: set };
+  };
+
   /** A group of toggle buttons (one active): options [{ value, label?, icon?, title }], value, onChange(value). */
   ui.segmented = function (o) {
     var group = D.el('div', { class: 'mat-seg dt-seg', role: 'group', 'aria-label': o.label || null });

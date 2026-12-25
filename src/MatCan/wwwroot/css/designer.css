@@ -10,7 +10,7 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-designer-body { --dt-tabbar-h: 58px; background: var(--mat-bg); }
 /* Light paper in both looks: a preview of content (a shape, a line, a text combination) is drawn in the colours it gets on the page, mostly dark ink, and must not lie on the dark surface of the editor.
    Literal colours on purpose; on :root, because the picture under the finger (.dt-dragghost) hangs at the end of the body. ink and line: what is drawn there with the colours of the interface (icons, slots). */
-:root { --dt-paper: #f6f7f9; --dt-paper-hover: #fff; --dt-paper-ink: #5b6472; --dt-paper-line: #b4bcc8; }
+:root { --dt-paper-dark: #4b5462; --dt-paper: #f6f7f9; --dt-paper-hover: #fff; --dt-paper-ink: #5b6472; --dt-paper-line: #b4bcc8; }
 
 .dt-ds { --dt-top-h: 52px; --dt-rail-w: 72px; --dt-panel-w: 340px; --dt-ctx-h: 48px; --dt-tabbar-h: 58px; display: flex; flex-direction: column; height: 100vh; height: 100dvh; min-height: 0; color: var(--mat-text); font-size: var(--mat-fs-md); }
 .dt-ds [hidden] { display: none !important; }
@@ -571,6 +571,60 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-tiles--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .dt-tiles--1 { grid-template-columns: minmax(0, 1fr); }
 
+/* ---- One row of chips (groups of graphics, themes of icons, occasions of text combinations): a finger swipes it, a mouse turns it with the button at its end ---- */
+.dt-chiprow { position: relative; margin-bottom: var(--mat-space-3); }
+.dt-chiprow__list { display: flex; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 3px; margin: -3px; }
+.dt-chiprow__list::-webkit-scrollbar { display: none; }
+.dt-chiprow__chip { flex: none; min-height: 1.875rem; padding: 0 var(--mat-space-3); border: 1px solid var(--mat-border); border-radius: var(--mat-radius-pill); background: var(--mat-surface); color: var(--mat-text); font: inherit; font-size: var(--mat-fs-sm); white-space: nowrap; cursor: pointer; }
+.dt-chiprow__chip:hover { border-color: var(--mat-accent); }
+.dt-chiprow__chip:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
+.dt-chiprow__chip[aria-pressed="true"] { border-color: var(--mat-accent); background: var(--mat-accent-soft); color: var(--mat-accent-text); font-weight: 600; }
+.dt-chiprow__turn { position: absolute; top: 50%; display: grid; place-items: center; width: 1.75rem; height: 1.75rem; padding: 0; border: 1px solid var(--mat-border-strong); border-radius: 50%; background: var(--mat-surface); color: var(--mat-text); cursor: pointer; transform: translateY(-50%); }
+.dt-chiprow__turn .mat-icon { width: 1rem; height: 1rem; }
+.dt-chiprow__turn:hover { border-color: var(--mat-accent); }
+.dt-chiprow__turn--prev { left: -6px; }
+.dt-chiprow__turn--next { right: -6px; }
+/* the row runs out under the button instead of being cut */
+.dt-chiprow__turn::before { content: ''; position: absolute; z-index: -1; top: -4px; bottom: -4px; width: 2.75rem; pointer-events: none; }
+.dt-chiprow__turn--prev::before { left: 0; background: linear-gradient(to right, var(--mat-surface) 45%, transparent); }
+.dt-chiprow__turn--next::before { right: 0; background: linear-gradient(to left, var(--mat-surface) 45%, transparent); }
+.dt-chiprow__turn[hidden] { display: none; }
+
+/* ---- Grafiken: the coloured motifs, one tile each, its colours as dots below ---- */
+.dt-motifs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--mat-space-2) 6px; }
+.dt-motifs--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dt-motif { display: flex; flex-direction: column; min-width: 0; }
+.dt-motif__tile { display: block; width: 100%; padding: 0; border: 1px solid var(--mat-border); border-radius: var(--mat-radius); background: transparent; overflow: hidden; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.dt-motif__tile:hover:not(:disabled) { border-color: var(--mat-accent); }
+.dt-motif__tile:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); border-color: var(--mat-accent); }
+.dt-motif__tile:disabled { cursor: not-allowed; opacity: .6; }
+.dt-motif__thumb { position: relative; display: block; aspect-ratio: 1; background: var(--dt-paper); }
+.dt-motif__thumb.is-dark { background: var(--dt-paper-dark); }
+.dt-motif__tile:hover:not(:disabled) .dt-motif__thumb:not(.is-dark) { background: var(--dt-paper-hover); }
+.dt-motif__thumb img { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; padding: 7%; box-sizing: border-box; object-fit: contain; pointer-events: none; }
+.dt-motif__dots { display: flex; align-items: center; justify-content: center; gap: 3px; width: 100%; min-height: 1.5rem; padding: 0; border: 0; border-radius: var(--mat-radius-sm); background: transparent; cursor: pointer; }
+.dt-motif__dots:hover { background: var(--mat-surface-3); }
+.dt-motif__dots:focus-visible { outline: none; box-shadow: var(--mat-focus-ring); }
+.dt-motif__dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--dt-dot, var(--mat-surface-3)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mat-text) 24%, transparent); }
+.dt-motif__dot.is-current { box-shadow: 0 0 0 1px var(--mat-surface), 0 0 0 2px var(--mat-text-muted); }
+.dt-motif__more { color: var(--mat-text-muted); font-size: 10px; }
+/* the colours of the drawings themselves (tools/deko/palettes.js), the same as the swatches of the page Bilder (assets.css) and in both looks */
+.dt-motif__dot[data-colour="gold"] { --dt-dot: #c9a04e; }
+.dt-motif__dot[data-colour="rose"] { --dt-dot: #d7a2a2; }
+.dt-motif__dot[data-colour="salbei"] { --dt-dot: #8aa68f; }
+.dt-motif__dot[data-colour="navy"] { --dt-dot: #1f2f5c; }
+.dt-motif__dot[data-colour="schwarz"] { --dt-dot: #1c1c1e; }
+.dt-motif__dot[data-colour="weiss"] { --dt-dot: #fff; }
+.dt-motif__dot[data-colour="tanne"] { --dt-dot: #2b5a40; }
+.dt-motif__dot[data-colour="bordeaux"] { --dt-dot: #8a2a3a; }
+.dt-motif__dot[data-colour="bunt"] { --dt-dot: conic-gradient(#f2545b 0 25%, #ffb627 0 50%, #2ec4b6 0 75%, #3a86ff 0); }
+.dt-motif__dot[data-colour="pastell"] { --dt-dot: conic-gradient(#f7b7c5 0 25%, #fde2a7 0 50%, #b8e0d2 0 75%, #b9d4f2 0); }
+.dt-motif__dot[data-colour="herbst"] { --dt-dot: conic-gradient(#c0562b 0 25%, #e3a02f 0 50%, #8a5a2b 0 75%, #a8b04a 0); }
+.dt-motif__dot[data-colour="boho"] { --dt-dot: conic-gradient(#c9714f 0 25%, #e1a96c 0 50%, #ecd9b0 0 75%, #a9b79a 0); }
+.dt-motifpop__title { margin: 0 0 var(--mat-space-2); font-size: var(--mat-fs-sm); font-weight: 650; }
+.dt-motifpop__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--mat-space-2); }
+.dt-motifpop__name { padding-top: 3px; color: var(--mat-text-muted); font-size: var(--mat-fs-xs); text-align: center; }
+
 /* ---- Icons ---- */
 .dt-icongrid { --dt-icon-cols: 5; display: grid; grid-template-columns: repeat(var(--dt-icon-cols), minmax(0, 1fr)); gap: 4px; }
 .dt-icontile { display: grid; place-items: center; aspect-ratio: 1; min-width: 0; padding: 0; border: 1px solid transparent; border-radius: var(--mat-radius); background: var(--mat-surface-2); color: var(--mat-text); cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
@@ -682,7 +736,12 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 @media (pointer: coarse) {
   .dt-icontile { min-height: 2.75rem; }
   .dt-linkbtn { min-height: 2.75rem; }
+  .dt-chiprow__chip { min-height: 2.75rem; }
+  .dt-chiprow__turn { display: none; }
+  .dt-motif__dots { min-height: 2.75rem; }
+  .dt-motif__dot { width: 12px; height: 12px; }
 }
+@media (max-width: 767px) { .dt-motifpop__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 
 
 /* ---- Vorlagen ---- */

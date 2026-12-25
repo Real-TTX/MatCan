@@ -1,6 +1,8 @@
-/* MatCan editor, part 8b: the panel "Elemente" and the icon grid. One search field over everything; sections (Formen, Linien, Rahmen, Icons, Flaggen, Siegel, Codes,
-   Bildleiste) each show a few tiles and "Alle anzeigen" opens the whole section in the panel (a back arrow returns). A click puts the element in the middle of the page, a drag puts it
-   where it is dropped; a flag, seal or icon... dropped on a frame or an image fills it (flags and seals are media of the library).
+/* MatCan editor, part 8b: the panel "Elemente" and the icon grid. One search field over everything; sections (Grafiken, Formen, Linien, Rahmen, Icons, Codes, Bildleiste, Flaggen, Siegel) each
+   show a few tiles and "Alle anzeigen" opens the whole section in the panel (a back arrow returns). A click puts the element in the middle of the page, a drag puts it
+   where it is dropped; a graphic, flag, seal or icon... dropped on a frame or an image fills it (graphics, flags and seals are media of the library).
+   Grafiken: the coloured drawings that ship with the app (the Deko pack), first in the panel and first in every search: they are what people look for when they type "Torte". One tile per motif; the dots under it
+   are its colours, a click on them shows the drawing in each colour. /api/motifs lists, searches (Logic/MotifSearch) and pages them; D.motifs is the grid.
    Icons: about 1 900 Lucide icons from /lib/icons.json. The grid draws 60 tiles at a time (an IntersectionObserver asks for the next 60 when the end comes into view), so the panel stays
    fast. The bodies are parsed with the same allowlist the engine uses (path, circle, rect, line, polyline, polygon, ellipse; geometry attributes only), never as HTML.
    Icon sets (plan 5, C3): next to the Lucide icons the section Icons has a switch "Icon-Satz" with the sets of the Iconify catalogue the administrator allows (Material Design, Tabler, Phosphor, Font Awesome ...).
@@ -13,7 +15,6 @@
   var D = window.DtDesigner;
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var BATCH = 60;
-  var POPULAR = ['star', 'heart', 'sun', 'phone', 'mail', 'map-pin', 'clock', 'calendar', 'shopping-cart', 'tag', 'percent', 'leaf', 'check', 'arrow-right', 'gift', 'coffee', 'wine', 'cake', 'house', 'info'];
 
   // ================================================================================================ one icon as SVG (allowlist)
 
@@ -154,15 +155,18 @@
 
   // ================================================================================================ the grid of icons
 
-  /** All icons, the common ones (a heart, a star, a phone ...) first. */
+  /** All icons in the order people look for them: the common ones (a star, a heart, a phone ...), then theme by theme, then the rest of the library, which is sorted by English names. */
   function popularFirst(lib) {
-    return POPULAR.filter(function (n) { return lib.icons[n]; }).concat(Object.keys(lib.icons).filter(function (n) { return POPULAR.indexOf(n) < 0; }));
+    var seen = new Set();
+    D.iconThemes.forEach(function (t) { t.names.forEach(function (n) { if (lib.icons[n]) { seen.add(n); } }); });
+    Object.keys(lib.icons).forEach(function (n) { seen.add(n); });
+    return Array.from(seen);
   }
   D.iconsPopularFirst = popularFirst;
 
   /**
    * options: host (element the grid is put into), query (string), names (an explicit list; else the search result), onPick(name), onDrop(name, clientX, clientY) (a tile can be dragged),
-   * columns, current (name that is marked), disabled. Returns { setQuery(q), count(), destroy() }.
+   * columns, current (name that is marked), disabled. Returns { setQuery(q), setNames(names or null for all), count(), destroy() }.
    */
   D.iconGrid = function (o) {
     var grid = D.el('div', { class: 'dt-icongrid', role: 'listbox', 'aria-label': 'Icons' });
@@ -229,6 +233,7 @@
     search(o.query);
     return {
       setQuery: search,
+      setNames: function (list) { o.names = list; search(o.query); },
       count: function () { return names.length; },
       destroy: function () { token++; if (observer) { observer.disconnect(); } },
       el: grid,
@@ -349,6 +354,126 @@
     },
   };
 
+  // ================================================================================================ Grafiken: the coloured motifs that ship with the app
+
+  var MOTIF_PAGE = 48;
+
+  function motifUrl(o, skip, take) {
+    var p = new URLSearchParams();
+    if (o.query) { p.set('q', o.query); }
+    if (o.group) { p.set('group', o.group); }
+    if (skip) { p.set('skip', String(skip)); }
+    p.set('take', String(take));
+    return '/api/motifs?' + p.toString();
+  }
+
+  /** The pack never changes while the editor is open: an answer is asked for once, so going back and forth between the overview and a group does not wait. */
+  var motifAnswers = new Map();
+
+  function loadMotifs(o, skip, take) {
+    var url = motifUrl(o, skip, take);
+    if (motifAnswers.has(url)) { return Promise.resolve(motifAnswers.get(url)); }
+    return D.request('GET', url).then(function (res) {
+      if (!res.ok || !res.data) { return null; }
+      if (motifAnswers.size > 60) { motifAnswers.clear(); }
+      motifAnswers.set(url, res.data);
+      return res.data;
+    }, function () { return null; });
+  }
+
+  /** The picture of a motif in one colour. A white drawing needs a dark ground; every other one is seen on the light paper, in both looks of the app. */
+  function motifThumb(v) {
+    return D.el('span', { class: 'dt-motif__thumb' + (v.slug === 'weiss' ? ' is-dark' : '') }, D.el('img', { src: v.url, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }));
+  }
+
+  D.motifs = {
+    load: loadMotifs,
+    /**
+     * One motif: the picture is the button that puts it on the page (a drag drops it), the dots below are its colours and open them. The colour chosen last stays on the tile.
+     * m = { key, name, group, variants: [{ key, url, colour, slug, width, height }] } as /api/motifs answers.
+     */
+    tile: function (app, m) {
+      var cell = D.el('div', { class: 'dt-motif', 'data-motif': m.key, 'data-group': m.group });
+      var add = function (v) { if (!app.assetByKey(v.key)) { app.addAssets([v]); } D.io.useAsset(v); };
+      var drop = function (v, x, y) { if (!app.assetByKey(v.key)) { app.addAssets([v]); } D.canvas.dropAsset(v, x, y); };
+      var button = function (v, label, then) {
+        var b = D.el('button', { type: 'button', class: 'dt-motif__tile', title: label, 'aria-label': label + ' hinzufügen', 'data-key': v.key, disabled: !app.editable() }, motifThumb(v));
+        D.dnd.attach(b, { ghost: function () { return D.el('img', { src: v.url, alt: '' }); }, onClick: function () { add(v); if (then) { then(v); } }, onDrop: function (x, y) { drop(v, x, y); if (then) { then(v); } } });
+        return b;
+      };
+      var dots = null;
+      var show = function (v) {
+        var old = D.$('.dt-motif__tile', cell);
+        var now = button(v, m.name);
+        if (old) { cell.replaceChild(now, old); } else { cell.appendChild(now); }
+        if (dots) { D.$$('.dt-motif__dot', dots).forEach(function (d) { d.classList.toggle('is-current', d.getAttribute('data-colour') === v.slug); }); }
+      };
+      show(m.variants[0]);
+      if (m.variants.length > 1) {
+        // the dots keep the order of the pack, also when a search put another colour on top
+        dots = D.el('button', { type: 'button', class: 'dt-motif__dots', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: 'Andere Farbe', 'aria-label': m.name + ' in anderer Farbe: ' + m.variants.map(function (v) { return v.colour; }).join(', ') },
+          m.variants.slice(0, 5).map(function (v) { return D.el('i', { class: 'dt-motif__dot', 'data-colour': v.slug }); }).concat(m.variants.length > 5 ? [D.el('span', { class: 'dt-motif__more', text: '+' + (m.variants.length - 5) })] : []));
+        dots.addEventListener('click', function () {
+          D.popover.open(dots, function (el, api) {
+            el.classList.add('dt-motifpop');
+            el.appendChild(D.el('h3', { class: 'dt-motifpop__title', text: m.name }));
+            el.appendChild(D.el('div', { class: 'dt-motifpop__grid' }, m.variants.map(function (v) {
+              return D.el('div', { class: 'dt-motif' }, [button(v, m.name + ' (' + v.colour + ')', function (chosen) { show(chosen); api.close(false); }), D.el('span', { class: 'dt-motifpop__name', text: v.colour })]);
+            })));
+          }, { title: m.name + ': Farben', width: 260, align: 'center', keepEdit: false });
+        });
+        cell.appendChild(dots);
+        show(m.variants[0]);
+      }
+      return cell;
+    },
+    /**
+     * All motifs of a search or a group, a page at a time (the next one when the end comes into view). options: host, app, query, group, onData(answer) after the first page of a group.
+     * Returns { setGroup(name), count(), destroy() }.
+     */
+    grid: function (o) {
+      var grid = D.el('div', { class: 'dt-motifs dt-motifs--3' });
+      var status = D.el('p', { class: 'dt-empty', hidden: true, role: 'status' });
+      var sentinel = D.el('div', { class: 'dt-icongrid__more', 'aria-hidden': 'true' });
+      [grid, status, sentinel].forEach(function (n) { o.host.appendChild(n); });
+      var total = 0;
+      var shown = 0;
+      var loading = false;
+      var token = 0;
+      var more = function (reset) {
+        if (reset) { token++; shown = 0; total = 0; }
+        var my = token;
+        loading = true;
+        loadMotifs(o, shown, MOTIF_PAGE).then(function (data) {
+          if (my !== token) { return; }
+          loading = false;
+          // the old tiles stay until the new ones are here: no empty flash when the group changes
+          if (reset) { D.empty(grid); }
+          status.hidden = !!data;
+          if (!data) { status.textContent = 'Die Grafiken konnten nicht geladen werden.'; return; }
+          total = data.total;
+          data.items.forEach(function (m) { grid.appendChild(D.motifs.tile(o.app, m)); });
+          shown += data.items.length;
+          if (reset && o.onData) { o.onData(data); }
+          requestAnimationFrame(near);
+        });
+      };
+      // the observer only tells when the end comes INTO view: a tall panel shows it at once and needs the next page without a scroll
+      var near = function () { if (!loading && shown < total && document.contains(sentinel) && sentinel.getBoundingClientRect().top < window.innerHeight + 240) { more(false); } };
+      var observer = null;
+      if ('IntersectionObserver' in window) {
+        observer = new IntersectionObserver(function (entries) { if (entries.some(function (e) { return e.isIntersecting; })) { near(); } }, { rootMargin: '240px' });
+        observer.observe(sentinel);
+      }
+      more(true);
+      return {
+        setGroup: function (name) { o.group = name; more(true); },
+        count: function () { return total; },
+        destroy: function () { token++; if (observer) { observer.disconnect(); } },
+      };
+    },
+  };
+
   // ================================================================================================ the panel Elemente
 
   var SHAPE_TILES = [
@@ -376,7 +501,7 @@
     id: 'elements', title: 'Elemente', label: 'Elemente', icon: 'shapes', order: 20,
     build: function (host, api) {
       var app = api.app;
-      var state = { q: '', view: null };
+      var state = { q: '', view: null, group: '', theme: D.iconThemes[0].id };
       var searchInput = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: 'Elemente suchen', 'aria-label': 'Elemente suchen', autocomplete: 'off' });
       var top = D.el('div', { class: 'dt-pbar' }, searchInput);
       var body = D.el('div', { class: 'dt-presults' });
@@ -412,12 +537,11 @@
         };
       };
       var sections = [
+        { id: 'motifs', title: 'Grafiken', motifs: true, limit: 12 },
         staticSection('shapes', 'Formen', SHAPE_TILES, 4, 8, false),
         staticSection('lines', 'Linien', LINE_TILES, 4, 4, false),
         staticSection('frames', 'Rahmen für Bilder', FRAME_TILES, 4, 4, false),
         { id: 'icons', title: 'Icons', icons: true, limit: 10 },
-        assetSection('flags', 'Flaggen', 'Flaggen'),
-        assetSection('seals', 'Siegel', 'Siegel'),
         staticSection('codes', 'Codes', CODE_TILES, 4, 4),
         {
           id: 'strip', title: 'Bildleiste', cols: 1, limit: 1,
@@ -431,6 +555,8 @@
             return tile;
           },
         },
+        assetSection('flags', 'Flaggen', 'Flaggen'),
+        assetSection('seals', 'Siegel', 'Siegel'),
       ];
 
       var iconTiles = function (names, host2) {
@@ -454,48 +580,97 @@
         var row = D.el('div', { class: 'dt-psec__head' }, D.el('h3', { class: 'dt-psec__title', text: s.title }));
         if (showAll) {
           var all = D.el('button', { type: 'button', class: 'dt-linkbtn', 'data-show-all': s.id, 'aria-label': s.title + ': alle ' + count + ' anzeigen' }, [D.el('span', { text: 'Alle anzeigen' })]);
-          all.addEventListener('click', function () { state.view = s.id; draw(); host.scrollTop = 0; });
+          all.addEventListener('click', function () { openView(s.id); });
           row.appendChild(all);
         }
         return row;
       };
 
+      /** Opens a whole section, the graphics at once in one group. */
+      var openView = function (id, group) {
+        state.view = id;
+        state.group = group || '';
+        state.theme = D.iconThemes[0].id;
+        draw();
+        host.scrollTop = 0;
+      };
+
+      var showCount = function (n) { var cnt = D.$('.dt-backbtn__count', body); if (cnt) { cnt.textContent = String(n); } };
+
+      /** The body of the section Grafiken: the groups as chips and the first motifs; opened, all of them with the group that is chosen. */
+      var motifBody = function (section, host2, data, full) {
+        var groups = data.groups.map(function (g) { return { value: g.name, label: g.name }; });
+        if (!full) {
+          // while somebody searches the hits themselves are the answer: no chips in between
+          if (!state.q.trim()) { host2.appendChild(D.ui.chipRow({ label: 'Gruppen der Grafiken', items: groups, onPick: function (name) { openView('motifs', name); } }).el); }
+          host2.appendChild(D.el('div', { class: 'dt-motifs' }, data.items.map(function (m) { return D.motifs.tile(app, m); })));
+          return;
+        }
+        var grid = null;
+        if (groups.length > 1) { host2.appendChild(D.ui.chipRow({ label: 'Gruppen der Grafiken', items: [{ value: '', label: 'Alle' }].concat(groups), value: state.group, onPick: function (name) { state.group = name; grid.setGroup(name); } }).el); }
+        grid = D.motifs.grid({ host: host2, app: app, query: state.q.trim(), group: state.group, onData: function (answer) { showCount(answer.total); } });
+        grids.push(grid);
+      };
+
+      /** All icons: the themes as chips over the grid (a search looks through all of them, so it has none). */
+      var iconsByTheme = function (host2, all) {
+        var namesOf = function (id) { var t = D.iconThemes.find(function (x) { return x.id === id; }); return t ? t.names : all; };
+        var grid = null;
+        host2.appendChild(D.ui.chipRow({
+          label: 'Themen der Icons', value: state.theme, items: D.iconThemes.map(function (t) { return { value: t.id, label: t.label }; }).concat([{ value: '', label: 'Alle' }]),
+          onPick: function (id) { state.theme = id; grid.setNames(namesOf(id)); showCount(namesOf(id).length); },
+        }).el);
+        grid = iconTiles(namesOf(state.theme), host2);
+        grids.push(grid);
+        showCount(namesOf(state.theme).length);
+      };
+
+      var clearSearch = function () { clearTimeout(timer); searchInput.value = ''; state.q = ''; draw(); searchInput.focus(); };
+
       var draw = function () {
         var my = ++token;
-        cleanGrids();
-        D.empty(body);
         var q = D.fold(state.q).trim();
         var view = state.view ? sections.find(function (s) { return s.id === state.view; }) : null;
-        if (view) {
-          var back = D.el('button', { type: 'button', class: 'dt-backbtn', 'aria-label': 'Zurück zu allen Elementen' }, [D.icon('arrow-left'), D.el('span', { class: 'dt-backbtn__title', text: view.title }), D.el('span', { class: 'dt-backbtn__count', 'data-count': '' })]);
-          back.addEventListener('click', function () { state.view = null; draw(); });
-          body.appendChild(back);
-        }
         var anyTiles = false;
         D.iconSets.load().then(function (sets) {
         if (my !== token) { return; }
         var set = D.iconSets.current(sets);
         var pending = (view ? [view] : sections).map(function (s) {
+          if (s.motifs) { return loadMotifs({ query: state.q.trim() }, 0, s.limit).then(function (data) { return { s: s, items: data ? data.items : [], data: data }; }); }
           // a set of the catalogue is searched and paged by the server: the section only needs to know that it is there
           return (s.icons ? (set ? Promise.resolve([{ set: set }]) : D.icons.load().then(function (lib) { return lib ? (q ? D.iconSearch(lib, state.q) : popularFirst(lib)) : []; })) : s.fetch(q)).then(function (items) { return { s: s, items: items }; });
         });
         return Promise.all(pending).then(function (results) {
           if (my !== token) { return; }
+          // what was there stays until the new tiles are ready: no empty panel between two letters
+          cleanGrids();
+          D.empty(body);
+          if (view) {
+            var back = D.el('button', { type: 'button', class: 'dt-backbtn', 'aria-label': 'Zurück zu allen Elementen' }, [D.icon('arrow-left'), D.el('span', { class: 'dt-backbtn__title', text: view.title }), D.el('span', { class: 'dt-backbtn__count', 'data-count': '' })]);
+            back.addEventListener('click', function () { state.view = null; draw(); });
+            body.appendChild(back);
+          }
           results.forEach(function (r) {
             var s = r.s;
             if (!r.items.length) { return; }
             anyTiles = true;
             var section = D.el('section', { class: 'dt-psec', 'data-section': s.id });
             var full = !!view;
-            var total = set && s.icons ? (set.count || s.limit + 1) : r.items.length;
-            if (full) { var cnt = D.$('.dt-backbtn__count', body); if (cnt) { cnt.textContent = String(total); } }
+            var total = s.motifs ? r.data.total : (set && s.icons ? (set.count || s.limit + 1) : r.items.length);
+            if (full) { showCount(total); }
             else { section.appendChild(head(s, total, total > s.limit)); }
             var host2 = D.el('div', { class: 'dt-psec__body' });
             section.appendChild(host2);
-            if (s.icons) {
+            // before the tiles: a grid that fills itself has to know where it stands
+            body.appendChild(section);
+            if (s.motifs) {
+              motifBody(section, host2, r.data, full);
+            } else if (s.icons) {
               if (sets.length) { host2.appendChild(D.iconSets.select(sets, function () { draw(); })); }
               if (set) {
                 grids.push(iconSetTiles(set, full ? 0 : s.limit, host2));
+              } else if (full && !q) {
+                iconsByTheme(host2, r.items);
               } else {
                 var list = full ? r.items : r.items.slice(0, s.limit);
                 grids.push(iconTiles(list, host2));
@@ -505,11 +680,12 @@
               (full ? r.items : r.items.slice(0, s.limit)).forEach(function (item) { grid.appendChild(s.tile(item)); });
               host2.appendChild(grid);
             }
-            body.appendChild(section);
           });
           body.setAttribute('data-query', state.q);
-          if (!anyTiles) { body.appendChild(D.el('p', { class: 'dt-empty', text: 'Nichts gefunden. Probiere „Herz“, „Pfeil“, „Blume“ oder „QR“.' })); }
-          else if (!view) { body.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Element oder ziehe es auf die Seite. Ein Bild auf einen Rahmen gezogen füllt ihn.' })); }
+          if (!anyTiles) {
+            body.appendChild(D.el('p', { class: 'dt-empty', role: 'status', text: 'Nichts gefunden zu „' + state.q.trim() + '“.' }));
+            body.appendChild(D.ui.textButton('x', 'Suche löschen', clearSearch, { cls: 'dt-clearsearch' }));
+          } else if (!view && !q) { body.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Element oder ziehe es auf die Seite.' })); }
         });
         });
       };

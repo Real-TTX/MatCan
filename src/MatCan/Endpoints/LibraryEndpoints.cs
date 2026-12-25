@@ -118,6 +118,25 @@ public static partial class LibraryEndpoints
             Results.Json((await AssetLogic.GroupsAsync(biz, q, category, space)).Select(g => new { name = g.Group, count = g.Count }), Web))
             .RequireAuthorization("SignedIn");
 
+        // the coloured drawings that ship with the app, one per motif (the section Grafiken of the panel Elemente): { total, groups: [{ name, count }], items: [{ key, name, group, variants: [asset + colour, slug] }] };
+        // the first variant is the one to show; q is ranked (Logic/MotifSearch), without it the hand-picked ones come first
+        app.MapGet("/api/motifs", async (string? q, string? group, int? skip, int? take, Biz biz) =>
+        {
+            var page = await MotifSearch.PageAsync(biz, q, group, skip ?? 0, take ?? 48);
+            return Results.Json(new
+            {
+                total = page.Total,
+                groups = page.Groups.Select(g => new { name = g.Group, count = g.Count }),
+                items = page.Motifs.Select(m => new
+                {
+                    key = m.Key,
+                    name = m.Name,
+                    group = m.Group,
+                    variants = m.Variants.Select(v => new { key = v.Asset.Key, name = v.Asset.Name, url = v.Asset.Url, width = v.Asset.Width, height = v.Asset.Height, category = v.Asset.Category, isBuiltIn = true, colour = v.Colour, slug = v.Colour is null ? null : AssetMotifs.Colours[v.Colour] }),
+                }),
+            }, Web);
+        }).RequireAuthorization("SignedIn");
+
         app.MapGet("/api/assets", async (string? q, string? category, string? sort, int? take, long? space, int? skip, string? group, Biz biz) =>
             Results.Json((await AssetLogic.SearchAsync(biz, q, category, take ?? 60, sort, space, skip ?? 0, group)).Select(a => new { key = a.Key, spaceId = a.SpaceId, isBuiltIn = a.IsBuiltIn, name = a.Name, category = a.Category, tags = a.Tags, url = a.Url, width = a.Width, height = a.Height, contentType = a.ContentType }), Web))
             .RequireAuthorization("SignedIn");
