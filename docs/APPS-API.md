@@ -51,5 +51,5 @@ session belongs to the device (`UserSession.UserDeviceId`, claim `AppClaims.Devi
   kind belongs below these paths or into that list.
 - `_Designer.cshtml` and `_Print.cshtml` then load `/app/desktop.css` and `/app/desktop.js`. **This server has no such files**: the program answers them itself (it stands between the browser
   view and the server) and turns saving, printing, picking files and the way back into calls to itself. They come after `app.js` and before the scripts of the page.
-- No service worker there, and `data-origin` on `<html>` has the address of this server, because the page itself is loaded from an address of the program (`share.js` builds links with it).
+- `<html>` has `data-density="compact"` and no `data-look` there: the colours and sizes of a program (MatDesktop), not those of the website. No service worker, and `data-origin` on `<html>` has the address of this server, because the page itself is loaded from an address of the program (`share.js` builds links with it).
 - The header `X-MatCan-Theme: light|dark` sets the theme of the page: the program decides, not the account.

@@ -5,12 +5,12 @@
     // The layout of the designer: no menu, no breadcrumb, no footer and no page scroll. The page fills the window (top bar, panels, canvas);
     // everything else of the app (theme, dialogs, toasts, offline banner) is the same as in _Layout.
     var shell = await ShellFactory.BuildAsync();
-    // in the window of a connected program: its script (saving, printing, the way back), no service worker, and links that lead to this server, not to the program
+    // in the window of a connected program: its script (saving, printing, the way back), no service worker, the colours and sizes of the program around it (it has no look), and links that lead to this server, not to the program
     var inApp = Context.IsAppWindow();
     var title = ViewData["Title"] as string ?? "MatCan";
 }
 <!DOCTYPE html>
-<html lang="de" data-app="matcan" data-look="airy" data-sw="@(inApp ? null : $"{AppVersion.Current}-{Sprite.Hash}")" data-origin="@(inApp ? PublicUrl.Absolute("/").TrimEnd('/') : null)" @Html.Raw(shell.RootAttributes) class="dt-designer-page"
+<html lang="de" data-app="matcan" @Html.Raw(inApp ? "data-density=\"compact\"" : "data-look=\"airy\"") data-sw="@(inApp ? null : $"{AppVersion.Current}-{Sprite.Hash}")" data-origin="@(inApp ? PublicUrl.Absolute("/").TrimEnd('/') : null)" @Html.Raw(shell.RootAttributes) class="dt-designer-page"
       data-dlg-ok="OK" data-dlg-cancel="Abbrechen" data-dlg-close="Schließen" data-dlg-confirm="Bitte bestätigen" data-dlg-notice="Hinweis" data-dlg-input="Eingabe"
       data-msg-required="Bitte fülle dieses Feld aus." data-msg-type="Bitte gib einen gültigen Wert ein." data-msg-pattern="Das Format stimmt nicht." data-copied="Kopiert">
 <partial name="_Head" model="(shell, title)" />

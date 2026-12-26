@@ -142,11 +142,16 @@ public sealed class DeviceTests(AppTests.AppFactory factory) : PlatformTestBase(
         Assert.Contains("data-theme=\"dark\"", page);
         Assert.Contains("data-origin=\"http://localhost\"", page);
         Assert.Contains("data-sw=\"\"", page);
+        // the colours and sizes of the program around it
+        Assert.Contains("data-density=\"compact\"", page);
+        Assert.DoesNotContain("data-look", page);
         // in the browser of a person none of that is there
         var plain = await browser.GetStringAsync($"/Designs/{design}/Designer");
         Assert.DoesNotContain("/app/desktop", plain);
         Assert.Contains("data-origin=\"\"", plain);
         Assert.DoesNotContain("data-sw=\"\"", plain);
+        Assert.Contains("data-look=\"airy\"", plain);
+        Assert.DoesNotContain("data-density", plain);
 
         // an administrator's program, but no administration, no account and no further device
         foreach (var closed in new[] { "/Admin/Users", "/admin/platform", "/Account/Security", "/Account/Devices", "/api/admin/ai/models?provider=OpenAi" })
