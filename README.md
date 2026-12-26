@@ -16,6 +16,11 @@ Und wenn du viele ähnliche Etiketten brauchst, füllt MatCan ein Design aus ein
 MatCan ist ein Docker-Container mit einer PostgreSQL-Datenbank. Es läuft auf deinem eigenen Server oder Rechner, lädt nichts aus dem Internet nach
 (Schriften, Bilder und Symbole liegen in der App) und lässt sich auf Handy und Desktop als App installieren.
 
+| Variante | Repo |
+| --- | --- |
+| **MatCan im Browser** | dieses |
+| MatCan für Windows und macOS, auch ohne Server | [Real-TTX/MatCanDesktop](https://github.com/Real-TTX/MatCanDesktop) |
+
 ## Was MatCan kann
 
 - **Start mit einem Klick:** Die Startseite fragt „Was möchtest du heute gestalten?“. Ein Klick auf ein Format (Instagram-Beitrag und -Story, Flyer, Einladung, Karte, Visitenkarte, Poster,
