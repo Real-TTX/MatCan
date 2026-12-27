@@ -88,14 +88,15 @@
 
     /**
      * A toolbar button: options { icon, label, text (the word on the bar; without it the bar shows the icon only), title, onClick(anchor, event), pressed(), disabled, cls, always (works when locked),
-     * chevron (it opens something) }. What it opens belongs to the anchor: the button, or "Mehr" when the button stands in there.
+     * chevron (it opens something), page (the page of the panel it opens, instead of onClick) }. What it opens belongs to the anchor: the button, or "Mehr" when the button stands in there.
      */
     c.button = function (o) {
       var b = D.el('button', { type: 'button', class: 'dt-tb' + (o.text ? ' dt-tb--text' : '') + (o.cls ? ' ' + o.cls : ''), title: o.title || o.label, 'aria-label': o.label || o.text, disabled: o.disabled || (c.disabled && !o.always) });
       if (o.icon) { b.appendChild(D.icon(o.icon)); }
       b.appendChild(D.el('span', { class: 'dt-tb__text', text: o.text || WORDS[o.label] || o.label }));
       if (o.chevron || o.build) { b.appendChild(D.icon('chevron-down', 'dt-tb__chev' + (o.chevron ? '' : ' is-quiet'))); }   // is-quiet: only "Mehr" shows that a panel opens, the bar has no room for it
-      b.addEventListener('click', function (ev) { o.onClick(leaveMore(b, !!o.pressed && !o.chevron), ev); });
+      if (o.page) { b.setAttribute('data-page', o.page); }
+      b.addEventListener('click', function (ev) { var anchor = leaveMore(b, !!o.pressed && !o.chevron); if (o.page) { D.panels.openPage(o.page); } else { o.onClick(anchor, ev); } });
       if (o.pressed) { var sync = function () { var on = o.pressed(); b.setAttribute('aria-pressed', on === 'mixed' ? on : String(!!on)); }; sync(); c.refresh(sync); }
       return b;
     };
@@ -191,7 +192,7 @@
 
   /** What every element has: Transparenz and Position. (Sperren, Duplizieren, Löschen and the context menu stand in the bar at the element, designer.quickbar.js.) */
   function tail(ctx0) {
-    return [opacityPopover(ctx0), ctx0.button({ icon: 'move', text: say('Position'), label: say('Position'), title: say('Position, Ausrichtung und Ebenen'), onClick: function () { D.panels.openPage('position'); } })];
+    return [opacityPopover(ctx0), ctx0.button({ icon: 'move', text: say('Position'), label: say('Position'), title: say('Position, Ausrichtung und Ebenen'), page: 'position' })];
   }
 
   // ================================================================================================ text

@@ -38,7 +38,7 @@
       key: key || D.toolbar.keyOf(el), kind: ui.kind || 'button', label: D.toolbar.keyOf(el), title: el.title || el.getAttribute('aria-label') || '', icon: iconOf(el),
       // word: beside the icon where there is room for words, in "Mehr"; text: on the row too
       word: words(word), text: el.classList.contains('dt-tb--text') ? words(word) : null,
-      opens: !!el.querySelector('.dt-tb__chev:not(.is-quiet)') || el.hasAttribute('aria-haspopup'), chevron: !!el.querySelector('.dt-tb__chev:not(.is-quiet)'),
+      opens: !!el.querySelector('.dt-tb__chev:not(.is-quiet)') || el.hasAttribute('aria-haspopup') || el.hasAttribute('data-page'), chevron: !!el.querySelector('.dt-tb__chev:not(.is-quiet)'),
       on: on === null ? null : on, off: ui.off ? !!ui.off() : !!el.disabled, hidden: el.hidden, main: el.classList.contains('dt-tb--accent') || el.classList.contains('is-active'),
     };
     if (ui.value) { out.value = ui.value(); }

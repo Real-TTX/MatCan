@@ -119,6 +119,7 @@ async function lookAt(page, name, wanted) {
     if (now.form) {
       forms++;
       fields += await lookAtForm(page, control.key, now.form);
+      check(`"${control.key}": it said that something opens`, control.opens);
       check(`"${control.key}": the form belongs to it`, now.form.key === control.key && !!now.form.title, now.form.key);
       const closed = await order(page, 'close', { id: now.form.id });
       check(`"${control.key}": the window closes it`, closed.form === null && !(await page.evaluate(() => window.DtDesigner.popover.isOpen())));

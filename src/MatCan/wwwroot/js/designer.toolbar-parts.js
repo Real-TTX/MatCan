@@ -207,11 +207,11 @@
   };
 
   P.effects = function (c) {
-    return c.button({ icon: 'wand-sparkles', text: say('Effekte'), label: say('Effekte'), title: say('Schatten, Kontur, Hintergrund, Krümmung'), onClick: function () { D.panels.openPage('effects'); } });
+    return c.button({ icon: 'wand-sparkles', text: say('Effekte'), label: say('Effekte'), title: say('Schatten, Kontur, Hintergrund, Krümmung'), page: 'effects' });
   };
 
   P.adjust = function (c) {
-    return c.button({ icon: 'sliders-horizontal', text: say('Anpassen'), label: say('Anpassen'), title: say('Helligkeit, Kontrast, Sättigung, Unschärfe'), onClick: function () { D.panels.openPage('adjust'); } });
+    return c.button({ icon: 'sliders-horizontal', text: say('Anpassen'), label: say('Anpassen'), title: say('Helligkeit, Kontrast, Sättigung, Unschärfe'), page: 'adjust' });
   };
 
   // ================================================================================================ icon
