@@ -131,7 +131,7 @@
     current: function (sets) { var v = D.iconSets.get(); return v ? (sets.filter(function (x) { return x.catalog + ':' + x.prefix === v; })[0] || null) : null; },
     /** A select "Icon-Satz" (Lucide first); onChange(set or null). */
     select: function (sets, onChange) {
-      var sel = D.el('select', { class: 'mat-select mat-select--sm dt-iconsets', 'aria-label': 'Icon-Satz', 'data-icon-set': '' }, [D.el('option', { value: '', text: 'Lucide (eingebaut)' })].concat(sets.map(function (x) { return D.el('option', { value: x.catalog + ':' + x.prefix, text: x.name }); })));
+      var sel = D.el('select', { class: 'mat-select mat-select--sm dt-iconsets', 'aria-label': say('Icon-Satz'), 'data-icon-set': '' }, [D.el('option', { value: '', text: say('Lucide (eingebaut)') })].concat(sets.map(function (x) { return D.el('option', { value: x.catalog + ':' + x.prefix, text: x.name }); })));
       var cur = D.iconSets.current(sets);
       sel.value = cur ? cur.catalog + ':' + cur.prefix : '';
       sel.addEventListener('change', function () { D.iconSets.set(sel.value); onChange(D.iconSets.current(sets)); });
@@ -147,10 +147,10 @@
     var app = D.app;
     return D.request('POST', '/api/catalogs/' + encodeURIComponent(set.catalog) + '/import', { itemId: item.id, preferSpace: app && app.spaceId || null, designId: app && app.id || null }).then(function (res) {
       done();
-      if (!res.ok || !res.data || res.data.kind !== 'icon') { D.toast((res.data && res.data.error) || 'Das Icon konnte nicht übernommen werden.', 'danger'); return null; }
+      if (!res.ok || !res.data || res.data.kind !== 'icon') { D.toast((res.data && res.data.error) || say('Das Icon konnte nicht übernommen werden.'), 'danger'); return null; }
       D.icons.remember(res.data.name, res.data);
       return res.data.name;
-    }, function () { done(); D.toast('Keine Verbindung: Das Icon konnte nicht übernommen werden.', 'warning'); return null; });
+    }, function () { done(); D.toast(say('Keine Verbindung: Das Icon konnte nicht übernommen werden.'), 'warning'); return null; });
   };
 
   // ================================================================================================ the grid of icons
@@ -169,7 +169,7 @@
    * columns, current (name that is marked), disabled. Returns { setQuery(q), setNames(names or null for all), count(), destroy() }.
    */
   D.iconGrid = function (o) {
-    var grid = D.el('div', { class: 'dt-icongrid', role: 'listbox', 'aria-label': 'Icons' });
+    var grid = D.el('div', { class: 'dt-icongrid', role: 'listbox', 'aria-label': say('Icons') });
     var status = D.el('p', { class: 'dt-empty', hidden: true });
     var sentinel = D.el('div', { class: 'dt-icongrid__more', 'aria-hidden': 'true' });
     o.host.appendChild(grid);
@@ -183,7 +183,7 @@
 
     var addTile = function (name) {
       var lib = D.icons.library();
-      var tile = D.el('button', { type: 'button', class: 'dt-icontile', role: 'option', 'data-icon': name, title: name, 'aria-label': (o.label || 'Icon') + ' ' + name, 'aria-selected': String(o.current === name), disabled: o.disabled });
+      var tile = D.el('button', { type: 'button', class: 'dt-icontile', role: 'option', 'data-icon': name, title: name, 'aria-label': (o.label || say('Icon')) + ' ' + name, 'aria-selected': String(o.current === name), disabled: o.disabled });
       tile.appendChild(D.iconSvg(name));
       void lib;
       if (o.onDrop) {
@@ -211,7 +211,7 @@
       shown = 0;
       D.empty(grid);
       status.hidden = names.length > 0;
-      status.textContent = 'Kein Icon gefunden. Versuche ein anderes Wort, zum Beispiel „Herz“, „Blume“ oder „Telefon“.';
+      status.textContent = say('Kein Icon gefunden. Versuche ein anderes Wort, zum Beispiel „Herz“, „Blume“ oder „Telefon“.');
       more();
       requestAnimationFrame(fill);
     };
@@ -220,7 +220,7 @@
       var my = ++token;
       D.icons.load().then(function (lib) {
         if (my !== token) { return; }
-        if (!lib) { names = []; D.empty(grid); status.hidden = false; status.textContent = 'Die Icons konnten nicht geladen werden.'; return; }
+        if (!lib) { names = []; D.empty(grid); status.hidden = false; status.textContent = say('Die Icons konnten nicht geladen werden.'); return; }
         var list = o.names ? o.names.filter(function (n) { return lib.icons[n]; }) : (String(q || '').trim() ? D.iconSearch(lib, q) : popularFirst(lib));
         draw(list);
       });
@@ -246,7 +246,7 @@
    * with the answer; it is imported when it is used. Returns { setQuery(q), count(), destroy() } like D.iconGrid.
    */
   D.iconSetGrid = function (o) {
-    var grid = D.el('div', { class: 'dt-icongrid dt-icongrid--set', role: 'listbox', 'aria-label': 'Icons', 'data-icon-set-grid': o.set.prefix });
+    var grid = D.el('div', { class: 'dt-icongrid dt-icongrid--set', role: 'listbox', 'aria-label': say('Icons'), 'data-icon-set-grid': o.set.prefix });
     var status = D.el('p', { class: 'dt-empty', hidden: true, role: 'status' });
     var sentinel = D.el('div', { class: 'dt-icongrid__more', 'aria-hidden': 'true' });
     o.host.appendChild(grid);
@@ -263,7 +263,7 @@
 
     var addTile = function (item) {
       if (!item.icon) { return; }
-      var tile = D.el('button', { type: 'button', class: 'dt-icontile', role: 'option', 'data-icon': item.id, title: item.title + ' (' + o.set.prefix + ')', 'aria-label': (o.label || 'Icon') + ' ' + item.title, 'aria-selected': String(o.current === item.id), disabled: o.disabled });
+      var tile = D.el('button', { type: 'button', class: 'dt-icontile', role: 'option', 'data-icon': item.id, title: item.title + ' (' + o.set.prefix + ')', 'aria-label': (o.label || say('Icon')) + ' ' + item.title, 'aria-selected': String(o.current === item.id), disabled: o.disabled });
       tile.appendChild(D.iconSvgOf(item.icon));
       var take = function (then) {
         if (importing) { return; }
@@ -289,7 +289,7 @@
         loading = false;
         if (!res.ok || !res.data) {
           status.hidden = false;
-          status.textContent = (res.data && res.data.error) || 'Die Icons konnten nicht geladen werden.';
+          status.textContent = (res.data && res.data.error) || say('Die Icons konnten nicht geladen werden.');
           hasMore = false;
           return;
         }
@@ -300,9 +300,9 @@
         requestAnimationFrame(function () { if (hasMore && !loading && my === token && document.contains(sentinel) && sentinel.getBoundingClientRect().top < window.innerHeight + 240) { load(false); } });
         if (!grid.children.length) {
           status.hidden = false;
-          status.textContent = query ? 'Kein Icon gefunden. Dieser Satz kennt nur englische Wörter; versuche zum Beispiel „home“, „cheese“ oder „phone“.' : 'Dieser Satz hat keine Icons, die MatCan zeichnen kann.';
+          status.textContent = query ? say('Kein Icon gefunden. Dieser Satz kennt nur englische Wörter; versuche zum Beispiel „home“, „cheese“ oder „phone“.') : say('Dieser Satz hat keine Icons, die MatCan zeichnen kann.');
         }
-      }, function () { if (my === token) { loading = false; status.hidden = false; status.textContent = 'Keine Verbindung.'; } });
+      }, function () { if (my === token) { loading = false; status.hidden = false; status.textContent = say('Keine Verbindung.'); } });
     };
 
     if ('IntersectionObserver' in window) {
@@ -326,7 +326,7 @@
       var o = options || {};
       return D.popover.open(anchor, function (el, api) {
         el.classList.add('dt-iconpick');
-        var search = D.el('input', { type: 'search', class: 'mat-input mat-input--sm dt-iconpick__search', placeholder: 'Icon suchen: Herz, Blume, Telefon …', 'aria-label': 'Icon suchen', autocomplete: 'off', spellcheck: 'false' });
+        var search = D.el('input', { type: 'search', class: 'mat-input mat-input--sm dt-iconpick__search', placeholder: say('Icon suchen: Herz, Blume, Telefon …'), 'aria-label': say('Icon suchen'), autocomplete: 'off', spellcheck: 'false' });
         var scroll = D.el('div', { class: 'dt-iconpick__scroll' });
         el.appendChild(D.el('div', { class: 'dt-fontpop__top' }, search));
         el.appendChild(scroll);
@@ -339,8 +339,8 @@
           D.empty(holder);
           var set = D.iconSets.current(sets);
           grid = set
-            ? D.iconSetGrid({ host: holder, set: set, query: search.value, columns: 6, current: o.current, label: 'Icon', onPick: pick })
-            : D.iconGrid({ host: holder, query: search.value, columns: 6, current: o.current, label: 'Icon', onPick: pick });
+            ? D.iconSetGrid({ host: holder, set: set, query: search.value, columns: 6, current: o.current, label: say('Icon'), onPick: pick })
+            : D.iconGrid({ host: holder, query: search.value, columns: 6, current: o.current, label: say('Icon'), onPick: pick });
         };
         scroll.appendChild(holder);
         D.iconSets.load().then(function (sets) {
@@ -350,7 +350,7 @@
         search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { if (grid) { grid.setQuery(search.value); } scroll.scrollTop = 0; }, 120); });
         search.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { var first = D.$('.dt-icontile', scroll); if (first) { first.click(); } } });
         el._cleanup = function () { clearTimeout(timer); if (grid) { grid.destroy(); } };
-      }, { title: 'Icon wählen', width: 340, keepEdit: false });
+      }, { title: say('Icon wählen'), width: 340, keepEdit: false });
     },
   };
 
@@ -397,7 +397,7 @@
       var add = function (v) { if (!app.assetByKey(v.key)) { app.addAssets([v]); } D.io.useAsset(v); };
       var drop = function (v, x, y) { if (!app.assetByKey(v.key)) { app.addAssets([v]); } D.canvas.dropAsset(v, x, y); };
       var button = function (v, label, then) {
-        var b = D.el('button', { type: 'button', class: 'dt-motif__tile', title: label, 'aria-label': label + ' hinzufügen', 'data-key': v.key, disabled: !app.editable() }, motifThumb(v));
+        var b = D.el('button', { type: 'button', class: 'dt-motif__tile', title: label, 'aria-label': say('{0} hinzufügen', label), 'data-key': v.key, disabled: !app.editable() }, motifThumb(v));
         D.dnd.attach(b, { ghost: function () { return D.el('img', { src: v.url, alt: '' }); }, onClick: function () { add(v); if (then) { then(v); } }, onDrop: function (x, y) { drop(v, x, y); if (then) { then(v); } } });
         return b;
       };
@@ -411,7 +411,7 @@
       show(m.variants[0]);
       if (m.variants.length > 1) {
         // the dots keep the order of the pack, also when a search put another colour on top
-        dots = D.el('button', { type: 'button', class: 'dt-motif__dots', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: 'Andere Farbe', 'aria-label': m.name + ' in anderer Farbe: ' + m.variants.map(function (v) { return v.colour; }).join(', ') },
+        dots = D.el('button', { type: 'button', class: 'dt-motif__dots', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: say('Andere Farbe'), 'aria-label': say('{0} in anderer Farbe: {1}', m.name, m.variants.map(function (v) { return v.colour; }).join(', ')) },
           m.variants.slice(0, 5).map(function (v) { return D.el('i', { class: 'dt-motif__dot', 'data-colour': v.slug }); }).concat(m.variants.length > 5 ? [D.el('span', { class: 'dt-motif__more', text: '+' + (m.variants.length - 5) })] : []));
         dots.addEventListener('click', function () {
           D.popover.open(dots, function (el, api) {
@@ -420,7 +420,7 @@
             el.appendChild(D.el('div', { class: 'dt-motifpop__grid' }, m.variants.map(function (v) {
               return D.el('div', { class: 'dt-motif' }, [button(v, m.name + ' (' + v.colour + ')', function (chosen) { show(chosen); api.close(false); }), D.el('span', { class: 'dt-motifpop__name', text: v.colour })]);
             })));
-          }, { title: m.name + ': Farben', width: 260, align: 'center', keepEdit: false });
+          }, { title: say('{0}: Farben', m.name), width: 260, align: 'center', keepEdit: false });
         });
         cell.appendChild(dots);
         show(m.variants[0]);
@@ -450,7 +450,7 @@
           // the old tiles stay until the new ones are here: no empty flash when the group changes
           if (reset) { D.empty(grid); }
           status.hidden = !!data;
-          if (!data) { status.textContent = 'Die Grafiken konnten nicht geladen werden.'; return; }
+          if (!data) { status.textContent = say('Die Grafiken konnten nicht geladen werden.'); return; }
           total = data.total;
           data.items.forEach(function (m) { grid.appendChild(D.motifs.tile(o.app, m)); });
           shown += data.items.length;
@@ -477,14 +477,14 @@
   // ================================================================================================ the panel Elemente
 
   var SHAPE_TILES = [
-    ['rect', 'Rechteck', 'quadrat viereck'], ['rounded', 'Abgerundet', 'rechteck rund ecken'], ['ellipse', 'Kreis', 'oval ellipse rund'], ['triangle', 'Dreieck', ''], ['diamond', 'Raute', 'rhombus'],
-    ['pentagon', 'Fünfeck', 'polygon'], ['hexagon', 'Sechseck', 'wabe polygon'], ['star', 'Stern', 'zacken'], ['star8', 'Stern (8)', 'stern zacken'], ['heart', 'Herz', 'liebe'], ['arrow', 'Pfeil', 'richtung'],
-    ['speech', 'Sprechblase', 'dialog nachricht'],
+    ['rect', say('Rechteck'), say('quadrat viereck')], ['rounded', say('Abgerundet'), say('rechteck rund ecken')], ['ellipse', say('Kreis'), say('oval ellipse rund')], ['triangle', say('Dreieck'), ''], ['diamond', say('Raute'), 'rhombus'],
+    ['pentagon', say('Fünfeck'), 'polygon'], ['hexagon', say('Sechseck'), say('wabe polygon')], ['star', say('Stern'), 'zacken'], ['star8', say('Stern (8)'), say('stern zacken')], ['heart', say('Herz'), 'liebe'], ['arrow', say('Pfeil'), 'richtung'],
+    ['speech', say('Sprechblase'), say('dialog nachricht')],
   ];
-  var LINE_TILES = [['line', 'Linie', 'strich gerade'], ['line-dashed', 'Gestrichelt', 'linie strich'], ['line-dotted', 'Gepunktet', 'linie punkte'], ['line-arrow', 'Pfeil', 'linie'], ['line-arrows', 'Doppelpfeil', 'linie']];
-  var FRAME_TILES = [['frame', 'Rechteck', 'rahmen bild foto platzhalter'], ['frame-rounded', 'Abgerundet', 'rahmen bild foto'], ['frame-circle', 'Kreis', 'rahmen bild foto rund'], ['frame-heart', 'Herz', 'rahmen bild foto'],
-    ['frame-star', 'Stern', 'rahmen bild foto'], ['frame-hexagon', 'Sechseck', 'rahmen bild foto'], ['frame-triangle', 'Dreieck', 'rahmen bild foto']];
-  var CODE_TILES = [['qr', 'QR-Code', 'link scan'], ['ean13', 'EAN-13', 'barcode strichcode artikelnummer'], ['ean8', 'EAN-8', 'barcode strichcode'], ['code128', 'Code 128', 'barcode strichcode']];
+  var LINE_TILES = [['line', say('Linie'), say('strich gerade')], ['line-dashed', say('Gestrichelt'), say('linie strich')], ['line-dotted', say('Gepunktet'), say('linie punkte')], ['line-arrow', say('Pfeil'), 'linie'], ['line-arrows', say('Doppelpfeil'), 'linie']];
+  var FRAME_TILES = [['frame', say('Rechteck'), say('rahmen bild foto platzhalter')], ['frame-rounded', say('Abgerundet'), say('rahmen bild foto')], ['frame-circle', say('Kreis'), say('rahmen bild foto rund')], ['frame-heart', say('Herz'), say('rahmen bild foto')],
+    ['frame-star', say('Stern'), say('rahmen bild foto')], ['frame-hexagon', say('Sechseck'), say('rahmen bild foto')], ['frame-triangle', say('Dreieck'), say('rahmen bild foto')]];
+  var CODE_TILES = [['qr', say('QR-Code'), say('link scan')], ['ean13', 'EAN-13', say('barcode strichcode artikelnummer')], ['ean8', 'EAN-8', say('barcode strichcode')], ['code128', 'Code 128', say('barcode strichcode')]];
 
   var assetLists = {};
 
@@ -498,11 +498,11 @@
   function matches(q, text) { return !q || D.fold(text).indexOf(q) >= 0; }
 
   D.panels.register({
-    id: 'elements', title: 'Elemente', label: 'Elemente', icon: 'shapes', order: 20,
+    id: 'elements', title: say('Elemente'), label: say('Elemente'), icon: 'shapes', order: 20,
     build: function (host, api) {
       var app = api.app;
       var state = { q: '', view: null, group: '', theme: D.iconThemes[0].id };
-      var searchInput = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: 'Elemente suchen', 'aria-label': 'Elemente suchen', autocomplete: 'off' });
+      var searchInput = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: say('Elemente suchen'), 'aria-label': say('Elemente suchen'), autocomplete: 'off' });
       var top = D.el('div', { class: 'dt-pbar' }, searchInput);
       var body = D.el('div', { class: 'dt-presults' });
       host.appendChild(top);
@@ -537,31 +537,31 @@
         };
       };
       var sections = [
-        { id: 'motifs', title: 'Grafiken', motifs: true, limit: 12 },
-        staticSection('shapes', 'Formen', SHAPE_TILES, 4, 8, false),
-        staticSection('lines', 'Linien', LINE_TILES, 4, 4, false),
-        staticSection('frames', 'Rahmen für Bilder', FRAME_TILES, 4, 4, false),
-        { id: 'icons', title: 'Icons', icons: true, limit: 10 },
-        staticSection('codes', 'Codes', CODE_TILES, 4, 4),
+        { id: 'motifs', title: say('Grafiken'), motifs: true, limit: 12 },
+        staticSection('shapes', say('Formen'), SHAPE_TILES, 4, 8, false),
+        staticSection('lines', say('Linien'), LINE_TILES, 4, 4, false),
+        staticSection('frames', say('Rahmen für Bilder'), FRAME_TILES, 4, 4, false),
+        { id: 'icons', title: say('Icons'), icons: true, limit: 10 },
+        staticSection('codes', say('Codes'), CODE_TILES, 4, 4),
         {
-          id: 'strip', title: 'Bildleiste', cols: 1, limit: 1,
+          id: 'strip', title: say('Bildleiste'), cols: 1, limit: 1,
           fetch: function (q) { return Promise.resolve(matches(q, 'bildleiste bilder reihe galerie logos siegel leiste') ? [['strip']] : []); },
           tile: function () {
             var tile = D.el('button', { type: 'button', class: 'dt-tile dt-tile--wide', 'data-add': 'strip', disabled: !app.editable() }, [
               D.el('span', { class: 'dt-tile__thumb dt-tile__thumb--strip' }, [0, 1, 2, 3].map(function () { return D.el('i', { class: 'dt-tile__slot' }, D.icon('image')); })),
-              D.el('span', { class: 'dt-tile__label', text: 'Bildleiste: mehrere Bilder in einer Reihe' }),
+              D.el('span', { class: 'dt-tile__label', text: say('Bildleiste: mehrere Bilder in einer Reihe') }),
             ]);
             D.dnd.attach(tile, { ghost: function () { return D.$('.dt-tile__thumb', tile).cloneNode(true); }, onClick: function () { D.addByKind('strip'); }, onDrop: function (x, y) { dropElement(app, 'strip', null, x, y); } });
             return tile;
           },
         },
-        assetSection('flags', 'Flaggen', 'Flaggen'),
-        assetSection('seals', 'Siegel', 'Siegel'),
+        assetSection('flags', say('Flaggen'), 'Flaggen'),
+        assetSection('seals', say('Siegel'), 'Siegel'),
       ];
 
       var iconTiles = function (names, host2) {
         return D.iconGrid({
-          host: host2, names: names, columns: 5, label: 'Icon', disabled: !app.editable(),
+          host: host2, names: names, columns: 5, label: say('Icon'), disabled: !app.editable(),
           onPick: function (name) { app.addElement('icon', { icon: name }); },
           onDrop: function (name, x, y) { dropElement(app, 'icon', { icon: name }, x, y); },
         });
@@ -570,7 +570,7 @@
       // the icons of a set of the catalogue: searched and paged by the server, imported when they are used
       var iconSetTiles = function (set, limit, host2) {
         return D.iconSetGrid({
-          host: host2, set: set, query: state.q, columns: 5, limit: limit, label: 'Icon', disabled: !app.editable(),
+          host: host2, set: set, query: state.q, columns: 5, limit: limit, label: say('Icon'), disabled: !app.editable(),
           onPick: function (name) { app.addElement('icon', { icon: name }); },
           onDrop: function (name, x, y) { dropElement(app, 'icon', { icon: name }, x, y); },
         });
@@ -579,7 +579,7 @@
       var head = function (s, count, showAll) {
         var row = D.el('div', { class: 'dt-psec__head' }, D.el('h3', { class: 'dt-psec__title', text: s.title }));
         if (showAll) {
-          var all = D.el('button', { type: 'button', class: 'dt-linkbtn', 'data-show-all': s.id, 'aria-label': s.title + ': alle ' + count + ' anzeigen' }, [D.el('span', { text: 'Alle anzeigen' })]);
+          var all = D.el('button', { type: 'button', class: 'dt-linkbtn', 'data-show-all': s.id, 'aria-label': say('{0}: alle {1} anzeigen', s.title, count) }, [D.el('span', { text: say('Alle anzeigen') })]);
           all.addEventListener('click', function () { openView(s.id); });
           row.appendChild(all);
         }
@@ -599,15 +599,15 @@
 
       /** The body of the section Grafiken: the groups as chips and the first motifs; opened, all of them with the group that is chosen. */
       var motifBody = function (section, host2, data, full) {
-        var groups = data.groups.map(function (g) { return { value: g.name, label: g.name }; });
+        var groups = data.groups.map(function (g) { return { value: g.name, label: say(g.name) }; });
         if (!full) {
           // while somebody searches the hits themselves are the answer: no chips in between
-          if (!state.q.trim()) { host2.appendChild(D.ui.chipRow({ label: 'Gruppen der Grafiken', items: groups, onPick: function (name) { openView('motifs', name); } }).el); }
+          if (!state.q.trim()) { host2.appendChild(D.ui.chipRow({ label: say('Gruppen der Grafiken'), items: groups, onPick: function (name) { openView('motifs', name); } }).el); }
           host2.appendChild(D.el('div', { class: 'dt-motifs' }, data.items.map(function (m) { return D.motifs.tile(app, m); })));
           return;
         }
         var grid = null;
-        if (groups.length > 1) { host2.appendChild(D.ui.chipRow({ label: 'Gruppen der Grafiken', items: [{ value: '', label: 'Alle' }].concat(groups), value: state.group, onPick: function (name) { state.group = name; grid.setGroup(name); } }).el); }
+        if (groups.length > 1) { host2.appendChild(D.ui.chipRow({ label: say('Gruppen der Grafiken'), items: [{ value: '', label: say('Alle') }].concat(groups), value: state.group, onPick: function (name) { state.group = name; grid.setGroup(name); } }).el); }
         grid = D.motifs.grid({ host: host2, app: app, query: state.q.trim(), group: state.group, onData: function (answer) { showCount(answer.total); } });
         grids.push(grid);
       };
@@ -617,7 +617,7 @@
         var namesOf = function (id) { var t = D.iconThemes.find(function (x) { return x.id === id; }); return t ? t.names : all; };
         var grid = null;
         host2.appendChild(D.ui.chipRow({
-          label: 'Themen der Icons', value: state.theme, items: D.iconThemes.map(function (t) { return { value: t.id, label: t.label }; }).concat([{ value: '', label: 'Alle' }]),
+          label: say('Themen der Icons'), value: state.theme, items: D.iconThemes.map(function (t) { return { value: t.id, label: say(t.label) }; }).concat([{ value: '', label: say('Alle') }]),
           onPick: function (id) { state.theme = id; grid.setNames(namesOf(id)); showCount(namesOf(id).length); },
         }).el);
         grid = iconTiles(namesOf(state.theme), host2);
@@ -646,7 +646,7 @@
           cleanGrids();
           D.empty(body);
           if (view) {
-            var back = D.el('button', { type: 'button', class: 'dt-backbtn', 'aria-label': 'Zurück zu allen Elementen' }, [D.icon('arrow-left'), D.el('span', { class: 'dt-backbtn__title', text: view.title }), D.el('span', { class: 'dt-backbtn__count', 'data-count': '' })]);
+            var back = D.el('button', { type: 'button', class: 'dt-backbtn', 'aria-label': say('Zurück zu allen Elementen') }, [D.icon('arrow-left'), D.el('span', { class: 'dt-backbtn__title', text: view.title }), D.el('span', { class: 'dt-backbtn__count', 'data-count': '' })]);
             back.addEventListener('click', function () { state.view = null; draw(); });
             body.appendChild(back);
           }
@@ -683,9 +683,9 @@
           });
           body.setAttribute('data-query', state.q);
           if (!anyTiles) {
-            body.appendChild(D.el('p', { class: 'dt-empty', role: 'status', text: 'Nichts gefunden zu „' + state.q.trim() + '“.' }));
-            body.appendChild(D.ui.textButton('x', 'Suche löschen', clearSearch, { cls: 'dt-clearsearch' }));
-          } else if (!view && !q) { body.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Element oder ziehe es auf die Seite.' })); }
+            body.appendChild(D.el('p', { class: 'dt-empty', role: 'status', text: say('Nichts gefunden zu „{0}“.', state.q.trim()) }));
+            body.appendChild(D.ui.textButton('x', say('Suche löschen'), clearSearch, { cls: 'dt-clearsearch' }));
+          } else if (!view && !q) { body.appendChild(D.el('p', { class: 'dt-pnote', text: say('Klicke auf ein Element oder ziehe es auf die Seite.') })); }
         });
         });
       };
@@ -715,7 +715,7 @@
 
   /** One tile of a shape, line, frame or code: a preview drawn by the engine; a click adds the element, a drag drops it. */
   function elementTile(app, kind, label, withLabel) {
-    var tile = D.el('button', { type: 'button', class: 'dt-tile', title: label, 'aria-label': label + ' hinzufügen', 'data-add': kind, disabled: !app.editable() });
+    var tile = D.el('button', { type: 'button', class: 'dt-tile', title: label, 'aria-label': say('{0} hinzufügen', label), 'data-add': kind, disabled: !app.editable() });
     var thumb = D.el('span', { class: 'dt-tile__thumb' });
     tile.appendChild(thumb);
     if (withLabel) { tile.appendChild(D.el('span', { class: 'dt-tile__label', text: label })); }

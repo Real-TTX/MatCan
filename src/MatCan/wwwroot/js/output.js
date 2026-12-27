@@ -36,7 +36,7 @@
   var warnings = [];
   var recorded = false;
   var series = false;           // the labels come from the rows of a data list (known when the payload is there)
-  var thing = root.getAttribute('data-adhoc') === 'true' ? 'Druckansicht' : 'Serienausgabe';
+  var thing = root.getAttribute('data-adhoc') === 'true' ? say('Druckansicht') : say('Serienausgabe');
   var paperMm = { w: 210, h: 297 };
   var pageRule = null;
   var placed = [];              // per page of paper: the drawings on it and their places in mm (for the PDF)
@@ -61,7 +61,7 @@
   function mm(n) { return (Math.round(n * 10000) / 10000) + 'mm'; }
 
   function german(n, digits) {
-    return Number(n).toLocaleString('de-DE', { maximumFractionDigits: digits === undefined ? 1 : digits });
+    return Number(n).toLocaleString(DtText.locale, { maximumFractionDigits: digits === undefined ? 1 : digits });
   }
 
   function plural(n, one, many) { return german(n, 0) + ' ' + (n === 1 ? one : many); }
@@ -80,7 +80,7 @@
     ui.error.hidden = false;
     ui.errorText.textContent = message;
     ui.meta.textContent = '';
-    setStatus('Die ' + thing + ' konnte nicht erstellt werden.');
+    setStatus(say('Die {0} konnte nicht erstellt werden.', thing));
     ui.meter.style.setProperty('--mat-meter', '0%');
   }
 
@@ -89,7 +89,7 @@
     ui.warningsList.textContent = '';
     warnings.forEach(function (w) { ui.warningsList.appendChild(el('li', null, w)); });
     ui.warnings.hidden = warnings.length === 0;
-    ui.warningsTitle.textContent = warnings.length === 1 ? 'Ein Hinweis' : warnings.length + ' Hinweise';
+    ui.warningsTitle.textContent = warnings.length === 1 ? say('Ein Hinweis') : say('{0} Hinweise', warnings.length);
     root.setAttribute('data-warnings', String(warnings.length));
   }
 
@@ -127,7 +127,7 @@
 
   function readAnswer(response) {
     return response.json().catch(function () { return {}; }).then(function (body) {
-      if (!response.ok) { throw new Error(body && body.error ? body.error : 'Die ' + thing + ' konnte nicht geladen werden (Fehler ' + response.status + ').'); }
+      if (!response.ok) { throw new Error(body && body.error ? body.error : say('Die {0} konnte nicht geladen werden (Fehler {1}).', thing, response.status)); }
       return body;
     });
   }
@@ -136,14 +136,14 @@
     var url = root.getAttribute('data-payload-url');
     var adhoc = root.getAttribute('data-adhoc') === 'true';
     var failed = function (e) {
-      if (e instanceof TypeError) { throw new Error('Die ' + thing + ' konnte nicht geladen werden: keine Verbindung.' + (adhoc ? '' : ' Eine Serienausgabe, die schon einmal geladen war, lässt sich ohne Verbindung noch einmal öffnen.')); }
+      if (e instanceof TypeError) { throw new Error(say('Die {0} konnte nicht geladen werden: keine Verbindung.{1}', thing, adhoc ? '' : say(' Eine Serienausgabe, die schon einmal geladen war, lässt sich ohne Verbindung noch einmal öffnen.'))); }
       throw e;
     };
     if (adhoc) {
       var token = new URLSearchParams(location.search).get('adhoc') || '';
       var body = null;
       try { body = sessionStorage.getItem('dt-adhoc-' + token); } catch (e) { body = null; }
-      if (!body) { return Promise.reject(new Error('Die Eingaben sind nicht mehr da. Geh zurück und drucke noch einmal.')); }
+      if (!body) { return Promise.reject(new Error(say('Die Eingaben sind nicht mehr da. Geh zurück und drucke noch einmal.'))); }
       return fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json', RequestVerificationToken: csrf() }, body: body }).then(readAnswer, failed);
     }
     return fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } }).then(readAnswer, failed);
@@ -163,8 +163,8 @@
 
   /** What is printed, in words: "4 Etiketten mit je 2 Seiten" for a series, else copies ("3 Kopien"), and one copy is simply its pages ("2 Seiten"). */
   function sizeText(count, pageCount) {
-    if (!series && count === 1) { return plural(pageCount, 'Seite', 'Seiten'); }
-    return (series ? plural(count, 'Etikett', 'Etiketten') : plural(count, 'Kopie', 'Kopien')) + (pageCount > 1 ? (count === 1 ? ' mit ' : ' mit je ') + plural(pageCount, 'Seite', 'Seiten') : '');
+    if (!series && count === 1) { return plural(pageCount, say('Seite'), say('Seiten')); }
+    return (series ? plural(count, say.of('count', 'Etikett'), say('Etiketten')) : plural(count, say('Kopie'), say('Kopien'))) + (pageCount > 1 ? (count === 1 ? say(' mit ') : say(' mit je ')) + plural(pageCount, say('Seite'), say('Seiten')) : '');
   }
 
   /** The line under the title starts with the name of the design, unless the title says it already (a single print is named after its design). */
@@ -293,7 +293,7 @@
     var pages = [];
     for (var p = 0; p < layout.pages; p++) {
       var sheet = el('div', 'dt-osheet');
-      sheet.appendChild(el('div', 'dt-osheet__no', (layout.sheet ? 'Bogen ' : 'Seite ') + (p + 1) + ' von ' + layout.pages));
+      sheet.appendChild(el('div', 'dt-osheet__no', say('{0} von {1}', (layout.sheet ? say('Bogen ') : say('Seite ')) + (p + 1), layout.pages)));
       var page = el('div', 'dt-opage');
       page.setAttribute('data-page', String(p + 1));
       if (crop && layout.sheet) {
@@ -379,14 +379,14 @@
       }
       return chain.catch(function (e) {
         failed++;
-        if (failed === 1) { addWarnings([(series ? 'Ein Etikett' : 'Eine Seite') + ' konnte nicht gezeichnet werden: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '.']); }
+        if (failed === 1) { addWarnings([say('{0} konnte nicht gezeichnet werden: {1}.', series ? say('Ein Etikett') : say('Eine Seite'), e && e.message ? e.message : say('unbekannter Fehler'))]); }
       }).then(function () {
         item.finished = true;
         flush();
         done += item.labels.length;
         setProgress(done, labels.length);
         var each = series ? 1 : pageCount;
-        setStatus((series ? 'Etikett ' : 'Seite ') + german(Math.min(done, labels.length) * each, 0) + ' von ' + german(labels.length * each, 0) + ' wird gezeichnet ...');
+        setStatus(say('{0} von {1} wird gezeichnet ...', (series ? say('Etikett ') : say('Seite ')) + german(Math.min(done, labels.length) * each, 0), german(labels.length * each, 0)));
       });
     }
 
@@ -407,11 +407,11 @@
     if (design.w <= sheet.cellWidth + 0.01 && design.h <= sheet.cellHeight + 0.01) { return; }
     var size = german(design.w, 1) + ' × ' + german(design.h, 1) + ' mm';
     var cell = german(sheet.cellWidth, 1) + ' × ' + german(sheet.cellHeight, 1) + ' mm';
-    var larger = 'Das Design (' + size + ') ist größer als ' + (series ? 'das Etikett' : 'der Platz') + ' auf dem Druckbogen (' + cell + ')';
+    var larger = say('Das Design ({0}) ist größer als {1} auf dem Druckbogen ({2})', size, series ? say('das Etikett') : say('der Platz'), cell);
     if (payload.scale === 'none') {
-      addWarnings([larger + ' und ragt über den Rand hinaus.']);
+      addWarnings([say('{0} und ragt über den Rand hinaus.', larger)]);
     } else {
-      addWarnings([larger + ': es wird auf ' + german(layout.scale * 100, 0) + ' % verkleinert.']);
+      addWarnings([say('{0}: es wird auf {1} % verkleinert.', larger, german(layout.scale * 100, 0))]);
     }
   }
 
@@ -424,7 +424,7 @@
     function step(p) {
       if (p >= layout.pages) { return pdf.finish(); }
       setProgress(p, layout.pages);
-      setStatus((layout.sheet ? 'Bogen ' : 'Seite ') + german(p + 1, 0) + ' von ' + german(layout.pages, 0) + ' wird ins PDF geschrieben ...');
+      setStatus(say('{0} von {1} wird ins PDF geschrieben ...', (layout.sheet ? say('Bogen ') : say('Seite ')) + german(p + 1, 0), german(layout.pages, 0)));
       return pdf.addPage({ width: layout.paper.w, height: layout.paper.h, items: placed[p] || [], marks: crop ? cropPath(layout.cells(p)) : '' })
         .then(maybeYield).then(function () { return step(p + 1); });
     }
@@ -439,7 +439,7 @@
       setStatus(before);
       recordRun(payload);
     }, function () {
-      setStatus('Das PDF konnte nicht erstellt werden. Versuch es noch einmal.');
+      setStatus(say('Das PDF konnte nicht erstellt werden. Versuch es noch einmal.'));
     }).then(function () { setProgress(1, 1); ui.pdf.disabled = false; });
   }
 
@@ -457,7 +457,7 @@
     root.setAttribute('data-doc-pages', String(pageCount));
     root.setAttribute('data-units', String(units));
     ui.meta.textContent = metaStart(payload) + sizeText(labels.length, pageCount)
-      + (layout.sheet ? ' auf ' + plural(layout.pages, 'Bogen', 'Bögen') : series ? ' auf ' + plural(layout.pages, 'Seite', 'Seiten') : '')
+      + (layout.sheet ? say(' auf {0}', plural(layout.pages, say('Bogen'), say('Bögen'))) : series ? say(' auf {0}', plural(layout.pages, say('Seite'), say('Seiten'))) : '')
       + ' · ' + german(layout.paper.w, 1) + ' × ' + german(layout.paper.h, 1) + ' mm';
     return renderPrint(payload, engineDoc, options, labels, layout, pages, pageCount).then(function () {
       ui.print.hidden = false;
@@ -469,7 +469,7 @@
       ui.pdf.hidden = false;
       ui.pdf.disabled = labels.length === 0;
       ui.pdf.addEventListener('click', function () { downloadPdf(payload, options, layout); });
-      setStatus(labels.length === 0 ? 'Es gibt nichts zu drucken.' : !series ? 'Bereit' : plural(labels.length, 'Etikett', 'Etiketten') + ' bereit: ' + (layout.sheet ? plural(layout.pages, 'Bogen', 'Bögen') : plural(layout.pages, 'Seite', 'Seiten')) + '.');
+      setStatus(labels.length === 0 ? say('Es gibt nichts zu drucken.') : !series ? say('Bereit') : say('{0} bereit: {1}.', plural(labels.length, say.of('count', 'Etikett'), say('Etiketten')), layout.sheet ? plural(layout.pages, say('Bogen'), say('Bögen')) : plural(layout.pages, say('Seite'), say('Seiten'))));
     });
   }
 
@@ -499,7 +499,7 @@
     var many = pageCount > 1;
     if (many && !/\{\s*seite\s*\}/i.test(String(pattern || '{Design}-{Nr}'))) { text += '-' + String((page || 0) + 1).padStart(String(pageCount).length, '0'); }
     var name = safeName(text);
-    return (name === '' ? (isSeries(payload) ? 'Etikett-' : 'Bild-') + (label.index + 1) + (many ? '-' + ((page || 0) + 1) : '') : name) + '.png';
+    return (name === '' ? (isSeries(payload) ? say('Etikett-') : say('Bild-')) + (label.index + 1) + (many ? '-' + ((page || 0) + 1) : '') : name) + '.png';
   }
 
   function runPng(payload, engineDoc, options, labels) {
@@ -514,7 +514,7 @@
     var perEntry = new Map();
     root.setAttribute('data-doc-pages', String(pageCount));
     root.setAttribute('data-units', String(units));
-    ui.meta.textContent = metaStart(payload) + plural(units, 'PNG-Bild', 'PNG-Bilder') + (pageCount > 1 && (series || labels.length > 1) ? ' (' + sizeText(labels.length, pageCount) + ')' : '') + ' · ' + german(payload.dpi, 0) + ' dpi';
+    ui.meta.textContent = metaStart(payload) + plural(units, say('PNG-Bild'), say('PNG-Bilder')) + (pageCount > 1 && (series || labels.length > 1) ? ' (' + sizeText(labels.length, pageCount) + ')' : '') + ' · ' + german(payload.dpi, 0) + ' dpi';
 
     // the pieces in order: label 1 page 1, label 1 page 2, label 2 page 1 ...
     function step(i) {
@@ -533,17 +533,17 @@
         if (!cached && thumbs.length < MAX_THUMBS) { thumbs.push({ name: name, blob: blob }); }
       }).catch(function (e) {
         failed++;
-        if (failed <= 3) { addWarnings([(series ? 'Das Etikett ' + (label.index + 1) + (pageCount > 1 ? ' (Seite ' + (page + 1) + ')' : '') : 'Die Seite ' + (page + 1)) + ' konnte nicht als Bild erstellt werden: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '.']); }
+        if (failed <= 3) { addWarnings([say('{0} konnte nicht als Bild erstellt werden: {1}.', series ? say('Das Etikett {0}{1}', label.index + 1, pageCount > 1 ? say(' (Seite {0})', page + 1) : '') : say('Die Seite {0}', page + 1), e && e.message ? e.message : say('unbekannter Fehler'))]); }
       }).then(function () {
         done++;
         setProgress(done, units);
-        setStatus('Bild ' + german(done, 0) + ' von ' + german(units, 0) + ' wird erstellt ...');
+        setStatus(say('Bild {0} von {1} wird erstellt ...', german(done, 0), german(units, 0)));
         return maybeYield();
       }).then(function () { return step(i + 1); });
     }
 
     return step(0).then(function () {
-      setStatus('Die ZIP-Datei wird gepackt ...');
+      setStatus(say('Die ZIP-Datei wird gepackt ...'));
       return window.DtEngine.zip(files);
     }).then(function (zip) {
       var url = URL.createObjectURL(zip);
@@ -565,14 +565,14 @@
         });
       }
       var size = bytes >= 1048576 ? german(bytes / 1048576, 1) + ' MB' : german(Math.max(1, bytes / 1024), 0) + ' KB';
-      setStatus(plural(files.length, 'Bild', 'Bilder') + ' in der ZIP-Datei (' + size + ').');
+      setStatus(say('{0} in der ZIP-Datei ({1}).', plural(files.length, say('Bild'), say('Bilder')), size));
     });
   }
 
   // ================================================================================================ start
 
   function start() {
-    if (!window.DtEngine) { showError('Die Zeichenmaschine (dt-engine.js) wurde nicht geladen.'); return; }
+    if (!window.DtEngine) { showError(say('Die Zeichenmaschine (dt-engine.js) wurde nicht geladen.')); return; }
     loadPayload().then(function (payload) {
       ui.title.textContent = payload.name;
       addWarnings(payload.warnings);
@@ -594,7 +594,7 @@
       var run = payload.format === 'png' ? runPng : runPrint;
       return run(payload, engineDoc, options, labels).then(function () { setProgress(1, 1); setState('ready'); });
     }).catch(function (e) {
-      showError(e && e.message ? e.message : 'Unbekannter Fehler.');
+      showError(e && e.message ? e.message : say('Unbekannter Fehler.'));
     });
   }
 

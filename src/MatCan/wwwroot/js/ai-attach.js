@@ -30,7 +30,7 @@
   function size(bytes) {
     if (bytes < 1024) { return bytes + ' B'; }
     if (bytes < 1024 * 1024) { return Math.round(bytes / 1024) + ' KB'; }
-    return (Math.round(bytes / 1024 / 1024 * 10) / 10).toString().replace('.', ',') + ' MB';
+    return (Math.round(bytes / 1024 / 1024 * 10) / 10).toString().replace('.', DtText.point) + ' MB';
   }
 
   /** The copy for the model: the picture at 1600 px at most, as JPEG; resolves null when it cannot be drawn (the server takes the original). */
@@ -90,9 +90,9 @@
             var ext = (file.type || 'image/png').split('/')[1] || 'png';
             name = 'bild-' + stamp() + (n ? '-' + (n + 1) : '') + '.' + (ext === 'jpeg' ? 'jpg' : ext.replace('svg+xml', 'svg'));
           }
-          if (!EXT.test(name) && !isImage(file)) { refused.push('„' + name + '“: Dieser Dateityp wird nicht gelesen (Bilder, PDF, DOCX, XLSX, CSV, TXT, MD, JSON).'); return; }
-          if (file.size > maxBytes) { refused.push('„' + name + '“ ist größer als ' + size(maxBytes) + '.'); return; }
-          if (list.length >= max) { refused.push('„' + name + '“: Höchstens ' + max + ' Dateien pro Nachricht.'); return; }
+          if (!EXT.test(name) && !isImage(file)) { refused.push(say('„{0}“: Dieser Dateityp wird nicht gelesen (Bilder, PDF, DOCX, XLSX, CSV, TXT, MD, JSON).', name)); return; }
+          if (file.size > maxBytes) { refused.push(say('„{0}“ ist größer als {1}.', name, size(maxBytes))); return; }
+          if (list.length >= max) { refused.push(say('„{0}“: Höchstens {1} Dateien pro Nachricht.', name, max)); return; }
           var item = { file: file, name: name, image: isImage(file), model: null, url: null, ready: Promise.resolve() };
           if (item.image && file.type !== 'image/svg+xml' && !/\.svg$/i.test(name)) { item.url = URL.createObjectURL(file); }
           item.ready = downscale(file).then(function (blob) { item.model = blob; });
@@ -150,8 +150,8 @@
           var x = document.createElement('button');
           x.type = 'button';
           x.className = 'dt-agfile__x';
-          x.setAttribute('aria-label', item.name + ' entfernen');
-          x.title = 'Entfernen';
+          x.setAttribute('aria-label', say('{0} entfernen', item.name));
+          x.title = say('Entfernen');
           x.appendChild(icon('x'));
           x.addEventListener('click', function () { api.remove(i); });
           chip.appendChild(x);

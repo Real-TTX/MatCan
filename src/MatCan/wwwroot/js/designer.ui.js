@@ -38,7 +38,7 @@
     var id = D.uid('dt-num');
     var input = D.el('input', { type: 'text', class: 'mat-input mat-input--sm dt-num', id: id, inputmode: 'decimal', disabled: o.disabled, autocomplete: 'off', 'aria-label': o.label || null, spellcheck: 'false' });
     var digits = o.digits === undefined ? 2 : o.digits;
-    var show = function (v) { input.value = D.isNum(v) ? String(D.round(v, digits)).replace('.', ',') : ''; };
+    var show = function (v) { input.value = D.isNum(v) ? String(D.round(v, digits)).replace('.', DtText.point) : ''; };
     var parse = function () {
       var v = parseFloat(String(input.value).replace(',', '.'));
       if (!isFinite(v)) { return null; }
@@ -104,8 +104,8 @@
       b.addEventListener('click', function () { scroller.scrollBy({ left: (side === 'prev' ? -1 : 1) * scroller.clientWidth * 0.75, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); });
       return b;
     };
-    var prev = turn('prev', 'chevron-left', 'Zurückblättern');
-    var next = turn('next', 'chevron-right', 'Weiterblättern');
+    var prev = turn('prev', 'chevron-left', say('Zurückblättern'));
+    var next = turn('next', 'chevron-right', say('Weiterblättern'));
     var el = D.el('div', { class: 'dt-chiprow' }, [scroller, prev, next]);
     // half a pixel of rounding is no more to scroll
     var refresh = function () { prev.hidden = scroller.scrollLeft <= 2; next.hidden = scroller.scrollLeft >= scroller.scrollWidth - scroller.clientWidth - 2; };
@@ -190,7 +190,7 @@
     range.value = String(o.value);
     var number = ui.number({ value: o.value, min: o.min, max: o.max, step: o.step || 1, digits: o.digits === undefined ? 0 : o.digits, suffix: o.suffix, label: o.label, disabled: o.disabled,
       onInput: function (v) { range.value = String(v); o.onInput(v); }, onCommit: function (v) { range.value = String(v); o.onInput(v); } });
-    range.addEventListener('input', function () { var v = Number(range.value); number.set(v); number.input.value = String(D.round(v, o.digits === undefined ? 0 : o.digits)).replace('.', ','); o.onInput(v); });
+    range.addEventListener('input', function () { var v = Number(range.value); number.set(v); number.input.value = String(D.round(v, o.digits === undefined ? 0 : o.digits)).replace('.', DtText.point); o.onInput(v); });
     var el = D.el('div', { class: 'dt-slider' }, [range, D.el('div', { class: 'dt-slider__num' }, number.el)]);
     return { el: el, set: function (v) { if (document.activeElement !== range) { range.value = String(v); } number.set(v); } };
   };
@@ -210,8 +210,8 @@
       var none = v === null || v === undefined;
       chip.classList.toggle('is-none', none);
       if (typeof v === 'string') { chip.style.setProperty('--dt-swatch', v); chip.style.removeProperty('background-image'); text.textContent = v; }
-      else if (v && typeof v === 'object' && v.stops && D.gradient) { chip.style.setProperty('--dt-swatch', 'transparent'); chip.style.setProperty('background-image', D.gradient.css(v.angle, v.stops)); text.textContent = 'Verlauf'; }
-      else { chip.style.setProperty('--dt-swatch', 'transparent'); chip.style.removeProperty('background-image'); text.textContent = o.noneLabel || 'Keine'; }
+      else if (v && typeof v === 'object' && v.stops && D.gradient) { chip.style.setProperty('--dt-swatch', 'transparent'); chip.style.setProperty('background-image', D.gradient.css(v.angle, v.stops)); text.textContent = say('Verlauf'); }
+      else { chip.style.setProperty('--dt-swatch', 'transparent'); chip.style.removeProperty('background-image'); text.textContent = o.noneLabel || say('Keine'); }
     };
     set();
     b.addEventListener('click', function () {

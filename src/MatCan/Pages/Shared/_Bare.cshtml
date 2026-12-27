@@ -10,6 +10,8 @@
       data-msg-required="Bitte fülle dieses Feld aus." data-msg-type="Bitte gib einen gültigen Wert ein." data-msg-pattern="Das Format stimmt nicht." data-copied="Kopiert">
 <partial name="_Head" model="(shell, title)" />
 <body>
+    @* first of all: scripts in the middle of a page use it, too *@
+    <script src="~/js/dt-text.js" asp-append-version="true"></script>
     <a class="mat-skip" href="#main">Zum Inhalt springen</a>
     @Html.Raw(Sprite.Html)
     <main class="@(ViewData["Wide"] is true ? "mat-container dt-bare" : "mat-auth")" id="main">

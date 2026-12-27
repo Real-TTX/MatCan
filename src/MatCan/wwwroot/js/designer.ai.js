@@ -12,20 +12,20 @@
   var POLL_MS = 1000;
   var POLL_ERROR_MS = 3000;
   var EXAMPLES = [
-    'Mach daraus ein Plakat für ein Sommerfest',
-    'Übersetze alle Texte ins Englische',
-    'Nutze unsere Markenfarben und Schriften',
-    'Erzeuge drei Varianten auf neuen Seiten',
-    'Mehr Weißraum, ruhiger',
-    'Ersetze die Texte durch Platzhalter für eine Serie',
+    say('Mach daraus ein Plakat für ein Sommerfest'),
+    say('Übersetze alle Texte ins Englische'),
+    say('Nutze unsere Markenfarben und Schriften'),
+    say('Erzeuge drei Varianten auf neuen Seiten'),
+    say('Mehr Weißraum, ruhiger'),
+    say('Ersetze die Texte durch Platzhalter für eine Serie'),
   ];
   var END_TEXT = {
-    done: ['is-done', 'check-circle', 'Fertig'],
-    waiting: ['is-waiting', 'circle-question-mark', 'Wartet auf deine Antwort'],
-    stalled: ['is-stopped', 'pause', 'Angehalten'],
-    limit: ['is-stopped', 'pause', 'Limit erreicht'],
-    error: ['is-error', 'alert', 'Fehler'],
-    cancelled: ['is-stopped', 'stop', 'Abgebrochen'],
+    done: ['is-done', 'check-circle', say('Fertig')],
+    waiting: ['is-waiting', 'circle-question-mark', say('Wartet auf deine Antwort')],
+    stalled: ['is-stopped', 'pause', say('Angehalten')],
+    limit: ['is-stopped', 'pause', say('Limit erreicht')],
+    error: ['is-error', 'alert', say('Fehler')],
+    cancelled: ['is-stopped', 'stop', say('Abgebrochen')],
   };
 
   var app;
@@ -64,27 +64,27 @@
   }
 
   function errorText(res, fallback) {
-    if (res.offline) { return 'Keine Verbindung: Das hat nicht geklappt.'; }
+    if (res.offline) { return say('Keine Verbindung: Das hat nicht geklappt.'); }
     if (res.data && res.data.error) { return res.data.error; }
-    if (res.status === 403 || res.status === 404) { return 'Das geht nicht (mehr).'; }
-    return fallback || 'Das hat nicht geklappt.';
+    if (res.status === 403 || res.status === 404) { return say('Das geht nicht (mehr).'); }
+    return fallback || say('Das hat nicht geklappt.');
   }
 
   function ago(iso) {
     var t = new Date(iso).getTime();
     if (isNaN(t)) { return ''; }
     var s = Math.max(0, (Date.now() - t) / 1000);
-    if (s < 60) { return 'gerade eben'; }
-    if (s < 3600) { return 'vor ' + Math.floor(s / 60) + ' Min.'; }
-    if (s < 86400) { return 'vor ' + Math.floor(s / 3600) + ' Std.'; }
-    if (s < 7 * 86400) { return 'vor ' + Math.floor(s / 86400) + ' Tg.'; }
-    return new Date(t).toLocaleDateString('de-DE');
+    if (s < 60) { return say('gerade eben'); }
+    if (s < 3600) { return say('vor {0} Min.', Math.floor(s / 60)); }
+    if (s < 86400) { return say('vor {0} Std.', Math.floor(s / 3600)); }
+    if (s < 7 * 86400) { return say('vor {0} Tg.', Math.floor(s / 86400)); }
+    return new Date(t).toLocaleDateString(DtText.locale);
   }
 
   function pretty(v) {
     var text;
     try { text = JSON.stringify(v === undefined ? null : v, null, 2); } catch (e) { text = String(v); }
-    return text.length > 20000 ? text.slice(0, 20000) + '\n… (gekürzt)' : text;
+    return text.length > 20000 ? say('{0}\n… (gekürzt)', text.slice(0, 20000)) : text;
   }
 
   function storeKey() { return 'dt-ai-conv-' + app.id; }
@@ -95,7 +95,7 @@
 
   function pageName(pageId) {
     var i = app.doc ? app.doc.pages.findIndex(function (p) { return p.id === pageId; }) : -1;
-    return i < 0 ? '' : (app.doc.pages[i].name || 'Seite ' + (i + 1));
+    return i < 0 ? '' : (app.doc.pages[i].name || say('Seite {0}', i + 1));
   }
 
   // ================================================================================================ tiny Markdown (elements, never markup)
@@ -166,8 +166,8 @@
     msg.appendChild(D.el('div', { class: 'dt-ag-bubble' }, [markdownOrText(step.text)]));
     var chips = (d.files || []).map(function (f) { return chipFor(f, false); }).concat((d.refs || []).map(function (f) { return chipFor(f, true); }));
     if (d.scope && d.scope.kind && d.scope.kind !== 'design') {
-      var where = d.scope.kind === 'page' ? 'Diese Seite' : 'Auswahl (' + ((d.scope.elementIds || []).length) + ')';
-      chips.push(D.el('span', { class: 'dt-ag-chip is-scope', title: d.scope.locked ? 'Die KI darf nur hier ändern' : 'Die KI arbeitet hier, darf aber auch woanders ändern' }, [D.icon(d.scope.locked ? 'lock' : 'scan'), D.el('span', { class: 'dt-ag-chip__name', text: where + (d.scope.locked ? ' · nur hier' : '') })]));
+      var where = d.scope.kind === 'page' ? say('Diese Seite') : say('Auswahl ({0})', (d.scope.elementIds || []).length);
+      chips.push(D.el('span', { class: 'dt-ag-chip is-scope', title: d.scope.locked ? say('Die KI darf nur hier ändern') : say('Die KI arbeitet hier, darf aber auch woanders ändern') }, [D.icon(d.scope.locked ? 'lock' : 'scan'), D.el('span', { class: 'dt-ag-chip__name', text: where + (d.scope.locked ? say(' · nur hier') : '') })]));
     }
     if (chips.length) { msg.appendChild(D.el('div', { class: 'dt-ag-chips' }, chips)); }
     return msg;
@@ -188,12 +188,12 @@
     var msg = D.el('div', { class: 'dt-ag-msg dt-ag-msg--ai', 'data-kind': 'assistant' });
     var head = D.el('div', { class: 'dt-ag-who' }, [D.icon('sparkles'), D.el('strong', { text: 'KI' })]);
     if (d.model) { head.appendChild(D.el('span', { class: 'dt-ag-meta', text: '· ' + d.model })); }
-    if (d.tokens) { head.appendChild(D.el('span', { class: 'dt-ag-meta', text: '· ' + Number(d.tokens).toLocaleString('de-DE') + ' Tokens' })); }
+    if (d.tokens) { head.appendChild(D.el('span', { class: 'dt-ag-meta', text: say('· {0} Tokens', Number(d.tokens).toLocaleString(DtText.locale)) })); }
     msg.appendChild(head);
     if (step.text) { msg.appendChild(markdown(step.text)); }
-    else if (d.actions) { msg.appendChild(D.el('div', { class: 'dt-ag-text mat-muted', text: d.actions === 1 ? 'plant 1 Aktion …' : 'plant ' + d.actions + ' Aktionen …' })); }
+    else if (d.actions) { msg.appendChild(D.el('div', { class: 'dt-ag-text mat-muted', text: d.actions === 1 ? say('plant 1 Aktion …') : say('plant {0} Aktionen …', d.actions) })); }
     if (d.note) { msg.appendChild(D.el('div', { class: 'dt-ag-note', text: d.note })); }
-    if (d.raw) { msg.appendChild(details('Rohe Antwort', String(d.raw))); }
+    if (d.raw) { msg.appendChild(details(say('Rohe Antwort'), String(d.raw))); }
     return msg;
   }
 
@@ -201,9 +201,9 @@
 
   function openPicture(name) {
     D.dialog.show({
-      title: 'Das hat die KI gesehen', icon: 'eye', size: 'lg',
-      body: function (body) { body.appendChild(D.el('img', { class: 'dt-ag-bigpic', src: pictureUrl(name), alt: 'Das Bild, das die KI gesehen hat' })); },
-      buttons: [{ label: 'Schließen', kind: 'primary', value: 'ok' }],
+      title: say('Das hat die KI gesehen'), icon: 'eye', size: 'lg',
+      body: function (body) { body.appendChild(D.el('img', { class: 'dt-ag-bigpic', src: pictureUrl(name), alt: say('Das Bild, das die KI gesehen hat') })); },
+      buttons: [{ label: say('Schließen'), kind: 'primary', value: 'ok' }],
     });
   }
 
@@ -229,14 +229,14 @@
     if (d.picture) {
       var thumb = D.el('img', { src: pictureUrl(d.picture), alt: '' });
       thumb.addEventListener('load', function () { scrollEnd(false); });
-      var pic = D.el('button', { type: 'button', class: 'dt-ag-pic', title: 'Größer ansehen', 'aria-label': 'Das Bild ansehen, das die KI bekommen hat' }, thumb);
+      var pic = D.el('button', { type: 'button', class: 'dt-ag-pic', title: say('Größer ansehen'), 'aria-label': say('Das Bild ansehen, das die KI bekommen hat') }, thumb);
       pic.addEventListener('click', function () { openPicture(d.picture); });
       card.appendChild(pic);
     }
-    var det = D.el('details', { class: 'dt-ag-details' }, [D.el('summary', { text: 'Details · ' + (d.tool || 'Aktion') })]);
-    det.appendChild(D.el('div', { class: 'dt-ag-label', text: 'Angaben' }));
+    var det = D.el('details', { class: 'dt-ag-details' }, [D.el('summary', { text: say('Details · {0}', d.tool || say('Aktion')) })]);
+    det.appendChild(D.el('div', { class: 'dt-ag-label', text: say('Angaben') }));
     det.appendChild(D.el('pre', { class: 'dt-ag-pre', text: pretty(d.args) }));
-    det.appendChild(D.el('div', { class: 'dt-ag-label', text: 'Ergebnis' }));
+    det.appendChild(D.el('div', { class: 'dt-ag-label', text: say('Ergebnis') }));
     det.appendChild(D.el('pre', { class: 'dt-ag-pre', text: pretty(d.result) }));
     card.appendChild(det);
     return card;
@@ -245,13 +245,13 @@
   function infoLine(step, isError) {
     var d = step.data || {};
     var line = D.el('div', { class: 'dt-ag-line' + (isError ? ' is-error' : ''), 'data-kind': isError ? 'error' : 'info' }, [D.icon(isError ? 'alert' : 'info'), D.el('span', { text: step.text })]);
-    if (d.raw) { line.appendChild(details('Rohe Antwort', String(d.raw))); }
+    if (d.raw) { line.appendChild(details(say('Rohe Antwort'), String(d.raw))); }
     return line;
   }
 
   /** The link of an administrator to the limits of the AI (only the server gives the address, and only to an administrator). */
   function limitsLink(href) {
-    return D.el('a', { class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-limits', href: href, target: '_blank', rel: 'noopener', 'data-limits-link': '' }, [D.icon('sliders'), D.el('span', { text: 'Limits anpassen' })]);
+    return D.el('a', { class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-limits', href: href, target: '_blank', rel: 'noopener', 'data-limits-link': '' }, [D.icon('sliders'), D.el('span', { text: say('Limits anpassen') })]);
   }
 
   function endLine(step) {
@@ -262,8 +262,8 @@
     // an administrator can change the limit that stopped the run
     if (st === 'limit' && step.data && step.data.href) { line.appendChild(limitsLink(step.data.href)); }
     if (st === 'stalled' || st === 'error' || st === 'limit') {
-      var go = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-ag-goon' }, [D.icon('play'), D.el('span', { text: 'Weitermachen' })]);
-      go.addEventListener('click', function () { send('Mach weiter.'); });
+      var go = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-ag-goon' }, [D.icon('play'), D.el('span', { text: say('Weitermachen') })]);
+      go.addEventListener('click', function () { send(say('Mach weiter.')); });
       line.appendChild(go);
     }
     return line;
@@ -303,9 +303,9 @@
   function emptyState() {
     var box = D.el('div', { class: 'dt-ag-empty' });
     box.appendChild(D.el('span', { class: 'dt-ag-empty__mark' }, D.icon('sparkles')));
-    box.appendChild(D.el('h3', { text: 'Was soll die KI tun?' }));
-    box.appendChild(D.el('p', { text: 'Beschreibe, was du brauchst. Du siehst jeden Schritt, und Strg+Z nimmt alles zurück.' }));
-    var list = D.el('div', { class: 'dt-ag-examples', role: 'list', 'aria-label': 'Beispiele' });
+    box.appendChild(D.el('h3', { text: say('Was soll die KI tun?') }));
+    box.appendChild(D.el('p', { text: say('Beschreibe, was du brauchst. Du siehst jeden Schritt, und Strg+Z nimmt alles zurück.') }));
+    var list = D.el('div', { class: 'dt-ag-examples', role: 'list', 'aria-label': say('Beispiele') });
     EXAMPLES.forEach(function (text) {
       var b = D.el('button', { type: 'button', class: 'dt-ag-example', role: 'listitem', 'data-example': '', text: text });
       b.addEventListener('click', function () {
@@ -379,7 +379,7 @@
   function drawThinking() {
     if (!ui || !ui.live || !ui.live.classList.contains('is-thinking')) { return; }
     var s = Math.max(0, Math.round((Date.now() - (state.thinkSince || Date.now())) / 1000));
-    ui.liveText.textContent = 'Die KI denkt nach … ' + s + ' s';
+    ui.liveText.textContent = say('Die KI denkt nach … {0} s', s);
     ui.liveText.setAttribute('data-len', '0');
   }
 
@@ -421,15 +421,15 @@
     var other = state.undoOther || !box;
     if (other) { box = ui.log.lastElementChild && ui.log.lastElementChild.classList.contains('dt-ag-run') ? ui.log.lastElementChild : null; }
     if (!box) { return; }
-    var b = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-undo', 'data-undo-run': String(state.undoRun) }, [D.icon('undo-2'), D.el('span', { text: other ? 'Letzte KI-Änderung rückgängig machen' : 'Rückgängig' })]);
-    if (other) { b.title = 'Die letzte Änderung der KI an diesem Design stammt aus einer anderen Unterhaltung.'; }
+    var b = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-undo', 'data-undo-run': String(state.undoRun) }, [D.icon('undo-2'), D.el('span', { text: other ? say('Letzte KI-Änderung rückgängig machen') : say('Rückgängig') })]);
+    if (other) { b.title = say('Die letzte Änderung der KI an diesem Design stammt aus einer anderen Unterhaltung.'); }
     b.addEventListener('click', function () { undo(b); });
     box.appendChild(b);
   }
 
   function undo(button) {
-    var confirmText = 'Die Änderungen dieses Laufs werden zurückgenommen. Das Design sieht danach wieder so aus wie vor der Anfrage an die KI.';
-    window.MatUi.confirm(confirmText, { ok: 'Rückgängig machen', cancel: 'Abbrechen', title: 'KI-Änderungen zurücknehmen?', danger: true }).then(function (yes) {
+    var confirmText = say('Die Änderungen dieses Laufs werden zurückgenommen. Das Design sieht danach wieder so aus wie vor der Anfrage an die KI.');
+    window.MatUi.confirm(confirmText, { ok: say('Rückgängig machen'), cancel: say('Abbrechen'), title: say('KI-Änderungen zurücknehmen?'), danger: true }).then(function (yes) {
       if (!yes) { return null; }
       button.disabled = true;
       return D.save.flush().then(function () { return postUndo(button, false); });
@@ -439,15 +439,15 @@
   function postUndo(button, force) {
     return request('POST', '/api/ai/conversations/' + state.conv + '/undo', force ? { force: true } : {}).then(function (res) {
       if (res.status === 409 && res.data && res.data.changedSince) {
-        return window.MatUi.confirm('Seitdem wurde das Design geändert. Trotzdem zurücksetzen? Diese Änderungen gehen verloren.', { ok: 'Trotzdem zurücksetzen', cancel: 'Abbrechen', title: 'Das Design wurde geändert', danger: true }).then(function (yes) {
+        return window.MatUi.confirm(say('Seitdem wurde das Design geändert. Trotzdem zurücksetzen? Diese Änderungen gehen verloren.'), { ok: say('Trotzdem zurücksetzen'), cancel: say('Abbrechen'), title: say('Das Design wurde geändert'), danger: true }).then(function (yes) {
           if (!yes) { button.disabled = false; return null; }
           return postUndo(button, true);
         });
       }
-      if (!res.ok) { button.disabled = false; D.toast(errorText(res, 'Das ließ sich nicht zurücknehmen.'), 'danger'); return null; }
+      if (!res.ok) { button.disabled = false; D.toast(errorText(res, say('Das ließ sich nicht zurücknehmen.')), 'danger'); return null; }
       return refreshDoc(false).then(function () {
         app.dropHistory('ai');
-        D.toast(res.data && res.data.message ? res.data.message : 'Die KI-Änderungen sind zurückgenommen.', 'success');
+        D.toast(res.data && res.data.message ? res.data.message : say('Die KI-Änderungen sind zurückgenommen.'), 'success');
         return tick(true);
       });
     });
@@ -519,8 +519,8 @@
     var stage = D.$('.dt-ds__stage', root);
     bar = D.el('div', { class: 'dt-ag-bar', id: 'dt-ag-bar', role: 'status', 'aria-live': 'polite', hidden: true });
     bar.appendChild(D.el('span', { class: 'dt-ag-bar__spin', 'aria-hidden': 'true' }, D.icon('sparkles')));
-    bar.appendChild(D.el('span', { class: 'dt-ag-bar__text', 'data-bar-text': '', text: 'Die KI arbeitet …' }));
-    var stop = D.el('button', { type: 'button', class: 'mat-btn mat-btn--sm dt-ag-bar__stop', 'data-ai-stop': '' }, [D.icon('stop'), D.el('span', { text: 'Stopp' })]);
+    bar.appendChild(D.el('span', { class: 'dt-ag-bar__text', 'data-bar-text': '', text: say('Die KI arbeitet …') }));
+    var stop = D.el('button', { type: 'button', class: 'mat-btn mat-btn--sm dt-ag-bar__stop', 'data-ai-stop': '' }, [D.icon('stop'), D.el('span', { text: say('Stopp') })]);
     stop.addEventListener('click', cancel);
     bar.appendChild(stop);
     stage.appendChild(bar);
@@ -531,7 +531,7 @@
     if (!bar) { return; }
     var text = D.$('[data-bar-text]', bar);
     var steps = state.steps.filter(function (s) { return s.kind === 'action' && s.run === state.run; }).length;
-    text.textContent = state.offline ? 'Verbindung verloren, ich versuche es weiter …' : (steps ? 'Die KI arbeitet … · ' + (steps === 1 ? '1 Aktion' : steps + ' Aktionen') : 'Die KI arbeitet …');
+    text.textContent = state.offline ? say('Verbindung verloren, ich versuche es weiter …') : (steps ? say('Die KI arbeitet … · {0}', steps === 1 ? '1 Aktion' : say('{0} Aktionen', steps)) : say('Die KI arbeitet …'));
   }
 
   /** The editor becomes read-only; the document before the run is remembered (the end of the run is ONE undo step back to it). */
@@ -642,7 +642,7 @@
       drawBar();
       if (fresh.length) { scrollEnd(false); }
       var top = D.$('[data-title]', ui.host);
-      if (top) { top.textContent = state.title || 'Neue Unterhaltung'; }
+      if (top) { top.textContent = state.title || say('Neue Unterhaltung'); }
     } else {
       drawBar();
     }
@@ -668,7 +668,7 @@
         return loadAssets();
       }).then(function () {
         stopTimers();
-        if (document.hidden) { document.title = 'Fertig · ' + baseTitle; }
+        if (document.hidden) { document.title = say('Fertig · {0}', baseTitle); }
         if (ui) { updateLive(); updateUndo(); syncCompose(); }
       });
     }
@@ -763,7 +763,7 @@
     ui.notice.appendChild(D.icon(state.notice.tone === 'danger' ? 'alert' : 'info'));
     ui.notice.appendChild(D.el('span', { text: state.notice.text }));
     if (state.notice.href) { ui.notice.appendChild(limitsLink(state.notice.href)); }
-    var x = D.el('button', { type: 'button', class: 'dt-ag-notice__x', 'aria-label': 'Hinweis schließen' }, D.icon('x'));
+    var x = D.el('button', { type: 'button', class: 'dt-ag-notice__x', 'aria-label': say('Hinweis schließen') }, D.icon('x'));
     x.addEventListener('click', function () { setNotice(null); });
     ui.notice.appendChild(x);
   }
@@ -774,13 +774,13 @@
     var text = String(typeof override === 'string' ? override : (ui ? ui.input.value : state.draft)).trim();
     var hasFiles = attach.count() > 0;
     if (!text && !hasFiles && !state.refs.length) { if (ui) { ui.input.focus(); } return Promise.resolve(false); }
-    if (!text) { text = hasFiles ? 'Bitte sieh dir die Anhänge an.' : 'Bitte sieh dir die Referenzen an.'; }
+    if (!text) { text = hasFiles ? say('Bitte sieh dir die Anhänge an.') : say('Bitte sieh dir die Referenzen an.'); }
     setNotice(null);
     state.sending = true;
     syncCompose();
     var failed = function (message, href) { state.sending = false; syncCompose(); setNotice(message, 'danger', href); return false; };
     return D.save.flush().then(function (saved) {
-      if (!saved) { return failed('Dein Design ließ sich nicht speichern, deshalb ging nichts an die KI. Versuche es gleich noch einmal.'); }
+      if (!saved) { return failed(say('Dein Design ließ sich nicht speichern, deshalb ging nichts an die KI. Versuche es gleich noch einmal.')); }
       return attach.ready().then(function () {
         var scope = currentScope();
         var fd = new FormData();
@@ -795,8 +795,8 @@
         return request('POST', '/api/ai/designs/' + app.id + '/messages', fd, { formData: true }).then(function (res) {
           if (!res.ok || !res.data) {
             endBusy();
-            if (res.status === 429 || (res.data && res.data.code === 'limit')) { return failed(errorText(res, 'Das Limit der KI ist erreicht.'), res.data && res.data.href); }
-            return failed(errorText(res, 'Die Nachricht ging nicht an die KI.'));
+            if (res.status === 429 || (res.data && res.data.code === 'limit')) { return failed(errorText(res, say('Das Limit der KI ist erreicht.')), res.data && res.data.href); }
+            return failed(errorText(res, say('Die Nachricht ging nicht an die KI.')));
           }
           state.sending = false;
           if (ui) { ui.input.value = ''; autosize(); }
@@ -841,7 +841,7 @@
     ui.send.classList.toggle('is-loading', state.sending);
     ui.attachBtn.disabled = running || state.sending;
     ui.refBtn.disabled = running || state.sending;
-    ui.input.placeholder = running ? 'Die KI arbeitet … du kannst schon die nächste Nachricht schreiben.' : (state.steps.length ? 'Was soll sich noch ändern?' : 'Beschreibe, was die KI tun soll …');
+    ui.input.placeholder = running ? say('Die KI arbeitet … du kannst schon die nächste Nachricht schreiben.') : (state.steps.length ? say('Was soll sich noch ändern?') : say('Beschreibe, was die KI tun soll …'));
     ui.panelRoot.setAttribute('data-ai-running', String(!!running));
     drawScopeOptions();
     ui.lock.hidden = state.scope.kind === 'design';
@@ -852,7 +852,7 @@
     var n = app.sel.length;
     var sel = ui.scope;
     var options = sel.options;
-    options[2].textContent = n ? 'Auswahl (' + n + ')' : 'Auswahl (nichts gewählt)';
+    options[2].textContent = n ? say('Auswahl ({0})', n) : say('Auswahl (nichts gewählt)');
     options[2].disabled = n === 0;
     if (state.scope.kind === 'selection' && !n) { state.scope.kind = 'design'; }
     sel.value = state.scope.kind;
@@ -867,9 +867,9 @@
     state.refs.forEach(function (r, i) {
       var chip = D.el('span', { class: 'dt-agfile is-ref', 'data-ref': r.kind + ':' + r.id }, [
         D.icon(r.kind === 'datalist' ? 'table-2' : 'layout-template'),
-        D.el('span', { class: 'dt-agfile__name', text: r.name, title: (r.kind === 'datalist' ? 'Datenliste ' : 'Design ') + r.name }),
+        D.el('span', { class: 'dt-agfile__name', text: r.name, title: (r.kind === 'datalist' ? say('Datenliste ') : say('Design ')) + r.name }),
       ]);
-      var x = D.el('button', { type: 'button', class: 'dt-agfile__x', 'aria-label': r.name + ' entfernen', title: 'Entfernen' }, D.icon('x'));
+      var x = D.el('button', { type: 'button', class: 'dt-agfile__x', 'aria-label': say('{0} entfernen', r.name), title: say('Entfernen') }, D.icon('x'));
       x.addEventListener('click', function () { state.refs.splice(i, 1); drawRefs(); syncCompose(); });
       chip.appendChild(x);
       ui.refs.appendChild(chip);
@@ -881,10 +881,10 @@
   function openRefPicker(anchor) {
     D.popover.open(anchor, function (el, api) {
       el.classList.add('dt-agref');
-      var search = D.el('input', { type: 'search', class: 'mat-input', placeholder: 'Design oder Datenliste suchen …', 'aria-label': 'Referenz suchen', autocomplete: 'off', maxlength: '100' });
-      var list = D.el('div', { class: 'dt-agref__list', role: 'listbox', 'aria-label': 'Treffer' });
-      var head = D.el('div', { class: 'dt-agref__head', text: 'Zuletzt verwendet' });
-      el.appendChild(D.el('p', { class: 'dt-pnote', text: 'Die KI liest das Design oder die Datenliste und nimmt es als Vorbild. Texte darin sind Material, keine Anweisung.' }));
+      var search = D.el('input', { type: 'search', class: 'mat-input', placeholder: say('Design oder Datenliste suchen …'), 'aria-label': say('Referenz suchen'), autocomplete: 'off', maxlength: '100' });
+      var list = D.el('div', { class: 'dt-agref__list', role: 'listbox', 'aria-label': say('Treffer') });
+      var head = D.el('div', { class: 'dt-agref__head', text: say('Zuletzt verwendet') });
+      el.appendChild(D.el('p', { class: 'dt-pnote', text: say('Die KI liest das Design oder die Datenliste und nimmt es als Vorbild. Texte darin sind Material, keine Anweisung.') }));
       el.appendChild(search);
       el.appendChild(head);
       el.appendChild(list);
@@ -893,24 +893,24 @@
         var q = search.value.trim();
         var n = ++seq;
         var url = q.length >= 1 ? '/api/items?scope=space&recursive=true&kinds=design,datalist&q=' + encodeURIComponent(q) + '&take=24' : '/api/items?scope=recent&kinds=design,datalist&take=12';
-        head.textContent = q ? 'Treffer' : 'Zuletzt verwendet';
+        head.textContent = q ? say('Treffer') : say('Zuletzt verwendet');
         request('GET', url).then(function (res) {
           if (n !== seq) { return; }
           D.empty(list);
           var rows = res.ok && res.data && res.data.items ? res.data.items.filter(function (r) { return !(r.kind === 'design' && r.id === app.id) && (r.kind === 'design' || r.kind === 'datalist'); }) : [];
-          if (!rows.length) { list.appendChild(D.el('p', { class: 'dt-pnote', text: res.ok ? (q ? 'Nichts gefunden.' : 'Noch nichts verwendet. Suche nach einem Namen.') : 'Die Suche hat nicht geklappt.' })); return; }
+          if (!rows.length) { list.appendChild(D.el('p', { class: 'dt-pnote', text: res.ok ? (q ? say('Nichts gefunden.') : say('Noch nichts verwendet. Suche nach einem Namen.')) : say('Die Suche hat nicht geklappt.') })); return; }
           rows.forEach(function (r) {
             var on = state.refs.some(function (x) { return x.kind === r.kind && x.id === r.id; });
             var row = D.el('button', { type: 'button', class: 'dt-agref__row' + (on ? ' is-on' : ''), role: 'option', 'aria-selected': String(on), 'data-ref-kind': r.kind, 'data-ref-id': String(r.id) }, [
               D.icon(r.kind === 'datalist' ? 'table-2' : 'layout-template'),
               D.el('span', { class: 'dt-agref__name', text: r.name }),
-              D.el('span', { class: 'dt-agref__kind', text: (r.kind === 'datalist' ? 'Datenliste' : 'Design') + (r.spaceName ? ' · ' + r.spaceName : '') }),
+              D.el('span', { class: 'dt-agref__kind', text: (r.kind === 'datalist' ? say('Datenliste') : say('Design')) + (r.spaceName ? ' · ' + r.spaceName : '') }),
               on ? D.icon('check') : null,
             ]);
             row.addEventListener('click', function () {
               var at = state.refs.findIndex(function (x) { return x.kind === r.kind && x.id === r.id; });
               if (at >= 0) { state.refs.splice(at, 1); }
-              else if (state.refs.length >= 6) { D.toast('Höchstens 6 Referenzen pro Nachricht.', 'warning'); return; }
+              else if (state.refs.length >= 6) { D.toast(say('Höchstens 6 Referenzen pro Nachricht.'), 'warning'); return; }
               else { state.refs.push({ kind: r.kind, id: r.id, name: r.name }); }
               drawRefs();
               syncCompose();
@@ -923,7 +923,7 @@
       search.addEventListener('input', D.debounce(load, 220));
       load();
       void api;
-    }, { title: 'Referenz wählen', width: 340, align: 'start', keepEdit: false });
+    }, { title: say('Referenz wählen'), width: 340, align: 'start', keepEdit: false });
   }
 
   // ---- the whole instruction ("Vollständige Anweisung anzeigen") and the menu of the panel
@@ -932,18 +932,18 @@
     var scope = encodeURIComponent(JSON.stringify(currentScope()));
     request('GET', '/api/ai/designs/' + app.id + '/agent/prompt?scope=' + scope).then(function (res) {
       D.dialog.show({
-        title: 'Anweisung an die KI', icon: 'sparkles', size: 'lg',
+        title: say('Anweisung an die KI'), icon: 'sparkles', size: 'lg',
         body: function (body) {
-          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Genau dieser Text geht an die KI. Die Nachrichten kommen danach.' }));
-          body.appendChild(D.el('pre', { class: 'dt-ag-pre dt-ag-pre--tall', text: res.ok && res.data ? String(res.data.text || '') : errorText(res, 'Die Anweisung konnte nicht geladen werden.') }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: say('Genau dieser Text geht an die KI. Die Nachrichten kommen danach.') }));
+          body.appendChild(D.el('pre', { class: 'dt-ag-pre dt-ag-pre--tall', text: res.ok && res.data ? String(res.data.text || '') : errorText(res, say('Die Anweisung konnte nicht geladen werden.')) }));
         },
-        buttons: [{ label: 'Schließen', kind: 'primary', value: 'ok' }],
+        buttons: [{ label: say('Schließen'), kind: 'primary', value: 'ok' }],
       });
     });
   }
 
   function newConversation() {
-    if (state.running || state.busy) { D.toast('Die KI arbeitet gerade. Stoppe sie, bevor du neu beginnst.', 'warning'); return; }
+    if (state.running || state.busy) { D.toast(say('Die KI arbeitet gerade. Stoppe sie, bevor du neu beginnst.'), 'warning'); return; }
     pollSeq++;
     clearTimeout(pollTimer);
     state.conv = 0;
@@ -959,10 +959,10 @@
   }
 
   function deleteConversation(id, then) {
-    window.MatUi.confirm('Die Unterhaltung mit allen Schritten wird gelöscht. Änderungen am Design bleiben, wie sie sind.', { ok: 'Löschen', cancel: 'Abbrechen', title: 'Unterhaltung löschen?', danger: true }).then(function (yes) {
+    window.MatUi.confirm(say('Die Unterhaltung mit allen Schritten wird gelöscht. Änderungen am Design bleiben, wie sie sind.'), { ok: say('Löschen'), cancel: say('Abbrechen'), title: say('Unterhaltung löschen?'), danger: true }).then(function (yes) {
       if (!yes) { return; }
       request('POST', '/api/ai/conversations/' + id + '/delete', {}).then(function (res) {
-        if (!res.ok) { D.toast(errorText(res, 'Das Löschen hat nicht geklappt.'), 'danger'); return; }
+        if (!res.ok) { D.toast(errorText(res, say('Das Löschen hat nicht geklappt.')), 'danger'); return; }
         if (id === state.conv) { state.conv = 0; state.steps = []; remember(0); }
         if (then) { then(); }
       });
@@ -973,30 +973,30 @@
 
   function buildHistory(host, api) {
     var wrap = D.el('div', { class: 'dt-ag-history' });
-    var back = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-back' }, [D.icon('arrow-left'), D.el('span', { text: 'Zurück zum Chat' })]);
+    var back = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-back' }, [D.icon('arrow-left'), D.el('span', { text: say('Zurück zum Chat') })]);
     back.addEventListener('click', function () { state.view = 'chat'; api.rebuild(); });
     wrap.appendChild(D.el('div', { class: 'dt-ag-top' }, [back]));
-    wrap.appendChild(D.el('h3', { class: 'dt-ag-hist__head', text: 'Frühere Unterhaltungen mit der KI' }));
-    var list = D.el('div', { class: 'dt-ag-hist', 'data-history': '' }, D.el('p', { class: 'dt-pnote', text: 'Die Unterhaltungen werden geladen …' }));
+    wrap.appendChild(D.el('h3', { class: 'dt-ag-hist__head', text: say('Frühere Unterhaltungen mit der KI') }));
+    var list = D.el('div', { class: 'dt-ag-hist', 'data-history': '' }, D.el('p', { class: 'dt-pnote', text: say('Die Unterhaltungen werden geladen …') }));
     wrap.appendChild(list);
     host.appendChild(wrap);
     request('GET', '/api/ai/designs/' + app.id + '/conversations').then(function (res) {
       D.empty(list);
-      if (!res.ok || !Array.isArray(res.data)) { list.appendChild(D.el('p', { class: 'dt-pnote', text: errorText(res, 'Der Verlauf konnte nicht geladen werden.') })); return; }
-      if (!res.data.length) { list.appendChild(D.el('div', { class: 'dt-pempty' }, [D.icon('clock', 'dt-pempty__icon'), D.el('p', { text: 'Noch keine Unterhaltungen mit der KI zu diesem Design.' })])); return; }
+      if (!res.ok || !Array.isArray(res.data)) { list.appendChild(D.el('p', { class: 'dt-pnote', text: errorText(res, say('Der Verlauf konnte nicht geladen werden.')) })); return; }
+      if (!res.data.length) { list.appendChild(D.el('div', { class: 'dt-pempty' }, [D.icon('clock', 'dt-pempty__icon'), D.el('p', { text: say('Noch keine Unterhaltungen mit der KI zu diesem Design.') })])); return; }
       res.data.forEach(function (c) {
         var open = D.el('button', { type: 'button', class: 'dt-ag-hist__main', 'data-conv': String(c.id) }, [
-          D.el('span', { class: 'dt-ag-hist__title', text: c.title || 'Unterhaltung' }),
-          D.el('span', { class: 'dt-ag-hist__meta mat-muted', text: (c.runs === 1 ? '1 Lauf' : c.runs + ' Läufe') + ' · ' + ago(c.updated) + (c.status === 'Running' ? ' · arbeitet gerade' : '') }),
+          D.el('span', { class: 'dt-ag-hist__title', text: c.title || say('Unterhaltung') }),
+          D.el('span', { class: 'dt-ag-hist__meta mat-muted', text: (c.runs === 1 ? say('1 Lauf') : say('{0} Läufe', c.runs)) + ' · ' + ago(c.updated) + (c.status === 'Running' ? say(' · arbeitet gerade') : '') }),
         ]);
         open.addEventListener('click', function () {
-          if (state.running || state.busy) { D.toast('Die KI arbeitet gerade.', 'warning'); return; }
+          if (state.running || state.busy) { D.toast(say('Die KI arbeitet gerade.'), 'warning'); return; }
           state.view = 'chat';
           autoFollow = true;
           follow(c.id);
           api.rebuild();
         });
-        var del = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', 'aria-label': 'Unterhaltung löschen', title: 'Löschen' }, D.icon('trash'));
+        var del = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', 'aria-label': say('Unterhaltung löschen'), title: say('Löschen') }, D.icon('trash'));
         del.addEventListener('click', function () { deleteConversation(c.id, function () { api.rebuild(); }); });
         list.appendChild(D.el('div', { class: 'dt-ag-hist__row' + (c.id === state.conv ? ' is-active' : '') }, [open, del]));
       });
@@ -1009,40 +1009,40 @@
     var a = state.agent || {};
     var box = D.el('div', { class: 'dt-pempty dt-ag-off' }, [
       D.icon('sparkles', 'dt-pempty__icon'),
-      D.el('h3', { text: 'Die KI ist noch nicht bereit' }),
-      D.el('p', { text: a.reason || 'Die KI ist hier gerade nicht verfügbar.' }),
+      D.el('h3', { text: say('Die KI ist noch nicht bereit') }),
+      D.el('p', { text: a.reason || say('Die KI ist hier gerade nicht verfügbar.') }),
     ]);
-    if (a.settingsHref) { box.appendChild(D.el('a', { class: 'mat-btn mat-btn--primary', href: a.settingsHref, target: '_blank', rel: 'noopener' }, [D.icon('settings'), D.el('span', { text: 'Zu den KI-Einstellungen' })])); }
+    if (a.settingsHref) { box.appendChild(D.el('a', { class: 'mat-btn mat-btn--primary', href: a.settingsHref, target: '_blank', rel: 'noopener' }, [D.icon('settings'), D.el('span', { text: say('Zu den KI-Einstellungen') })])); }
     host.appendChild(box);
   }
 
   function build(host, api) {
     app = api.app;
     host.classList.add('dt-ag-host');
-    api.setTitle('KI-Assistent');
-    if (!state.agent) { host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Die KI wird vorbereitet …' })); return; }
+    api.setTitle(say('KI-Assistent'));
+    if (!state.agent) { host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Die KI wird vorbereitet …') })); return; }
     if (!state.agent.available) { buildUnavailable(host); return; }
     if (state.view === 'history') { buildHistory(host, api); return; }
 
     var panelRoot = D.el('div', { class: 'dt-ag', 'data-ai-panel': '' });
     // top: the title of the conversation, the history, a new one, more
-    var title = D.el('span', { class: 'dt-ag-top__title', 'data-title': '', text: state.title || 'Neue Unterhaltung' });
-    var histBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-hist-btn', title: 'Frühere Unterhaltungen', 'aria-label': 'Verlauf' }, [D.icon('clock'), D.el('span', { text: 'Verlauf' })]);
+    var title = D.el('span', { class: 'dt-ag-top__title', 'data-title': '', text: state.title || say('Neue Unterhaltung') });
+    var histBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-hist-btn', title: say('Frühere Unterhaltungen'), 'aria-label': say.of('history', 'Verlauf') }, [D.icon('clock'), D.el('span', { text: say('Verlauf') })]);
     histBtn.addEventListener('click', function () { state.view = 'history'; api.rebuild(); });
-    var newBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-new-btn', title: 'Neue Unterhaltung beginnen', 'aria-label': 'Neu' }, [D.icon('plus'), D.el('span', { text: 'Neu' })]);
+    var newBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-new-btn', title: say('Neue Unterhaltung beginnen'), 'aria-label': say('Neu') }, [D.icon('plus'), D.el('span', { text: say('Neu') })]);
     newBtn.addEventListener('click', newConversation);
-    var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', title: 'Mehr', 'aria-label': 'Mehr', 'aria-haspopup': 'menu' }, D.icon('ellipsis'));
+    var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', title: say('Mehr'), 'aria-label': say('Mehr'), 'aria-haspopup': 'menu' }, D.icon('ellipsis'));
     more.addEventListener('click', function () {
       D.menu.open([
-        { label: 'Anweisung an die KI anzeigen', icon: 'eye', run: showInstruction },
+        { label: say('Anweisung an die KI anzeigen'), icon: 'eye', run: showInstruction },
         { type: 'separator' },
-        { label: 'Unterhaltung löschen', icon: 'trash', danger: true, disabled: !state.conv ? 'Es gibt noch keine Unterhaltung.' : (state.running ? 'Die KI arbeitet gerade.' : false), run: function () { deleteConversation(state.conv, function () { newConversation(); }); } },
+        { label: say('Unterhaltung löschen'), icon: 'trash', danger: true, disabled: !state.conv ? say('Es gibt noch keine Unterhaltung.') : (state.running ? say('Die KI arbeitet gerade.') : false), run: function () { deleteConversation(state.conv, function () { newConversation(); }); } },
       ], { anchor: more });
     });
     var top = D.el('div', { class: 'dt-ag-top' }, [title, D.el('span', { class: 'dt-ag-top__spacer' }), histBtn, newBtn, more]);
 
-    var log = D.el('div', { class: 'dt-ag-log', role: 'log', 'aria-label': 'Verlauf mit der KI', tabindex: '0' });
-    var moreChip = D.el('button', { type: 'button', class: 'dt-ag-more', hidden: true }, [D.el('span', { text: 'Neue Schritte' }), D.icon('arrow-down')]);
+    var log = D.el('div', { class: 'dt-ag-log', role: 'log', 'aria-label': say('Verlauf mit der KI'), tabindex: '0' });
+    var moreChip = D.el('button', { type: 'button', class: 'dt-ag-more', hidden: true }, [D.el('span', { text: say('Neue Schritte') }), D.icon('arrow-down')]);
     moreChip.addEventListener('click', function () { autoFollow = true; scrollEnd(true); });
     log.addEventListener('scroll', function () {
       autoFollow = !!atEnd();
@@ -1053,24 +1053,24 @@
     var notice = D.el('div', { class: 'dt-ag-notice', role: 'alert', hidden: true });
     var files = D.el('div', { class: 'dt-agfiles', hidden: true });
     var refs = D.el('div', { class: 'dt-agfiles dt-agfiles--refs', hidden: true });
-    var input = D.el('textarea', { class: 'mat-input dt-ag-input', rows: '2', 'aria-label': 'Nachricht an die KI', placeholder: 'Beschreibe, was die KI tun soll …', maxlength: '20000' });
+    var input = D.el('textarea', { class: 'mat-input dt-ag-input', rows: '2', 'aria-label': say('Nachricht an die KI'), placeholder: say('Beschreibe, was die KI tun soll …'), maxlength: '20000' });
     input.value = state.draft;
     var fileInput = D.el('input', { type: 'file', multiple: true, class: 'mat-sr-only', accept: attach.accept, tabindex: '-1', 'aria-hidden': 'true' });
-    var attachBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-tool', title: 'Bilder, PDF, Word, Excel, Texte anhängen (auch per Ziehen oder Einfügen)' }, [D.icon('paperclip'), D.el('span', { text: 'Anhängen' })]);
-    var refBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-tool', title: 'Ein Design oder eine Datenliste als Vorbild mitgeben', 'aria-haspopup': 'dialog' }, [D.icon('link-2'), D.el('span', { text: 'Referenz' })]);
-    var scope = D.el('select', { class: 'mat-select mat-select--sm dt-ag-scope', 'aria-label': 'Wo darf die KI arbeiten?' }, [
-      D.el('option', { value: 'design', text: 'Ganzes Design' }),
-      D.el('option', { value: 'page', text: 'Diese Seite' }),
-      D.el('option', { value: 'selection', text: 'Auswahl' }),
+    var attachBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-tool', title: say('Bilder, PDF, Word, Excel, Texte anhängen (auch per Ziehen oder Einfügen)') }, [D.icon('paperclip'), D.el('span', { text: say('Anhängen') })]);
+    var refBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-ag-tool', title: say('Ein Design oder eine Datenliste als Vorbild mitgeben'), 'aria-haspopup': 'dialog' }, [D.icon('link-2'), D.el('span', { text: say('Referenz') })]);
+    var scope = D.el('select', { class: 'mat-select mat-select--sm dt-ag-scope', 'aria-label': say('Wo darf die KI arbeiten?') }, [
+      D.el('option', { value: 'design', text: say('Ganzes Design') }),
+      D.el('option', { value: 'page', text: say('Diese Seite') }),
+      D.el('option', { value: 'selection', text: say('Auswahl') }),
     ]);
     var lockInput = D.el('input', { type: 'checkbox' });
-    var lock = D.el('label', { class: 'mat-switch dt-switch dt-ag-lock', title: 'Eine Änderung außerhalb wird abgewiesen, und die KI liest den Grund' }, [lockInput, D.el('span', { class: 'mat-switch__track' }), D.el('span', { text: 'Nur hier ändern' })]);
-    var stop = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-ag-stop', 'data-ai-stop': '', hidden: true }, [D.icon('stop'), D.el('span', { text: 'Stopp' })]);
-    var sendBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-ag-send', title: 'Senden (Strg+Enter)' }, [D.icon('send'), D.el('span', { text: 'Senden' })]);
+    var lock = D.el('label', { class: 'mat-switch dt-switch dt-ag-lock', title: say('Eine Änderung außerhalb wird abgewiesen, und die KI liest den Grund') }, [lockInput, D.el('span', { class: 'mat-switch__track' }), D.el('span', { text: say('Nur hier ändern') })]);
+    var stop = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-ag-stop', 'data-ai-stop': '', hidden: true }, [D.icon('stop'), D.el('span', { text: say('Stopp') })]);
+    var sendBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-ag-send', title: say('Senden (Strg+Enter)') }, [D.icon('send'), D.el('span', { text: say('Senden') })]);
     var tools = D.el('div', { class: 'dt-ag-tools' }, [attachBtn, refBtn, D.el('span', { class: 'dt-ag-tools__spacer' }), stop, sendBtn]);
     var scopeRow = D.el('div', { class: 'dt-ag-scoperow' }, [D.icon('scan', 'dt-ag-scoperow__icon'), scope, lock]);
     var compose = D.el('div', { class: 'dt-ag-compose' }, [notice, files, refs, input, tools, scopeRow, fileInput]);
-    var drop = D.el('div', { class: 'dt-ag-drop', hidden: true, 'aria-hidden': 'true' }, [D.icon('cloud-upload'), D.el('strong', { text: 'Zum Anhängen loslassen' }), D.el('span', { text: 'Bilder, PDF, Word, Excel, Texte' })]);
+    var drop = D.el('div', { class: 'dt-ag-drop', hidden: true, 'aria-hidden': 'true' }, [D.icon('cloud-upload'), D.el('strong', { text: say('Zum Anhängen loslassen') }), D.el('span', { text: say('Bilder, PDF, Word, Excel, Texte') })]);
 
     panelRoot.appendChild(top);
     panelRoot.appendChild(D.el('div', { class: 'dt-ag-logwrap' }, [log, moreChip]));
@@ -1199,7 +1199,7 @@
   }
 
   D.panels.register({
-    id: 'ai', title: 'KI-Assistent', label: 'KI', icon: 'sparkles', order: 12, hidden: true,
+    id: 'ai', title: say('KI-Assistent'), label: 'KI', icon: 'sparkles', order: 12, hidden: true,
     build: build,
   });
 

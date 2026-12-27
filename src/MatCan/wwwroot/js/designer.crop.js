@@ -222,16 +222,16 @@
   function toolbar(c) {
     var s = session;
     var out = [];
-    out.push(D.el('span', { class: 'dt-tb__title' }, [D.icon('crop'), D.el('span', { text: 'Zuschneiden' })]));
+    out.push(D.el('span', { class: 'dt-tb__title' }, [D.icon('crop'), D.el('span', { text: say('Zuschneiden') })]));
     out.push('sep');
-    var slider = D.ui.slider({ min: 100, max: MAX_ZOOM * 100, step: 1, value: zoomPercent(s), suffix: '%', label: 'Bild vergrößern', onInput: function (v) { zoomTo(v / 100); } });
-    var zoomBox = D.el('div', { class: 'dt-tb__zoom', role: 'group', 'aria-label': 'Bildausschnitt vergrößern' }, [D.icon('zoom-out'), slider.el, D.icon('zoom-in')]);
+    var slider = D.ui.slider({ min: 100, max: MAX_ZOOM * 100, step: 1, value: zoomPercent(s), suffix: '%', label: say('Bild vergrößern'), onInput: function (v) { zoomTo(v / 100); } });
+    var zoomBox = D.el('div', { class: 'dt-tb__zoom', role: 'group', 'aria-label': say('Bildausschnitt vergrößern') }, [D.icon('zoom-out'), slider.el, D.icon('zoom-in')]);
     s.onChange = function () { slider.set(zoomPercent(s)); };
     out.push(zoomBox);
     out.push('sep');
-    out.push(c.button({ icon: 'rotate-ccw', text: 'Zurücksetzen', label: 'Zurücksetzen', title: 'Auf den Ausschnitt von vorher zurück', always: true, onClick: function () { s.I = D.clone(s.start.I); s.W = D.clone(s.start.W); draw(); } }));
-    out.push(c.button({ text: 'Abbrechen', label: 'Abbrechen', title: 'Esc', always: true, cls: 'dt-tb--keeptext', onClick: function () { finish(false); } }));
-    out.push(c.button({ text: 'Fertig', label: 'Fertig', title: 'Enter', always: true, cls: 'dt-tb--accent dt-tb--sticky', onClick: function () { finish(true); } }));
+    out.push(c.button({ icon: 'rotate-ccw', text: say('Zurücksetzen'), label: say('Zurücksetzen'), title: say('Auf den Ausschnitt von vorher zurück'), always: true, onClick: function () { s.I = D.clone(s.start.I); s.W = D.clone(s.start.W); draw(); } }));
+    out.push(c.button({ text: say('Abbrechen'), label: say('Abbrechen'), title: 'Esc', always: true, cls: 'dt-tb--keeptext', onClick: function () { finish(false); } }));
+    out.push(c.button({ text: say('Fertig'), label: say('Fertig'), title: 'Enter', always: true, cls: 'dt-tb--accent dt-tb--sticky', onClick: function () { finish(true); } }));
     return out;
   }
 
@@ -257,16 +257,16 @@
     var e = app.element(id);
     if (!app.editable() || !e || e.type !== 'image' || e.locked) { return Promise.resolve(false); }
     if (!e.source || !e.source.asset) {
-      D.toast(e.source && e.source.field ? 'Ein Bild aus einem Feld lässt sich nicht zuschneiden: Jedes Bild der Datenliste ist anders groß.' : 'Wähle zuerst ein Bild für den Rahmen.', 'warning');
+      D.toast(e.source && e.source.field ? say('Ein Bild aus einem Feld lässt sich nicht zuschneiden: Jedes Bild der Datenliste ist anders groß.') : say('Wähle zuerst ein Bild für den Rahmen.'), 'warning');
       return Promise.resolve(false);
     }
     if (app.editing && app.editing.commit) { app.editing.commit(); }
     return natural(e).then(function (nat) {
-      if (!nat) { D.toast('Das Bild konnte nicht geladen werden.', 'danger'); return false; }
+      if (!nat) { D.toast(say('Das Bild konnte nicht geladen werden.'), 'danger'); return false; }
       var e2 = app.element(id);
       if (!e2 || session) { return false; }
       var geo = initial(e2, nat);
-      var layer = D.svg('svg', { class: 'dt-cropui', 'aria-label': 'Zuschneiden', role: 'application' });
+      var layer = D.svg('svg', { class: 'dt-cropui', 'aria-label': say('Zuschneiden'), role: 'application' });
       document.getElementById('dt-sheet').appendChild(layer);
       session = { id: id, nat: nat, n: Date.now(), url: app.assetUrl(e2.source.asset) || '', layer: layer, I: geo.I, W: geo.W, start: { I: D.clone(geo.I), W: D.clone(geo.W) }, onChange: null };
       layer.addEventListener('pointerdown', onLayerDown);

@@ -56,6 +56,9 @@
   // Constants and small helpers
   // ------------------------------------------------------------------------------------------------------------
 
+  /** The words of the page (dt-text.js); the tools that run the engine alone have none. */
+  const say = global.say || ((text, ...values) => text.replace(/\{(\d+)\}/g, (all, i) => (values[i] === undefined ? all : String(values[i]))));
+
   const SVG_NS = 'http://www.w3.org/2000/svg';
   const XLINK_NS = 'http://www.w3.org/1999/xlink';
   const XML_NS = 'http://www.w3.org/XML/1998/namespace';
@@ -1534,12 +1537,12 @@
   function qrEncode(value, ecc) {
     const level = oneOf(ecc, ['L', 'M', 'Q', 'H'], 'M');
     const bytes = utf8Bytes(String(value === null || value === undefined ? '' : value));
-    if (bytes.length === 0) return { ok: false, reason: 'QR-Code: Inhalt fehlt' };
+    if (bytes.length === 0) return { ok: false, reason: say('QR-Code: Inhalt fehlt') };
     let version = 0;
     for (let v = 1; v <= 40; v++) {
       if (4 + (v < 10 ? 8 : 16) + bytes.length * 8 <= qrDataCodewords(v, level) * 8) { version = v; break; }
     }
-    if (!version) return { ok: false, reason: 'QR-Code: Inhalt ist zu lang' };
+    if (!version) return { ok: false, reason: say('QR-Code: Inhalt ist zu lang') };
     const size = version * 4 + 17;
 
     // 1. Data bits: mode 0100, character count, bytes, terminator, padding.
@@ -1758,9 +1761,9 @@
       const n = format === 'ean13' ? 13 : 8;
       const label = format === 'ean13' ? 'EAN-13' : 'EAN-8';
       const digits = text.replace(/\s+/g, '');
-      if (!/^\d+$/.test(digits) || (digits.length !== n && digits.length !== n - 1)) return { ok: false, reason: label + ' braucht ' + (n - 1) + ' oder ' + n + ' Ziffern' };
+      if (!/^\d+$/.test(digits) || (digits.length !== n && digits.length !== n - 1)) return { ok: false, reason: say('{0} braucht {1} oder {2} Ziffern', label, n - 1, n) };
       const check = eanCheckDigit(digits.slice(0, n - 1));
-      if (digits.length === n && Number(digits[n - 1]) !== check) return { ok: false, reason: label + ': Prüfziffer stimmt nicht (richtig wäre ' + check + ')' };
+      if (digits.length === n && Number(digits[n - 1]) !== check) return { ok: false, reason: say('{0}: Prüfziffer stimmt nicht (richtig wäre {1})', label, check) };
       const full = digits.slice(0, n - 1) + check;
       const half = n === 13 ? 6 : 4;
       const bits = [1, 0, 1];
@@ -1779,8 +1782,8 @@
       return { ok: true, format, text: full, bars: bits, guards };
     }
     // Code 128: code set B, code set C for runs of four or more digits.
-    if (text === '') return { ok: false, reason: 'Code 128: kein Wert' };
-    if (!/^[\x20-\x7e]+$/.test(text)) return { ok: false, reason: 'Code 128: nur druckbare ASCII-Zeichen' };
+    if (text === '') return { ok: false, reason: say('Code 128: kein Wert') };
+    if (!/^[\x20-\x7e]+$/.test(text)) return { ok: false, reason: say('Code 128: nur druckbare ASCII-Zeichen') };
     const values = [];
     let set = null;
     let i = 0;
@@ -2122,7 +2125,7 @@
     return source && source.asset ? source.asset : '';
   }
 
-  const FRAME_LABEL = 'Bild hierher ziehen';
+  const FRAME_LABEL = say('Bild hierher ziehen');
 
   function boxOf(e) { return { x: e.x, y: e.y, w: e.w, h: e.h }; }
 
@@ -2401,7 +2404,7 @@
     const parts = item.parts;
     if (!parts) {
       state.warn(e.icon ? 'Icon "' + e.icon + '" nicht gefunden' : 'Icon fehlt', e.id);
-      if (state.mode === 'editor') drawPlaceholder(state, g, boxOf(e), e.icon || 'Icon');
+      if (state.mode === 'editor') drawPlaceholder(state, g, boxOf(e), e.icon || say('Icon'));
       return;
     }
     // the grid of the icon: 24 x 24 for Lucide, whatever the set uses for an icon of a catalogue (576 x 512 for a wide Font Awesome icon); the icon is centred in its box

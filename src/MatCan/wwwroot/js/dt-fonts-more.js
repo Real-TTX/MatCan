@@ -9,7 +9,7 @@
   'use strict';
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
-  var SAMPLE = 'Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich';
+  var SAMPLE = say('Zwölf Boxkämpfer jagen Viktor quer über den großen Sylter Deich');
   var counter = 0;
   var catalogPromise = null;
 
@@ -72,26 +72,26 @@
     var id = 'dt-fm-' + (++counter);
     var state = { q: '', collection: '', sample: SAMPLE, page: 1, hasMore: false, loading: false, token: 0, c: null, faces: 0 };
     var dlg = el('dialog', { class: 'mat-dialog mat-dialog--xl dt-fm', 'data-static': '', 'aria-labelledby': id + '-t' });
-    var close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': 'Schließen', 'data-dialog-close': '' }, icon('x'));
-    var head = el('div', { class: 'mat-dialog__head' }, [icon('type'), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: 'Weitere Schriften' }), close]);
-    var search = el('input', { type: 'search', class: 'mat-input dt-fm__search', placeholder: 'Schrift suchen', 'aria-label': 'Schrift suchen', autocomplete: 'off', spellcheck: 'false' });
-    var sample = el('input', { type: 'text', class: 'mat-input dt-fm__sample', 'aria-label': 'Vorschautext', autocomplete: 'off', maxlength: '80', value: SAMPLE });
+    var close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': say('Schließen'), 'data-dialog-close': '' }, icon('x'));
+    var head = el('div', { class: 'mat-dialog__head' }, [icon('type'), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: say('Weitere Schriften') }), close]);
+    var search = el('input', { type: 'search', class: 'mat-input dt-fm__search', placeholder: say('Schrift suchen'), 'aria-label': say('Schrift suchen'), autocomplete: 'off', spellcheck: 'false' });
+    var sample = el('input', { type: 'text', class: 'mat-input dt-fm__sample', 'aria-label': say('Vorschautext'), autocomplete: 'off', maxlength: '80', value: SAMPLE });
     var tools = el('div', { class: 'dt-fm__tools' }, [search, sample]);
-    var chips = el('div', { class: 'dt-fm__chips', role: 'group', 'aria-label': 'Arten von Schriften' });
-    var list = el('ul', { class: 'dt-fm__list', 'aria-label': 'Schriften', 'data-font-list': '' });
+    var chips = el('div', { class: 'dt-fm__chips', role: 'group', 'aria-label': say('Arten von Schriften') });
+    var list = el('ul', { class: 'dt-fm__list', 'aria-label': say('Schriften'), 'data-font-list': '' });
     var status = el('p', { class: 'dt-fm__status', role: 'status', 'aria-live': 'polite' });
-    var more = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-fm__more', hidden: true, text: 'Mehr laden' });
+    var more = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-fm__more', hidden: true, text: say('Mehr laden') });
     var scroller = el('div', { class: 'dt-fm__scroll' }, [list, status, more]);
     var notice = el('p', { class: 'dt-fm__notice' });
     var body = el('div', { class: 'mat-dialog__body dt-fm__body' }, [tools, chips, scroller]);
-    var done = el('button', { type: 'button', class: 'mat-btn mat-btn--primary', 'data-dialog-close': '', text: 'Fertig' });
+    var done = el('button', { type: 'button', class: 'mat-btn mat-btn--primary', 'data-dialog-close': '', text: say('Fertig') });
     var foot = el('div', { class: 'mat-dialog__foot' }, el('div', { class: 'mat-btn-row mat-btn-row--plain' }, [done, notice]));
     dlg.appendChild(el('div', { class: 'mat-dialog__form' }, [head, body, foot]));
     document.body.appendChild(dlg);
 
     function drawChips(collections) {
       while (chips.firstChild) { chips.removeChild(chips.firstChild); }
-      [{ id: '', name: 'Alle' }].concat(collections).forEach(function (c) {
+      [{ id: '', name: say('Alle') }].concat(collections).forEach(function (c) {
         var b = el('button', { type: 'button', class: 'dt-fm__chip', 'data-collection': c.id, 'aria-pressed': String(state.collection === c.id), text: c.name });
         b.addEventListener('click', function () {
           state.collection = c.id;
@@ -105,7 +105,7 @@
     function row(item) {
       var name = 'dtfm-' + id + '-' + (++state.faces);
       var preview = el('span', { class: 'dt-fm__preview', text: state.sample });
-      var add = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-fm__add', 'data-add-font': item.id }, [icon('plus'), el('span', { text: 'Hinzufügen' })]);
+      var add = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-fm__add', 'data-add-font': item.id }, [icon('plus'), el('span', { text: say('Hinzufügen') })]);
       var li = el('li', { class: 'dt-fm__row', 'data-family': item.title }, [
         el('span', { class: 'dt-fm__name', text: item.title }),
         preview,
@@ -129,14 +129,14 @@
           add.classList.remove('is-busy');
           if (!res.ok || !res.data || res.data.kind !== 'font') {
             add.disabled = false;
-            toast((res.data && res.data.error) || 'Die Schrift konnte nicht hinzugefügt werden.', 'danger');
+            toast((res.data && res.data.error) || say('Die Schrift konnte nicht hinzugefügt werden.'), 'danger');
             return;
           }
           while (add.firstChild) { add.removeChild(add.firstChild); }
           add.appendChild(icon('check'));
-          add.appendChild(el('span', { text: res.data.reused ? 'Schon da' : 'Hinzugefügt' }));
+          add.appendChild(el('span', { text: res.data.reused ? say('Schon da') : say('Hinzugefügt') }));
           li.classList.add('is-added');
-          toast(res.data.reused ? '„' + res.data.family + '“ hattest du schon.' : '„' + res.data.family + '“ ist jetzt in deinen Schriften.', 'success');
+          toast(res.data.reused ? say('„{0}“ hattest du schon.', res.data.family) : say('„{0}“ ist jetzt in deinen Schriften.', res.data.family), 'success');
           if (!res.data.reused) { added += 1; }
           if (typeof o.onAdded === 'function') { o.onAdded(res.data); }
         });
@@ -147,20 +147,20 @@
     function load(append) {
       var my = state.token;
       state.loading = true;
-      status.textContent = append ? '' : 'Schriften werden geladen …';
+      status.textContent = append ? '' : say('Schriften werden geladen …');
       var url = '/api/catalogs/' + encodeURIComponent(state.c.id) + '/search?q=' + encodeURIComponent(state.q) + '&collection=' + encodeURIComponent(state.collection) + '&page=' + state.page + '&perPage=24';
       return getJson(url).then(function (res) {
         if (my !== state.token) { return; }
         state.loading = false;
         if (!res.ok || !res.data) {
-          status.textContent = (res.data && res.data.error) || 'Die Schriften konnten nicht geladen werden.';
+          status.textContent = (res.data && res.data.error) || say('Die Schriften konnten nicht geladen werden.');
           more.hidden = true;
           return;
         }
         (res.data.items || []).forEach(function (item) { list.appendChild(row(item)); });
         state.hasMore = !!res.data.hasMore;
         more.hidden = !state.hasMore;
-        status.textContent = list.children.length ? '' : 'Keine Schrift gefunden. Probiere einen anderen Namen oder „Alle“.';
+        status.textContent = list.children.length ? '' : say('Keine Schrift gefunden. Probiere einen anderen Namen oder „Alle“.');
       });
     }
 
@@ -188,7 +188,7 @@
     window.MatUi.dialog.open(dlg);
     catalog().then(function (c) {
       if (!c) {
-        status.textContent = 'Kein Schriftkatalog eingeschaltet. Die Administration kann ihn unter „Kataloge“ einschalten.';
+        status.textContent = say('Kein Schriftkatalog eingeschaltet. Die Administration kann ihn unter „Kataloge“ einschalten.');
         return null;
       }
 

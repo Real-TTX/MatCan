@@ -27,15 +27,15 @@
     var els = app.selected();
     var locked = allLocked(els);
     var out = [];
-    if (app.canUngroup() && els.length === 1) { out.push({ id: 'ungroup', icon: 'ungroup', label: 'Gruppierung aufheben', title: 'Gruppierung aufheben (' + D.modKey + '+⇧+G)', word: true, run: function () { D.cmd.ungroup(); } }); }
-    else if (app.canGroup()) { out.push({ id: 'group', icon: 'group', label: 'Gruppieren', title: 'Gruppieren (' + D.modKey + '+G)', word: true, run: function () { D.cmd.group(); } }); }
-    if (locked) { out.push({ id: 'lock', icon: 'lock-open', label: 'Entsperren', title: 'Entsperren', word: true, always: true, run: function () { app.toggleLock(app.sel); } }); }
-    out.push({ id: 'duplicate', icon: 'copy-plus', label: 'Duplizieren', title: 'Duplizieren (' + D.modKey + '+D)', always: true, run: function () { D.cmd.duplicate(); } });
+    if (app.canUngroup() && els.length === 1) { out.push({ id: 'ungroup', icon: 'ungroup', label: say('Gruppierung aufheben'), title: say('Gruppierung aufheben ({0}+⇧+G)', D.modKey), word: true, run: function () { D.cmd.ungroup(); } }); }
+    else if (app.canGroup()) { out.push({ id: 'group', icon: 'group', label: say('Gruppieren'), title: say('Gruppieren ({0}+G)', D.modKey), word: true, run: function () { D.cmd.group(); } }); }
+    if (locked) { out.push({ id: 'lock', icon: 'lock-open', label: say('Entsperren'), title: say('Entsperren'), word: true, always: true, run: function () { app.toggleLock(app.sel); } }); }
+    out.push({ id: 'duplicate', icon: 'copy-plus', label: say('Duplizieren'), title: say('Duplizieren ({0}+D)', D.modKey), always: true, run: function () { D.cmd.duplicate(); } });
     if (!locked) {
-      out.push({ id: 'remove', icon: 'trash', label: 'Löschen', title: 'Löschen (Entf)', run: function () { D.cmd.remove(); } });
-      out.push({ id: 'lock', icon: 'lock', label: 'Sperren', title: 'Sperren', run: function () { app.toggleLock(app.sel); } });
+      out.push({ id: 'remove', icon: 'trash', label: say('Löschen'), title: say('Löschen (Entf)'), run: function () { D.cmd.remove(); } });
+      out.push({ id: 'lock', icon: 'lock', label: say('Sperren'), title: say('Sperren'), run: function () { app.toggleLock(app.sel); } });
     }
-    out.push({ id: 'menu', icon: 'ellipsis', label: 'Weitere Befehle', title: 'Weitere Befehle', always: true, menu: true, run: function (anchor) { D.menu.open(D.contextItems(app.element(app.sel[0])), { anchor: anchor }); } });
+    out.push({ id: 'menu', icon: 'ellipsis', label: say('Weitere Befehle'), title: say('Weitere Befehle'), always: true, menu: true, run: function (anchor) { D.menu.open(D.contextItems(app.element(app.sel[0])), { anchor: anchor }); } });
     return out;
   }
 
@@ -157,7 +157,7 @@
     app = theApp;
     viewport = theViewport;
     stage = viewport.parentNode;
-    bar = D.el('div', { class: 'dt-quick', id: 'dt-quick', role: 'toolbar', 'aria-label': 'Befehle für die Auswahl' });
+    bar = D.el('div', { class: 'dt-quick', id: 'dt-quick', role: 'toolbar', 'aria-label': say('Befehle für die Auswahl') });
     viewport.insertAdjacentElement('afterend', bar);   // the next stop of the Tab key after the canvas
     roving = D.ui.roving(bar, function () { return D.$$('button', bar); });
     // like the toolbar: the bar does not take the focus from the canvas (the arrow keys go on moving the element)

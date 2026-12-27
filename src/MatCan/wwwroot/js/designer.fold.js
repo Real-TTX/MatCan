@@ -42,7 +42,7 @@
     if (!show) { return; }
     var line = D.el('span', { class: 'dt-fold__line dt-fold__line--' + doc.fold, 'data-fold-line': doc.fold });
     layer.appendChild(line);
-    layer.appendChild(D.el('span', { class: 'dt-fold__tag dt-fold__tag--' + doc.fold, text: 'Falz' }));
+    layer.appendChild(D.el('span', { class: 'dt-fold__tag dt-fold__tag--' + doc.fold, text: say('Falz') }));
     halves.forEach(function (h, i) {
       var m = safeMargin(doc, h.w, h.h);
       var box = D.el('span', { class: 'dt-fold__safe', 'data-fold-safe': String(i) });
@@ -63,7 +63,7 @@
   /** Sets the fold ('none' | 'vertical' | 'horizontal') as ONE undo step. A one-page design that gets a fold gains the page "Innen"; empty page names get the standard names of a folded card. */
   function setFold(value) {
     if (!app.editable() || ['none', 'vertical', 'horizontal'].indexOf(value) < 0 || (app.doc.fold || 'none') === value) { return false; }
-    var names = value === 'vertical' ? ['Außen (Rückseite | Vorderseite)', 'Innen'] : (value === 'horizontal' ? ['Außen (Rückseite oben | Vorderseite unten)', 'Innen'] : []);
+    var names = value === 'vertical' ? [say('Außen (Rückseite | Vorderseite)'), say('Innen')] : (value === 'horizontal' ? [say('Außen (Rückseite oben | Vorderseite unten)'), say('Innen')] : []);
     var makeId = D.pageIdMaker(app.doc);
     app.edit(function (doc) {
       if (value === 'none') { delete doc.fold; } else { doc.fold = value; }
@@ -91,13 +91,13 @@
   D.toolbar.extend('page', function (c, controls) {
     if (c.ro) { return controls; }
     app = app || c.app;   // the toolbar is built before init() runs
-    var button = c.popoverButton({ icon: 'layout-template', text: 'Falz', label: 'Falz (Klappkarte)', title: 'Klappkarte: Falzlinie und Rand als Hilfslinien einblenden', width: 300, always: true, build: function (el) {
-      var seg = D.ui.segmented({ label: 'Falz', value: app.doc.fold || 'none', options: [{ value: 'none', label: 'Keiner' }, { value: 'vertical', label: 'Senkrecht' }, { value: 'horizontal', label: 'Waagerecht' }], onChange: function (v) { setFold(v); seg.set(v); } });
-      var guides = D.ui.switchBox({ label: 'Hilfslinien zeigen', value: visible, onChange: setGuides });
+    var button = c.popoverButton({ icon: 'layout-template', text: say('Falz'), label: say('Falz (Klappkarte)'), title: say('Klappkarte: Falzlinie und Rand als Hilfslinien einblenden'), width: 300, always: true, build: function (el) {
+      var seg = D.ui.segmented({ label: say('Falz'), value: app.doc.fold || 'none', options: [{ value: 'none', label: say('Keiner') }, { value: 'vertical', label: say('Senkrecht') }, { value: 'horizontal', label: say('Waagerecht') }], onChange: function (v) { setFold(v); seg.set(v); } });
+      var guides = D.ui.switchBox({ label: say('Hilfslinien zeigen'), value: visible, onChange: setGuides });
       el.appendChild(D.el('div', { class: 'dt-pop' }, [
-        D.el('h4', { class: 'dt-pop__title', text: 'Falz' }),
+        D.el('h4', { class: 'dt-pop__title', text: say('Falz') }),
         seg.el,
-        D.el('p', { class: 'dt-pop__hint', text: 'Der aufgeklappte Bogen, die Falz liegt in der Mitte. Falzlinie und Rand siehst du nur im Editor.' }),
+        D.el('p', { class: 'dt-pop__hint', text: say('Der aufgeklappte Bogen, die Falz liegt in der Mitte. Falzlinie und Rand siehst du nur im Editor.') }),
         guides.el,
       ]));
     } });

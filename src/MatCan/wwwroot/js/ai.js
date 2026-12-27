@@ -79,9 +79,9 @@
   /** What went wrong, in German, from an answer of the server; with the way to the settings when an administrator can fix it. */
   function explain(res) {
     var d = res.data || {};
-    if (res.status === 403) { return { message: 'Dafür fehlt dir die Berechtigung.', href: null }; }
-    if (res.status === 409) { return { message: d.error || 'Die Daten wurden inzwischen geändert.', href: null }; }
-    return { message: d.error || 'Das hat nicht geklappt (HTTP ' + res.status + ').', href: d.settingsHref || null };
+    if (res.status === 403) { return { message: say('Dafür fehlt dir die Berechtigung.'), href: null }; }
+    if (res.status === 409) { return { message: d.error || say('Die Daten wurden inzwischen geändert.'), href: null }; }
+    return { message: d.error || say('Das hat nicht geklappt (HTTP {0}).', res.status), href: d.settingsHref || null };
   }
 
   function showAlert(box, tone, message, href) {
@@ -94,7 +94,7 @@
     body.appendChild(doc.createTextNode(message));
     if (href) {
       body.appendChild(doc.createTextNode(' '));
-      var link = el('a', null, 'Zu den KI-Einstellungen');
+      var link = el('a', null, say('Zu den KI-Einstellungen'));
       link.href = href;
       body.appendChild(link);
     }
@@ -105,13 +105,13 @@
   function hideAlert(box) { box.textContent = ''; box.hidden = true; }
 
   function failure(error) {
-    if (error && error.name === 'AbortError') { return 'Abgebrochen.'; }
-    return navigator.onLine === false ? 'Es gibt keine Verbindung. Die KI braucht eine Verbindung zum Server.' : 'Der Server hat nicht geantwortet.';
+    if (error && error.name === 'AbortError') { return say('Abgebrochen.'); }
+    return navigator.onLine === false ? say('Es gibt keine Verbindung. Die KI braucht eine Verbindung zum Server.') : say('Der Server hat nicht geantwortet.');
   }
 
   function dateText(value) {
     var d = new Date(value);
-    return isNaN(d.getTime()) ? '' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    return isNaN(d.getTime()) ? '' : d.toLocaleString(DtText.locale, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
   }
 
   // ================================================================================================ the dialog frame
@@ -133,7 +133,7 @@
     var x = el('button', 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close');
     x.type = 'button';
     x.setAttribute('data-dialog-close', '');
-    x.setAttribute('aria-label', 'Schließen');
+    x.setAttribute('aria-label', say('Schließen'));
     x.appendChild(icon('x'));
     head.appendChild(x);
     var body = el('div', 'mat-dialog__body mat-form dt-ai__body');
@@ -158,7 +158,7 @@
   /** "Vollständige Anweisung anzeigen": loads the exact text from the server (no call to the model) and shows it below the button. */
   function promptBox(loader) {
     var wrap = el('div', 'dt-ai-prompt');
-    var b = button('Vollständige Anweisung anzeigen', 'file-text', 'mat-btn--ghost mat-btn--sm');
+    var b = button(say('Vollständige Anweisung anzeigen'), 'file-text', 'mat-btn--ghost mat-btn--sm');
     var note = el('p', 'mat-hint dt-ai-prompt__note');
     note.hidden = true;
     var pre = el('pre', 'dt-code dt-code--wrap dt-ai-prompt__text');
@@ -171,7 +171,7 @@
       if (!pre.hidden) {
         pre.hidden = true;
         note.hidden = true;
-        setLabel(b, 'Vollständige Anweisung anzeigen');
+        setLabel(b, say('Vollständige Anweisung anzeigen'));
         return;
       }
       b.disabled = true;
@@ -179,15 +179,15 @@
         if (res.ok && res.data && res.data.text) {
           pre.textContent = res.data.text;
           pre.hidden = false;
-          note.textContent = 'Genau dieser Text geht an die KI (Anweisungen, Antwortformat, Lage).';
+          note.textContent = say('Genau dieser Text geht an die KI (Anweisungen, Antwortformat, Lage).');
           note.hidden = false;
-          setLabel(b, 'Anweisung ausblenden');
+          setLabel(b, say('Anweisung ausblenden'));
         } else {
-          note.textContent = (res.data && res.data.error) || 'Die Anweisung konnte nicht geladen werden.';
+          note.textContent = (res.data && res.data.error) || say('Die Anweisung konnte nicht geladen werden.');
           note.hidden = false;
         }
       }, function () {
-        note.textContent = 'Die Anweisung konnte nicht geladen werden (keine Verbindung).';
+        note.textContent = say('Die Anweisung konnte nicht geladen werden (keine Verbindung).');
         note.hidden = false;
       }).then(function () { b.disabled = false; });
     });
@@ -201,7 +201,7 @@
     line.setAttribute('role', 'status');
     line.appendChild(el('span', 'mat-spinner mat-spinner--sm'));
     var text = el('span', 'dt-ai-busy__text', '');
-    var cancel = button('Abbrechen', 'x', 'mat-btn--ghost mat-btn--sm');
+    var cancel = button(say('Abbrechen'), 'x', 'mat-btn--ghost mat-btn--sm');
     line.appendChild(text);
     line.appendChild(cancel);
     return { el: line, text: text, cancel: cancel };
@@ -218,18 +218,18 @@
     var body = t && t.querySelector('.mat-alert__body');
     if (!body) { return; }
     var row = el('div', 'dt-ai-toastactions');
-    var b = button('Rückgängig', 'restore', 'mat-btn--secondary mat-btn--sm');
+    var b = button(say('Rückgängig'), 'restore', 'mat-btn--secondary mat-btn--sm');
     b.addEventListener('click', function () {
       b.disabled = true;
       request('POST', '/api/ai/runs/' + runId + '/undo').then(function (res) {
         if (res.ok) {
-          toast(res.data.message || 'Rückgängig gemacht.', 'success');
+          toast(res.data.message || say('Rückgängig gemacht.'), 'success');
           if (after) { after(); }
         } else {
           toast(explain(res).message, 'danger');
         }
         if (t.parentNode) { t.remove(); }
-      }, function () { b.disabled = false; toast('Keine Verbindung.', 'warning'); });
+      }, function () { b.disabled = false; toast(say('Keine Verbindung.'), 'warning'); });
     });
     row.appendChild(b);
     body.appendChild(row);
@@ -272,7 +272,7 @@
     var p = data.proposal || {};
     var isImport = p.kind === 'import';
     var open = data.status === 'Waiting';
-    var dlg = makeDialog(isImport ? 'Vorschlag der KI: neue Zeilen' : 'Vorschlag der KI: ' + (p.column ? p.column.label : 'Spalte'), 'sparkles', 'xl');
+    var dlg = makeDialog(isImport ? say('Vorschlag der KI: neue Zeilen') : say('Vorschlag der KI: {0}', p.column ? p.column.label : say('Spalte')), 'sparkles', 'xl');
     var body = dlg.body;
     var entries = isImport ? (p.rows || []) : (p.values || []);
     // an import shows the columns that have something to look at (a column that is empty in every proposed row is left out and counted)
@@ -283,26 +283,23 @@
     var summary = el('p', 'dt-ai-summary');
     if (isImport) {
       summary.textContent = entries.length === 0
-        ? 'Die KI hat im Text keine Zeilen für „' + (p.listName || 'die Liste') + '“ gefunden.'
-        : plural(entries.length, 'Zeile', 'Zeilen') + ' für „' + (p.listName || 'die Liste') + '“ erkannt. Prüfe sie und nimm nur die, die stimmen. Hervorgehobene Zellen haben einen Hinweis.'
-          + (allColumns.length > columns.length ? ' ' + plural(allColumns.length - columns.length, 'Spalte ohne Werte ist', 'Spalten ohne Werte sind') + ' ausgeblendet.' : '');
+        ? say('Die KI hat im Text keine Zeilen für „{0}“ gefunden.', p.listName || say('die Liste'))
+        : say('{0} für „{1}“ erkannt. Prüfe sie und nimm nur die, die stimmen. Hervorgehobene Zellen haben einen Hinweis.{2}', plural(entries.length, say('Zeile'), say('Zeilen')), p.listName || say('die Liste'), allColumns.length > columns.length ? say(' {0} ausgeblendet.', plural(allColumns.length - columns.length, say('Spalte ohne Werte ist'), say('Spalten ohne Werte sind'))) : '');
     } else {
       summary.textContent = entries.length === 0
-        ? 'Die KI hat keine neuen Werte für die Spalte „' + (p.column ? p.column.label : '') + '“ vorgeschlagen.'
-        : 'Neue Werte für die Spalte „' + (p.column ? p.column.label : '') + '“ in ' + plural(entries.length, 'Zeile', 'Zeilen') + '.'
-          + (p.unchanged ? ' ' + plural(p.unchanged, 'Zeile bleibt', 'Zeilen bleiben') + ' unverändert.' : '')
-          + (p.missing ? ' Für ' + plural(p.missing, 'Zeile', 'Zeilen') + ' kam keine Antwort.' : '');
+        ? say('Die KI hat keine neuen Werte für die Spalte „{0}“ vorgeschlagen.', p.column ? p.column.label : '')
+        : say('Neue Werte für die Spalte „{0}“ in {1}.{2}{3}', p.column ? p.column.label : '', plural(entries.length, say('Zeile'), say('Zeilen')), p.unchanged ? say(' {0} unverändert.', plural(p.unchanged, say('Zeile bleibt'), say('Zeilen bleiben'))) : '', p.missing ? say(' Für {0} kam keine Antwort.', plural(p.missing, say('Zeile'), say('Zeilen'))) : '');
     }
     body.appendChild(summary);
     if (!open && entries.length > 0) {
       var closed = el('div', 'mat-alert mat-alert--info');
       closed.appendChild(icon('info'));
-      closed.appendChild(el('div', 'mat-alert__body', data.status === 'Done' ? 'Dieser Vorschlag ist schon übernommen worden.' : 'Dieser Vorschlag ist nicht mehr offen.'));
+      closed.appendChild(el('div', 'mat-alert__body', data.status === 'Done' ? say('Dieser Vorschlag ist schon übernommen worden.') : say('Dieser Vorschlag ist nicht mehr offen.')));
       body.appendChild(closed);
     }
 
-    if (isImport && p.notes) { body.appendChild(listBlock('Hinweis der KI', [p.notes], 'info')); }
-    if ((p.warnings || []).length) { body.appendChild(listBlock('Was der Code nicht übernommen hat', p.warnings, 'warning')); }
+    if (isImport && p.notes) { body.appendChild(listBlock(say('Hinweis der KI'), [p.notes], 'info')); }
+    if ((p.warnings || []).length) { body.appendChild(listBlock(say('Was der Code nicht übernommen hat'), p.warnings, 'warning')); }
 
     var checks = [];
     var apply = null;
@@ -313,14 +310,14 @@
       var wrap = el('div', 'dt-ai-tablewrap');
       wrap.tabIndex = 0;
       var table = el('table', 'dt-ai-table');
-      table.appendChild(el('caption', 'mat-sr-only', isImport ? 'Vorgeschlagene Zeilen' : 'Vorgeschlagene Werte'));
+      table.appendChild(el('caption', 'mat-sr-only', isImport ? say('Vorgeschlagene Zeilen') : say('Vorgeschlagene Werte')));
       var thead = el('thead');
       var htr = el('tr');
       var allBox = el('input');
       allBox.type = 'checkbox';
       allBox.checked = open;
       allBox.disabled = !open;
-      allBox.setAttribute('aria-label', 'Alle auswählen');
+      allBox.setAttribute('aria-label', say('Alle auswählen'));
       var th0 = el('th', 'dt-ai-table__check');
       th0.scope = 'col';
       th0.appendChild(allBox);
@@ -329,12 +326,12 @@
       if (isImport) {
         head('#', 'dt-ai-table__n');
         columns.forEach(function (c) { head(c.label || c.key); });
-        head('Hinweise');
+        head(say('Hinweise'));
       } else {
-        head('Zeile');
-        head('Bisher');
-        head('Neu');
-        head('Hinweis');
+        head(say.of('head', 'Zeile'));
+        head(say('Bisher'));
+        head(say('Neu'));
+        head(say('Hinweis'));
       }
       thead.appendChild(htr);
       table.appendChild(thead);
@@ -345,7 +342,7 @@
         box.type = 'checkbox';
         box.checked = open;
         box.disabled = !open;
-        box.setAttribute('aria-label', (isImport ? 'Zeile ' + (index + 1) : 'Zeile ' + entry.n) + ' übernehmen');
+        box.setAttribute('aria-label', say('{0} übernehmen', isImport ? say('Zeile {0}', index + 1) : say('Zeile {0}', entry.n)));
         var td0 = el('td', 'dt-ai-table__check');
         td0.appendChild(box);
         tr.appendChild(td0);
@@ -398,7 +395,7 @@
     body.appendChild(alertBox);
     if (ctx && ctx.promptLoader) { body.appendChild(promptBox(ctx.promptLoader)); }
 
-    var tokens = el('p', 'mat-hint', 'Lauf #' + data.runId + (data.tokens ? ' · ' + data.tokens.toLocaleString('de-DE') + (data.estimated ? ' Tokens (geschätzt)' : ' Tokens') : '') + '. Der Vorschlag ist vom Code geprüft; erst „Übernehmen“ ändert etwas, und es lässt sich rückgängig machen.');
+    var tokens = el('p', 'mat-hint', say('Lauf #') + data.runId + (data.tokens ? ' · ' + data.tokens.toLocaleString(DtText.locale) + (data.estimated ? say(' Tokens (geschätzt)') : say(' Tokens')) : '') + say('. Der Vorschlag ist vom Code geprüft; erst „Übernehmen“ ändert etwas, und es lässt sich rückgängig machen.'));
     body.appendChild(tokens);
 
     function chosen() { return checks.filter(function (c) { return c.box.checked; }).map(function (c) { return c.key; }); }
@@ -407,11 +404,11 @@
       if (!apply) { return; }
       var n = chosen().length;
       apply.disabled = n === 0;
-      setLabel(apply, n === 0 ? 'Übernehmen' : isImport ? 'Übernehmen (' + plural(n, 'Zeile', 'Zeilen') + ')' : 'Übernehmen (' + plural(n, 'Wert', 'Werte') + ')');
+      setLabel(apply, n === 0 ? say('Übernehmen') : isImport ? say('Übernehmen ({0})', plural(n, say('Zeile'), say('Zeilen'))) : say('Übernehmen ({0})', plural(n, say('Wert'), say('Werte'))));
     }
 
     if (open && entries.length > 0) {
-      apply = button('Übernehmen', 'check', 'mat-btn--primary');
+      apply = button(say('Übernehmen'), 'check', 'mat-btn--primary');
       dlg.row.appendChild(apply);
       apply.addEventListener('click', function () {
         apply.disabled = true;
@@ -420,28 +417,28 @@
           if (res.ok) {
             dlg.close();
             if (ctx && ctx.onApplied) { ctx.onApplied(res.data); }
-            undoToast(res.data.message || 'Übernommen.', data.runId, function () { if (ctx && ctx.onUndone) { ctx.onUndone(); } });
+            undoToast(res.data.message || say('Übernommen.'), data.runId, function () { if (ctx && ctx.onUndone) { ctx.onUndone(); } });
             return;
           }
 
           var e = explain(res);
-          showAlert(alertBox, 'danger', res.status === 409 ? e.message + ' Lass die KI den Vorschlag neu machen.' : e.message, null);
+          showAlert(alertBox, 'danger', res.status === 409 ? say('{0} Lass die KI den Vorschlag neu machen.', e.message) : e.message, null);
           update();
         }, function (error) { showAlert(alertBox, 'danger', failure(error), null); update(); });
       });
     }
 
-    var close = button(open && entries.length > 0 ? 'Später entscheiden' : 'Schließen', null, 'mat-btn--secondary');
+    var close = button(open && entries.length > 0 ? say('Später entscheiden') : say('Schließen'), null, 'mat-btn--secondary');
     close.setAttribute('data-dialog-close', '');
     dlg.row.appendChild(close);
     if (open) {
       dlg.row.appendChild(el('span', 'mat-btn-row__spacer'));
-      var discard = button('Verwerfen', 'trash', 'mat-btn--ghost mat-btn--end');
+      var discard = button(say('Verwerfen'), 'trash', 'mat-btn--ghost mat-btn--end');
       discard.addEventListener('click', function () {
         discard.disabled = true;
         request('POST', '/api/ai/runs/' + data.runId + '/discard').then(function () {
           dlg.close();
-          toast('Der Vorschlag wurde verworfen. Nichts wurde geändert.', 'info');
+          toast(say('Der Vorschlag wurde verworfen. Nichts wurde geändert.'), 'info');
           if (ctx && ctx.onDiscarded) { ctx.onDiscarded(); }
         }, function () { discard.disabled = false; });
       });
@@ -458,7 +455,7 @@
     return request('GET', '/api/ai/runs/' + runId + '/proposal').then(function (res) {
       if (!res.ok) { toast(explain(res).message, 'danger'); return null; }
       return openPreview({ runId: res.data.runId, status: res.data.status, proposal: res.data.proposal }, ctx);
-    }, function () { toast('Keine Verbindung.', 'warning'); return null; });
+    }, function () { toast(say('Keine Verbindung.'), 'warning'); return null; });
   }
 
   // ================================================================================================ data import
@@ -478,27 +475,27 @@
     var id = uid('imp');
     var f = el('div', 'dt-ai-form');
     var taField = el('div', 'mat-field mat-field--full');
-    var taLabel = el('label', 'mat-label', 'Text oder Tabelle');
+    var taLabel = el('label', 'mat-label', say('Text oder Tabelle'));
     taLabel.setAttribute('for', id + '-text');
     var ta = el('textarea', 'mat-textarea mat-input dt-ai-text');
     ta.id = id + '-text';
     ta.rows = 8;
     ta.setAttribute('spellcheck', 'false');
-    ta.placeholder = 'Zum Beispiel: eine Lieferantenliste, eine E-Mail, eine Speisekarte oder Zellen aus Excel.';
-    var taHint = el('span', 'mat-hint', 'Die KI macht daraus Zeilen für die Spalten dieser Liste. Du siehst vorher eine Vorschau und entscheidest.');
+    ta.placeholder = say('Zum Beispiel: eine Lieferantenliste, eine E-Mail, eine Speisekarte oder Zellen aus Excel.');
+    var taHint = el('span', 'mat-hint', say('Die KI macht daraus Zeilen für die Spalten dieser Liste. Du siehst vorher eine Vorschau und entscheidest.'));
     taField.appendChild(taLabel);
     taField.appendChild(ta);
     taField.appendChild(taHint);
 
     var hintField = el('div', 'mat-field mat-field--full');
-    var hintLabel = el('label', 'mat-label', 'Hinweis (optional)');
+    var hintLabel = el('label', 'mat-label', say('Hinweis (optional)'));
     hintLabel.setAttribute('for', id + '-hint');
     var hint = el('input', 'mat-input');
     hint.type = 'text';
     hint.id = id + '-hint';
     hint.maxLength = 1000;
     hint.autocomplete = 'off';
-    hint.placeholder = 'Zum Beispiel: Preise sind Preise pro 100 g; Herkunft ist immer Deutschland';
+    hint.placeholder = say('Zum Beispiel: Preise sind Preise pro 100 g; Herkunft ist immer Deutschland');
     hintField.appendChild(hintLabel);
     hintField.appendChild(hint);
 
@@ -506,7 +503,7 @@
     alertBox.hidden = true;
     var busy = busyLine();
     var actions = el('div', 'mat-btn-row mat-btn-row--plain');
-    var go = button('Vorschlag erstellen', 'sparkles', 'mat-btn--primary');
+    var go = button(say('Vorschlag erstellen'), 'sparkles', 'mat-btn--primary');
     actions.appendChild(go);
 
     function requestBody() { return { text: ta.value, hint: hint.value }; }
@@ -523,11 +520,11 @@
     var controller = null;
     busy.cancel.addEventListener('click', function () { if (controller) { controller.abort(); } });
     go.addEventListener('click', function () {
-      if (ta.value.trim() === '') { showAlert(alertBox, 'warning', 'Füge zuerst einen Text oder eine Tabelle ein.', null); ta.focus(); return; }
+      if (ta.value.trim() === '') { showAlert(alertBox, 'warning', say('Füge zuerst einen Text oder eine Tabelle ein.'), null); ta.focus(); return; }
       hideAlert(alertBox);
       go.disabled = true;
       busy.el.hidden = false;
-      busy.text.textContent = 'Die KI liest den Text und macht Zeilen daraus. Das kann etwas dauern ...';
+      busy.text.textContent = say('Die KI liest den Text und macht Zeilen daraus. Das kann etwas dauern ...');
       controller = new AbortController();
       request('POST', '/api/ai/datalists/' + ctx.listId + '/import', requestBody(), controller.signal).then(function (res) {
         if (res.ok && res.data.ok) {
@@ -547,14 +544,14 @@
   }
 
   function openImport(ctx) {
-    var dlg = makeDialog('Mit KI übernehmen', 'sparkles', 'lg');
+    var dlg = makeDialog(say('Mit KI übernehmen'), 'sparkles', 'lg');
     var holder = el('div');
     dlg.body.appendChild(holder);
     var inner = Object.assign({}, ctx);
     var applied = ctx.onApplied;
     inner.onApplied = function (result) { dlg.close(); if (applied) { applied(result); } };
     importForm(holder, inner);
-    var close = button('Schließen', null, 'mat-btn--secondary');
+    var close = button(say('Schließen'), null, 'mat-btn--secondary');
     close.setAttribute('data-dialog-close', '');
     dlg.row.appendChild(close);
     dlg.open();
@@ -563,11 +560,11 @@
 
   // ================================================================================================ data fill
 
-  var FILL_EXAMPLES = ['Schreibe die Region passend zum Ort', 'Übersetze den Namen ins Englische', 'Korrigiere die Rechtschreibung'];
+  var FILL_EXAMPLES = [say('Schreibe die Region passend zum Ort'), say('Übersetze den Namen ins Englische'), say('Korrigiere die Rechtschreibung')];
 
   /** ctx: { listId, columns: [{key,label,type}], rowIds: [..], blocked, onApplied, onUndone } */
   function openFill(ctx) {
-    var dlg = makeDialog('Spalte mit KI füllen', 'sparkles', 'lg');
+    var dlg = makeDialog(say('Spalte mit KI füllen'), 'sparkles', 'lg');
     var body = dlg.body;
     if (ctx.blocked) {
       var info = el('div', 'mat-alert mat-alert--info');
@@ -575,7 +572,7 @@
       info.appendChild(icon('shield'));
       info.appendChild(el('div', 'mat-alert__body', ctx.blocked));
       body.appendChild(info);
-      var closeOnly = button('Schließen', null, 'mat-btn--secondary');
+      var closeOnly = button(say('Schließen'), null, 'mat-btn--secondary');
       closeOnly.setAttribute('data-dialog-close', '');
       dlg.row.appendChild(closeOnly);
       dlg.open();
@@ -585,10 +582,10 @@
     var id = uid('fill');
     var columns = ctx.columns || [];
     var rowIds = ctx.rowIds || [];
-    body.appendChild(el('p', 'dt-ai-summary', plural(rowIds.length, 'Zeile ist', 'Zeilen sind') + ' ausgewählt. Die KI sieht nur diese Zeilen und nur die Spalten, die du unten als Zusammenhang ankreuzt.'));
+    body.appendChild(el('p', 'dt-ai-summary', say('{0} ausgewählt. Die KI sieht nur diese Zeilen und nur die Spalten, die du unten als Zusammenhang ankreuzt.', plural(rowIds.length, say('Zeile ist'), say('Zeilen sind')))));
 
     var targetField = el('div', 'mat-field mat-field--full');
-    var targetLabel = el('label', 'mat-label', 'Spalte, die gefüllt werden soll');
+    var targetLabel = el('label', 'mat-label', say('Spalte, die gefüllt werden soll'));
     targetLabel.setAttribute('for', id + '-col');
     var select = el('select', 'mat-select');
     select.id = id + '-col';
@@ -602,13 +599,13 @@
     body.appendChild(targetField);
 
     var instrField = el('div', 'mat-field mat-field--full');
-    var instrLabel = el('label', 'mat-label', 'Was soll die KI tun?');
+    var instrLabel = el('label', 'mat-label', say('Was soll die KI tun?'));
     instrLabel.setAttribute('for', id + '-instr');
     var instr = el('textarea', 'mat-textarea mat-input dt-ai-text');
     instr.id = id + '-instr';
     instr.rows = 3;
     instr.maxLength = 2000;
-    instr.placeholder = 'Zum Beispiel: Schreibe die Region passend zum Ort.';
+    instr.placeholder = say('Zum Beispiel: Schreibe die Region passend zum Ort.');
     instrField.appendChild(instrLabel);
     instrField.appendChild(instr);
     var chips = el('div', 'dt-ai-chips');
@@ -621,7 +618,7 @@
     body.appendChild(instrField);
 
     var fieldset = el('fieldset', 'dt-ai-context');
-    fieldset.appendChild(el('legend', null, 'Zusammenhang für die KI (diese Spalten der gewählten Zeilen werden gesendet)'));
+    fieldset.appendChild(el('legend', null, say('Zusammenhang für die KI (diese Spalten der gewählten Zeilen werden gesendet)')));
     var boxes = [];
     columns.forEach(function (c) {
       var label = el('label', 'dt-ai-context__item');
@@ -630,7 +627,7 @@
       box.value = c.key;
       box.checked = c.type === 'text' || c.type === 'multiline';
       label.appendChild(box);
-      label.appendChild(el('span', null, (c.label || c.key) + (c.type === 'image' ? ' (Bild)' : c.type === 'price' ? ' (Preis)' : c.type === 'number' ? ' (Zahl)' : '')));
+      label.appendChild(el('span', null, (c.label || c.key) + (c.type === 'image' ? say(' (Bild)') : c.type === 'price' ? say(' (Preis)') : c.type === 'number' ? say(' (Zahl)') : '')));
       fieldset.appendChild(label);
       boxes.push({ box: box, key: c.key, label: label });
     });
@@ -658,8 +655,8 @@
     body.appendChild(busy.el);
     body.appendChild(promptBox(function () { return request('POST', '/api/ai/datalists/' + ctx.listId + '/fill/prompt', requestBody()); }));
 
-    var go = button('Vorschlag erstellen', 'sparkles', 'mat-btn--primary');
-    var cancel = button('Abbrechen', null, 'mat-btn--secondary');
+    var go = button(say('Vorschlag erstellen'), 'sparkles', 'mat-btn--primary');
+    var cancel = button(say('Abbrechen'), null, 'mat-btn--secondary');
     cancel.setAttribute('data-dialog-close', '');
     dlg.row.appendChild(go);
     dlg.row.appendChild(cancel);
@@ -668,11 +665,11 @@
     busy.cancel.addEventListener('click', function () { if (controller) { controller.abort(); } });
     dlg.onClose = function () { if (controller) { controller.abort(); } };
     go.addEventListener('click', function () {
-      if (instr.value.trim() === '') { showAlert(alertBox, 'warning', 'Schreibe, was die KI tun soll.', null); instr.focus(); return; }
+      if (instr.value.trim() === '') { showAlert(alertBox, 'warning', say('Schreibe, was die KI tun soll.'), null); instr.focus(); return; }
       hideAlert(alertBox);
       go.disabled = true;
       busy.el.hidden = false;
-      busy.text.textContent = 'Die KI arbeitet an ' + plural(rowIds.length, 'Zeile', 'Zeilen') + ' ...';
+      busy.text.textContent = say('Die KI arbeitet an {0} ...', plural(rowIds.length, say('Zeile'), say('Zeilen')));
       controller = new AbortController();
       request('POST', '/api/ai/datalists/' + ctx.listId + '/fill', requestBody(), controller.signal).then(function (res) {
         if (res.ok && res.data.ok) {
@@ -707,8 +704,8 @@
     function load() {
       return request('GET', '/api/ai/datalists/' + ctx.listId + '/runs').then(function (res) {
         container.textContent = '';
-        if (!res.ok || !Array.isArray(res.data)) { container.appendChild(el('p', 'mat-muted', 'Die Läufe konnten nicht geladen werden.')); return; }
-        if (res.data.length === 0) { container.appendChild(el('p', 'mat-muted', 'Noch keine KI-Läufe an dieser Liste.')); return; }
+        if (!res.ok || !Array.isArray(res.data)) { container.appendChild(el('p', 'mat-muted', say('Die Läufe konnten nicht geladen werden.'))); return; }
+        if (res.data.length === 0) { container.appendChild(el('p', 'mat-muted', say('Noch keine KI-Läufe an dieser Liste.'))); return; }
         var ul = el('ul', 'dt-notes');
         res.data.forEach(function (run) {
           var li = el('li', 'dt-note');
@@ -720,29 +717,29 @@
           title.appendChild(doc.createTextNode(run.actionLabel + ' '));
           title.appendChild(el('span', 'mat-pill ' + statusClass(run.status), run.statusLabel));
           bodyEl.appendChild(title);
-          var meta = dateText(run.date) + (run.who ? ' · ' + run.who : '') + (run.changes ? ' · ' + plural(run.changes, 'Änderung', 'Änderungen') + (run.open === 0 ? ' (rückgängig)' : '') : '')
-            + (run.tokens ? ' · ' + run.tokens.toLocaleString('de-DE') + (run.estimated ? ' Tokens ≈' : ' Tokens') : '') + (run.error ? ' · ' + run.error : '');
+          var meta = dateText(run.date) + (run.who ? ' · ' + run.who : '') + (run.changes ? ' · ' + plural(run.changes, say('Änderung'), say('Änderungen')) + (run.open === 0 ? say(' (rückgängig)') : '') : '')
+            + (run.tokens ? ' · ' + run.tokens.toLocaleString(DtText.locale) + (run.estimated ? say(' Tokens ≈') : say(' Tokens')) : '') + (run.error ? ' · ' + run.error : '');
           bodyEl.appendChild(el('span', 'dt-note__meta', meta));
           li.appendChild(bodyEl);
           var actions = el('div', 'dt-ai-runactions');
           if (run.canOpen) {
-            var view = button('Vorschlag ansehen', 'eye', 'mat-btn--secondary mat-btn--sm');
+            var view = button(say('Vorschlag ansehen'), 'eye', 'mat-btn--secondary mat-btn--sm');
             view.addEventListener('click', function () { openProposal(run.id, Object.assign({}, ctx, { onApplied: function (r) { if (ctx.onApplied) { ctx.onApplied(r); } load(); }, onDiscarded: load })); });
             actions.appendChild(view);
           }
           if (run.canUndo) {
-            var undo = button('Rückgängig', 'restore', 'mat-btn--ghost mat-btn--sm');
+            var undo = button(say('Rückgängig'), 'restore', 'mat-btn--ghost mat-btn--sm');
             undo.addEventListener('click', function () {
               undo.disabled = true;
               request('POST', '/api/ai/runs/' + run.id + '/undo').then(function (r) {
-                if (r.ok) { toast(r.data.message || 'Rückgängig gemacht.', 'success'); if (ctx.onUndone) { ctx.onUndone(); } } else { toast(explain(r).message, 'danger'); }
+                if (r.ok) { toast(r.data.message || say('Rückgängig gemacht.'), 'success'); if (ctx.onUndone) { ctx.onUndone(); } } else { toast(explain(r).message, 'danger'); }
                 load();
-              }, function () { undo.disabled = false; toast('Keine Verbindung.', 'warning'); });
+              }, function () { undo.disabled = false; toast(say('Keine Verbindung.'), 'warning'); });
             });
             actions.appendChild(undo);
           }
           if (ctx.runHref) {
-            var link = el('a', 'mat-btn mat-btn--ghost mat-btn--sm', 'Details');
+            var link = el('a', 'mat-btn mat-btn--ghost mat-btn--sm', say('Details'));
             link.href = ctx.runHref.replace('{id}', String(run.id));
             actions.appendChild(link);
           }
@@ -750,7 +747,7 @@
           ul.appendChild(li);
         });
         container.appendChild(ul);
-      }, function () { container.textContent = ''; container.appendChild(el('p', 'mat-muted', 'Die Läufe konnten nicht geladen werden.')); });
+      }, function () { container.textContent = ''; container.appendChild(el('p', 'mat-muted', say('Die Läufe konnten nicht geladen werden.'))); });
     }
     load();
     return { reload: load };
@@ -758,29 +755,29 @@
 
   // ================================================================================================ text suggestion (designer)
 
-  var TEXT_PRESETS = ['Kürzer', 'Freundlicher', 'Sachlicher', 'Werblicher', 'Einfacher'];
+  var TEXT_PRESETS = [say('Kürzer'), say('Freundlicher'), say('Sachlicher'), say('Werblicher'), say('Einfacher')];
 
   /**
    * ctx: { designId, text, elementName, width, height, unit, fields: [{key,label,type,sample}], onPick(text) }.
    * The server keeps only suggestions that carry exactly the placeholders of the text; the person clicks one, the designer applies it as an ordinary change (Strg+Z).
    */
   function suggestText(ctx) {
-    var dlg = makeDialog('Mit KI formulieren', 'sparkles', 'lg');
+    var dlg = makeDialog(say('Mit KI formulieren'), 'sparkles', 'lg');
     var body = dlg.body;
     var id = uid('sug');
     var preview = el('div', 'dt-ai-original');
-    preview.appendChild(el('span', 'dt-ai-original__label', 'Jetziger Text'));
+    preview.appendChild(el('span', 'dt-ai-original__label', say('Jetziger Text')));
     preview.appendChild(el('p', 'dt-ai-original__text', ctx.text && ctx.text.trim() ? ctx.text : '(leer)'));
     body.appendChild(preview);
 
     var field = el('div', 'mat-field mat-field--full');
-    var label = el('label', 'mat-label', 'Was soll die KI anders machen? (optional)');
+    var label = el('label', 'mat-label', say('Was soll die KI anders machen? (optional)'));
     label.setAttribute('for', id + '-instr');
     var instr = el('textarea', 'mat-textarea mat-input dt-ai-text');
     instr.id = id + '-instr';
     instr.rows = 2;
     instr.maxLength = 1000;
-    instr.placeholder = 'Zum Beispiel: kürzer, freundlicher, für Kinder, im Ton einer Bäckerei.';
+    instr.placeholder = say('Zum Beispiel: kürzer, freundlicher, für Kinder, im Ton einer Bäckerei.');
     field.appendChild(label);
     field.appendChild(instr);
     var chips = el('div', 'dt-ai-chips');
@@ -791,7 +788,7 @@
     });
     field.appendChild(chips);
     body.appendChild(field);
-    body.appendChild(el('p', 'mat-hint', 'Platzhalter wie {{Name}} bleiben unverändert: Vorschläge, die sie ändern, verwirft der Code.'));
+    body.appendChild(el('p', 'mat-hint', say('Platzhalter wie {{Name}} bleiben unverändert: Vorschläge, die sie ändern, verwirft der Code.')));
 
     function requestBody() {
       return { text: ctx.text || '', instruction: instr.value, elementName: ctx.elementName || null, width: ctx.width || null, height: ctx.height || null, unit: ctx.unit || 'mm', fields: ctx.fields || [] };
@@ -808,8 +805,8 @@
     body.appendChild(results);
     body.appendChild(promptBox(function () { return request('POST', '/api/ai/designs/' + ctx.designId + '/suggest/prompt', requestBody()); }));
 
-    var go = button('Vorschläge holen', 'sparkles', 'mat-btn--primary');
-    var cancel = button('Schließen', null, 'mat-btn--secondary');
+    var go = button(say('Vorschläge holen'), 'sparkles', 'mat-btn--primary');
+    var cancel = button(say('Schließen'), null, 'mat-btn--secondary');
     cancel.setAttribute('data-dialog-close', '');
     dlg.row.appendChild(go);
     dlg.row.appendChild(cancel);
@@ -824,26 +821,26 @@
       var p = data.proposal || {};
       var items = p.suggestions || [];
       if (items.length === 0) {
-        results.appendChild(el('p', 'dt-ai-summary', 'Die KI hat keinen brauchbaren Vorschlag geliefert. Versuche es mit einer genaueren Anweisung.'));
+        results.appendChild(el('p', 'dt-ai-summary', say('Die KI hat keinen brauchbaren Vorschlag geliefert. Versuche es mit einer genaueren Anweisung.')));
       } else {
-        results.appendChild(el('p', 'dt-ai-summary', 'Klicke einen Vorschlag an, um ihn zu übernehmen. Du kannst das mit Strg+Z zurücknehmen.'));
+        results.appendChild(el('p', 'dt-ai-summary', say('Klicke einen Vorschlag an, um ihn zu übernehmen. Du kannst das mit Strg+Z zurücknehmen.')));
         items.forEach(function (text, index) {
           var b = el('button', 'dt-ai-suggestion');
           b.type = 'button';
-          b.setAttribute('aria-label', 'Vorschlag ' + (index + 1) + ' übernehmen');
+          b.setAttribute('aria-label', say('Vorschlag {0} übernehmen', index + 1));
           b.appendChild(el('span', 'dt-ai-suggestion__n', String(index + 1)));
           b.appendChild(el('span', 'dt-ai-suggestion__text', text));
           b.addEventListener('click', function () {
             dlg.close();
             if (ctx.onPick) { ctx.onPick(text); }
-            toast('Der Text ist übernommen. Strg+Z nimmt ihn zurück.', 'success');
+            toast(say('Der Text ist übernommen. Strg+Z nimmt ihn zurück.'), 'success');
           });
           results.appendChild(b);
         });
       }
 
-      if ((p.warnings || []).length) { results.appendChild(listBlock('Verworfen', p.warnings, 'warning')); }
-      results.appendChild(el('p', 'mat-hint', 'Lauf #' + data.runId + (data.tokens ? ' · ' + data.tokens.toLocaleString('de-DE') + (data.estimated ? ' Tokens (geschätzt)' : ' Tokens') : '') + '.'));
+      if ((p.warnings || []).length) { results.appendChild(listBlock(say('Verworfen'), p.warnings, 'warning')); }
+      results.appendChild(el('p', 'mat-hint', say('Lauf #') + data.runId + (data.tokens ? ' · ' + data.tokens.toLocaleString(DtText.locale) + (data.estimated ? say(' Tokens (geschätzt)') : say(' Tokens')) : '') + '.'));
     }
 
     go.addEventListener('click', function () {
@@ -851,10 +848,10 @@
       results.hidden = true;
       go.disabled = true;
       busy.el.hidden = false;
-      busy.text.textContent = 'Die KI formuliert ...';
+      busy.text.textContent = say('Die KI formuliert ...');
       controller = new AbortController();
       request('POST', '/api/ai/designs/' + ctx.designId + '/suggest', requestBody(), controller.signal).then(function (res) {
-        if (res.ok && res.data.ok) { showResults(res.data); setLabel(go, 'Neue Vorschläge'); }
+        if (res.ok && res.data.ok) { showResults(res.data); setLabel(go, say('Neue Vorschläge')); }
         else { var e = explain(res); showAlert(alertBox, 'danger', e.message, e.href); }
       }, function (error) { showAlert(alertBox, 'danger', failure(error), null); }).then(function () {
         go.disabled = false;

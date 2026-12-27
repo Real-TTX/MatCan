@@ -167,7 +167,7 @@
     var warnings = [];
     var used = window.DtEngine.fieldsUsed(app.doc);
     used.forEach(function (u) {
-      if (!u.defined) { warnings.push({ kind: 'field', key: u.key, text: 'Der Platzhalter „' + u.key + '“ hat kein Feld.' }); }
+      if (!u.defined) { warnings.push({ kind: 'field', key: u.key, text: say('Der Platzhalter „{0}“ hat kein Feld.', u.key) }); }
     });
     var values = app.values || {};
     var valueOf = function (key) {
@@ -182,7 +182,7 @@
       var id = D.lower(key);
       if (app.assetByKey(key) || seen.has(id)) { return; }
       seen.add(id);
-      warnings.push({ kind: 'asset', key: key, text: 'Das Bild „' + key + '“ (' + where + ') gibt es nicht in den Uploads.' });
+      warnings.push({ kind: 'asset', key: key, text: say('Das Bild „{0}“ ({1}) gibt es nicht in den Uploads.', key, where) });
     };
     D.walk(app.elements(), function (e) {
       if (e.hidden) { return; }
@@ -190,11 +190,11 @@
       sources.forEach(function (s) {
         if (!s) { return; }
         if (s.asset) { checkAsset(s.asset, D.elementTitle(e)); }
-        else if (s.field) { checkAsset(valueOf(s.field), 'Feld ' + s.field); }
+        else if (s.field) { checkAsset(valueOf(s.field), say('Feld {0}', s.field)); }
       });
     });
     var bg = app.page().background;
-    if (bg.asset) { checkAsset(bg.asset, 'Hintergrund'); }
+    if (bg.asset) { checkAsset(bg.asset, say('Hintergrund')); }
     engineWarnings.forEach(function (w) {
       if (/^Medium "/.test(w.message) || /Platzhalter/.test(w.message)) { return; }
       warnings.push({ kind: 'engine', elementId: w.elementId, text: w.message });
@@ -202,7 +202,7 @@
     if (app.preview.list && app.preview.rows.length) {
       var columns = new Set((app.preview.list.columns || []).map(function (c) { return D.lower(c.key); }));
       var missingColumns = used.filter(function (u) { return !columns.has(D.lower(u.key)); }).map(function (u) { return u.key; });
-      if (missingColumns.length) { warnings.push({ kind: 'column', key: missingColumns.join(', '), text: 'Die Datenliste hat keine Spalte für: ' + missingColumns.join(', ') + '.' }); }
+      if (missingColumns.length) { warnings.push({ kind: 'column', key: missingColumns.join(', '), text: say('Die Datenliste hat keine Spalte für: {0}.', missingColumns.join(', ')) }); }
     }
     var signature = JSON.stringify(warnings);
     if (signature === lastWarnings) { return; }
@@ -436,7 +436,7 @@
       layerHints.appendChild(D.svg('polygon', { class: 'dt-ov-hint', points: polygon(D.worldCorners(e, c)) }));
       var centre = screen(D.toWorld(c, { x: e.x + e.w / 2, y: e.y + e.h / 2 }));
       var t = D.svg('text', { class: 'dt-ov-hinttext', x: centre.x, y: centre.y, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
-      t.textContent = 'Bildleiste – Bilder hierher ziehen';
+      t.textContent = say('Bildleiste – Bilder hierher ziehen');
       layerHints.appendChild(t);
       if (t.getComputedTextLength() > e.w * app.scale() - 8) { layerHints.removeChild(t); }   // wider than the strip: its outline says enough
     });
@@ -550,7 +550,7 @@
     g.appendChild(glyphAt('lock', at, 13));
     var hit = D.svg('circle', { class: 'dt-handle__hit dt-cursor-lock', 'data-handle': 'lock', 'data-lock': e.id, cx: at.x, cy: at.y, r: coarse.matches ? 22 : 14 });
     var title = D.svg('title');
-    title.textContent = 'Entsperren';
+    title.textContent = say('Entsperren');
     hit.appendChild(title);
     g.appendChild(hit);
     layer.appendChild(g);
@@ -828,9 +828,9 @@
   function snappingOn(ev) { return app.snapping && !ev.altKey; }
 
   /** One digit after the comma. */
-  function decimal(v) { return String(D.round(v, 1)).replace('.', ','); }
+  function decimal(v) { return String(D.round(v, 1)).replace('.', DtText.point); }
 
-  function distanceLabel(v) { return String(D.round(v, app.unit() === 'px' ? 0 : 1)).replace('.', ',') + ' ' + D.unitLabel(app.unit()); }
+  function distanceLabel(v) { return String(D.round(v, app.unit() === 'px' ? 0 : 1)).replace('.', DtText.point) + ' ' + D.unitLabel(app.unit()); }
 
   // ================================================================================================ gestures
 
@@ -1406,7 +1406,7 @@
   function editNode(hit, p) {
     if (!app.editable()) { return; }
     if (isFixed(hit.id) && !(hit.type === 'image' && !hit.source)) {   // an empty picture frame may be filled all the same
-      if (!isBackground(hit)) { D.toast('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.'); }
+      if (!isBackground(hit)) { D.toast(say('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.')); }
       return;
     }
     if (hit.type === 'text') { startTextEdit(hit.id, { at: p }); return; }
@@ -1656,7 +1656,7 @@
     var chips = !edit.sample && D.tokensOf(r.el.text).length > 0;
     if (chips && o.at) { var c = toClient(o.at); field.caretAt(c.x, c.y); }
     else if (!chips && o.selectAll !== false) { field.select(0, field.words().text.length); }
-    if (chips && D.tokensOf(r.el.text).some(app.fromList) && !/\S/.test(r.el.text.replace(D.TOKEN_PATTERN, ''))) { D.toast('Dieser Wert kommt aus der Datenliste.'); }
+    if (chips && D.tokensOf(r.el.text).some(app.fromList) && !/\S/.test(r.el.text.replace(D.TOKEN_PATTERN, ''))) { D.toast(say('Dieser Wert kommt aus der Datenliste.')); }
     drawOverlay();
     liftToolbar();
     app.emit('editing', true);
@@ -1677,7 +1677,7 @@
     var e = app.element(edit.id);
     var s = edit.sample;
     edit.el.classList.toggle('is-sample', !!s);
-    if (s) { edit.el.title = 'Beispiel für „' + D.fieldLabel(s.key) + '“'; } else { edit.el.removeAttribute('title'); }
+    if (s) { edit.el.title = say('Beispiel für „{0}“', D.fieldLabel(s.key)); } else { edit.el.removeAttribute('title'); }
     edit.field.set(s ? { text: D.text.typedForm(D.fieldByKey(app.doc, s.key), chipOf(s.key).text, app.doc.locale) } : { text: e.text, spans: e.spans }, { plain: !!s, oneLine: !!s && /^(price|number)$/.test(s.type), max: s ? 2000 : 5000 });
   }
 
@@ -1745,7 +1745,7 @@
           if (s.base && app.has(edit.id)) { Object.assign(app.element(edit.id), s.base.box); }
         }, { steady: true, merge: 'sample:' + s.run, mergeMs: Infinity, reason: 'field' });
       }
-      if (/\S/.test(s.sample)) { D.toast('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.'); }
+      if (/\S/.test(s.sample)) { D.toast(say('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.')); }
     }
     if (!s.steps.length) { return; }
     app.dropEmptySteps(s.steps);
@@ -1755,7 +1755,7 @@
 
   /** A text without a word would stay as an element nobody sees: it goes. One that held a field stays with it (the field fills it in every label), only the button deletes that. */
   function leaveEmpty(e) {
-    if (D.tokensOf(e.text).length) { D.toast('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.'); return; }
+    if (D.tokensOf(e.text).length) { D.toast(say('Ein Text mit Feld bleibt stehen. Mit „Löschen“ entfernst du ihn.')); return; }
     if (!app.takeBackAdd(e.id)) { app.deleteIds([e.id]); }
   }
 

@@ -16,21 +16,21 @@
   'use strict';
 
   var TABS = [
-    { id: 'uploads', label: 'Uploads', query: 'category=uploads&sort=new', empty: 'Noch keine Uploads. Lade Bilder hoch, ziehe sie hierher oder füge sie mit Strg+V ein.' },
-    { id: 'flags', label: 'Flaggen', query: 'category=Flaggen', empty: 'Keine Flaggen gefunden.' },
-    { id: 'seals', label: 'Siegel', query: 'category=Siegel', empty: 'Keine Siegel gefunden.' },
-    { id: 'logos', label: 'Logos', query: 'category=Logos&sort=new', empty: 'Noch keine Logos. Lade ein Logo hoch und ordne es der Kategorie „Logos“ zu.' },
-    { id: 'deko', label: 'Deko', query: 'category=Deko', groups: true, take: 120, empty: 'Keine Dekoration gefunden.' },
-    { id: 'all', label: 'Alle', query: 'sort=new', empty: 'Nichts gefunden.' },
+    { id: 'uploads', label: say('Uploads'), query: 'category=uploads&sort=new', empty: say('Noch keine Uploads. Lade Bilder hoch, ziehe sie hierher oder füge sie mit Strg+V ein.') },
+    { id: 'flags', label: say('Flaggen'), query: 'category=Flaggen', empty: say('Keine Flaggen gefunden.') },
+    { id: 'seals', label: say('Siegel'), query: 'category=Siegel', empty: say('Keine Siegel gefunden.') },
+    { id: 'logos', label: say('Logos'), query: 'category=Logos&sort=new', empty: say('Noch keine Logos. Lade ein Logo hoch und ordne es der Kategorie „Logos“ zu.') },
+    { id: 'deko', label: say('Deko'), query: 'category=Deko', groups: true, take: 120, empty: say('Keine Dekoration gefunden.') },
+    { id: 'all', label: say('Alle'), query: 'sort=new', empty: say('Nichts gefunden.') },
   ];
   var CATEGORY_TAB = { uploads: 'uploads', flaggen: 'flags', siegel: 'seals', logos: 'logos', deko: 'deko' };
   var IMAGE_EXT = /\.(png|jpe?g|gif|webp|svg)$/i;
   var SVG_NS = 'http://www.w3.org/2000/svg';
   var counter = 0;
   var LOCAL_CATALOGS = { builtin: true, uploads: true };
-  var SUGGESTIONS = ['Natur', 'Essen', 'Büro', 'Hintergrund', 'Textur', 'Menschen'];
-  var ORIENTATIONS = [['any', 'Alle Formate'], ['landscape', 'Querformat'], ['portrait', 'Hochformat'], ['square', 'Quadrat']];
-  var COLOURS = [['any', 'Alle Farben'], ['red', 'Rot'], ['orange', 'Orange'], ['yellow', 'Gelb'], ['green', 'Grün'], ['turquoise', 'Türkis'], ['blue', 'Blau'], ['violet', 'Violett'], ['pink', 'Rosa'], ['brown', 'Braun'], ['black', 'Schwarz'], ['gray', 'Grau'], ['white', 'Weiß']];
+  var SUGGESTIONS = [say('Natur'), say('Essen'), say('Büro'), say('Hintergrund'), say('Textur'), say('Menschen')];
+  var ORIENTATIONS = [['any', say('Alle Formate')], ['landscape', say('Querformat')], ['portrait', say('Hochformat')], ['square', say('Quadrat')]];
+  var COLOURS = [['any', say('Alle Farben')], ['red', say('Rot')], ['orange', say('Orange')], ['yellow', say('Gelb')], ['green', say('Grün')], ['turquoise', say('Türkis')], ['blue', say('Blau')], ['violet', say('Violett')], ['pink', say('Rosa')], ['brown', say('Braun')], ['black', say('Schwarz')], ['gray', say('Grau')], ['white', say('Weiß')]];
   var catalogPromise = null;
   var catalogAt = 0;
 
@@ -49,7 +49,7 @@
   /** The catalogues that get a tab of their own: the ones with pictures that are not the two the first six tabs show. */
   function extraTabs(list) {
     return list.filter(function (c) { return c.hasPictures && !LOCAL_CATALOGS[c.id]; }).map(function (c) {
-      return { id: 'cat-' + c.id, label: c.name, kind: 'catalog', catalog: c, empty: 'Hier gibt es noch nichts.' };
+      return { id: 'cat-' + c.id, label: c.name, kind: 'catalog', catalog: c, empty: say('Hier gibt es noch nichts.') };
     });
   }
 
@@ -71,6 +71,7 @@
   }
 
   function icon(name, cls) {
+    name = DtText.icon(name);
     var svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'mat-icon' + (cls ? ' ' + cls : ''));
     svg.setAttribute('aria-hidden', 'true');
@@ -104,11 +105,11 @@
         var data = null;
         try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch (e) { data = null; }
         data = data || {};
-        if (xhr.status === 403) { resolve({ uploaded: [], errors: [{ fileName: '', error: 'Du darfst keine Dateien hochladen.' }] }); return; }
-        var errors = data.errors && data.errors.length ? data.errors : (data.uploaded && data.uploaded.length ? [] : [{ fileName: '', error: data.error || 'Der Upload ist fehlgeschlagen.' }]);
+        if (xhr.status === 403) { resolve({ uploaded: [], errors: [{ fileName: '', error: say('Du darfst keine Dateien hochladen.') }] }); return; }
+        var errors = data.errors && data.errors.length ? data.errors : (data.uploaded && data.uploaded.length ? [] : [{ fileName: '', error: data.error || say('Der Upload ist fehlgeschlagen.') }]);
         resolve({ uploaded: data.uploaded || [], errors: errors });
       });
-      xhr.addEventListener('error', function () { resolve({ uploaded: [], errors: [{ fileName: '', error: 'Keine Verbindung: Die Dateien konnten nicht hochgeladen werden.' }] }); });
+      xhr.addEventListener('error', function () { resolve({ uploaded: [], errors: [{ fileName: '', error: say('Keine Verbindung: Die Dateien konnten nicht hochgeladen werden.') }] }); });
       xhr.send(form);
     });
   }
@@ -117,7 +118,7 @@
   function tabsFor(options) {
     var c = String(options.category || '').trim();
     if (!c || CATEGORY_TAB[c.toLowerCase()]) { return TABS; }
-    return TABS.concat([{ id: 'category', label: c, query: 'category=' + encodeURIComponent(c) + '&sort=new', empty: 'In der Kategorie „' + c + '“ gibt es noch nichts.' }]);
+    return TABS.concat([{ id: 'category', label: c, query: 'category=' + encodeURIComponent(c) + '&sort=new', empty: say('In der Kategorie „{0}“ gibt es noch nichts.', c) }]);
   }
 
   function tabFor(options, list) {
@@ -133,10 +134,10 @@
     var TABLIST = tabsFor(o).slice();
     var state = { tab: tabFor(o, TABLIST), q: '', token: 0, items: [], loading: true, failed: false, uploading: false, done: false, page: 1, hasMore: false, collection: '', group: '', groups: null, groupsToken: 0, orientation: 'any', colour: 'any', error: '', message: '', importing: false };
     var dlg = el('dialog', { class: 'mat-dialog mat-dialog--xl dt-media', 'data-static': '', 'aria-labelledby': id + '-t' });
-    var close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': 'Schließen', 'data-dialog-close': '' }, icon('x'));
-    var head = el('div', { class: 'mat-dialog__head' }, [icon('images'), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: o.title || 'Bild wählen' }), close]);
+    var close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': say('Schließen'), 'data-dialog-close': '' }, icon('x'));
+    var head = el('div', { class: 'mat-dialog__head' }, [icon('images'), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: o.title || say('Bild wählen') }), close]);
 
-    var tabs = el('div', { class: 'dt-media__tabs', role: 'tablist', 'aria-label': 'Bereiche der Bilder' });
+    var tabs = el('div', { class: 'dt-media__tabs', role: 'tablist', 'aria-label': say('Bereiche der Bilder') });
     var tabButtons = [];
     var addTabButton = function (t) {
       var b = el('button', { type: 'button', class: 'dt-media__tab', role: 'tab', id: id + '-tab-' + t.id, 'data-tab': t.id, 'aria-selected': 'false', text: t.label, tabindex: '-1' });
@@ -155,28 +156,28 @@
       return b;
     };
     TABLIST.forEach(addTabButton);
-    var search = el('input', { type: 'search', class: 'mat-input dt-media__search', placeholder: 'Bilder suchen', 'aria-label': 'Bilder suchen', autocomplete: 'off' });
-    var uploadBtn = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-media__upload' }, [icon('upload'), el('span', { text: 'Hochladen' })]);
+    var search = el('input', { type: 'search', class: 'mat-input dt-media__search', placeholder: say('Bilder suchen'), 'aria-label': say('Bilder suchen'), autocomplete: 'off' });
+    var uploadBtn = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-media__upload' }, [icon('upload'), el('span', { text: say('Hochladen') })]);
     var tools = el('div', { class: 'dt-media__tools' }, [search, uploadBtn]);
     // the bar of a catalogue: the provider's link, the format filter, the collections or the suggestions (hidden on the first six tabs; the tab Deko uses the chips for its groups)
     var provider = el('a', { class: 'dt-media__provider', target: '_blank', rel: 'noopener noreferrer', hidden: true });
     // the format filter is only in the page while a catalogue that has one is shown (the library tabs have no dropdown)
-    var orient = el('select', { class: 'mat-select dt-media__orient', 'aria-label': 'Format' }, ORIENTATIONS.map(function (p) { return el('option', { value: p[0], text: p[1] }); }));
-    var colour = el('select', { class: 'mat-select dt-media__colour', 'aria-label': 'Farbe' }, COLOURS.map(function (p) { return el('option', { value: p[0], text: p[1] }); }));
-    var chips = el('div', { class: 'dt-media__chips', role: 'group', 'aria-label': 'Sammlungen' });
+    var orient = el('select', { class: 'mat-select dt-media__orient', 'aria-label': say('Format') }, ORIENTATIONS.map(function (p) { return el('option', { value: p[0], text: p[1] }); }));
+    var colour = el('select', { class: 'mat-select dt-media__colour', 'aria-label': say('Farbe') }, COLOURS.map(function (p) { return el('option', { value: p[0], text: p[1] }); }));
+    var chips = el('div', { class: 'dt-media__chips', role: 'group', 'aria-label': say('Sammlungen') });
     // what the provider's rules ask us to say next to its results (who the pictures are from, what the licence means)
     var notice = el('p', { class: 'dt-media__notice', hidden: true });
     var catbar = el('div', { class: 'dt-media__catbar', hidden: true }, [chips, provider, notice]);
     var status = el('p', { class: 'dt-media__status', role: 'status', 'aria-live': 'polite' });
-    var grid = el('div', { class: 'dt-media__grid', role: 'listbox', 'aria-label': 'Bilder', 'data-media-grid': '' });
-    var more = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-media__more', hidden: true, text: 'Mehr laden' });
+    var grid = el('div', { class: 'dt-media__grid', role: 'listbox', 'aria-label': say('Bilder'), 'data-media-grid': '' });
+    var more = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-media__more', hidden: true, text: say('Mehr laden') });
     var scroller = el('div', { class: 'dt-media__scroll' }, [grid, status, more]);
-    var drop = el('div', { class: 'dt-media__drop', 'aria-hidden': 'true', hidden: true }, [icon('cloud-upload'), el('strong', { text: 'Zum Hochladen loslassen' })]);
+    var drop = el('div', { class: 'dt-media__drop', 'aria-hidden': 'true', hidden: true }, [icon('cloud-upload'), el('strong', { text: say('Zum Hochladen loslassen') })]);
     var area = el('div', { class: 'dt-media__area' }, [scroller, drop]);
     var body = el('div', { class: 'mat-dialog__body dt-media__body' }, [tabs, tools, catbar, area]);
-    var cancel = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary', 'data-dialog-close': '', text: 'Abbrechen' });
-    var hint = el('span', { class: 'dt-media__hint', text: 'Klick wählt das Bild. Auch Ziehen und Strg+V laden hoch.' });
-    var none = o.allowNone ? el('button', { type: 'button', class: 'mat-btn mat-btn--ghost dt-media__none' }, [icon('x'), el('span', { text: o.noneLabel || 'Kein Bild' })]) : null;
+    var cancel = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary', 'data-dialog-close': '', text: say('Abbrechen') });
+    var hint = el('span', { class: 'dt-media__hint', text: say('Klick wählt das Bild. Auch Ziehen und Strg+V laden hoch.') });
+    var none = o.allowNone ? el('button', { type: 'button', class: 'mat-btn mat-btn--ghost dt-media__none' }, [icon('x'), el('span', { text: o.noneLabel || say('Kein Bild') })]) : null;
     var foot = el('div', { class: 'mat-dialog__foot' }, el('div', { class: 'mat-btn-row mat-btn-row--plain' }, [cancel, none, hint]));
     var form = el('div', { class: 'mat-dialog__form' }, [head, body, foot]);
     dlg.appendChild(form);
@@ -214,7 +215,7 @@
     /** The line of links a provider's rules ask for under a result ("Foto: Name / Unsplash"): the author's profile and the provider, both linked (outside the button: a link in a button is no link). */
     function creditLine(item, catalog) {
       var line = el('p', { class: 'dt-media__attr' });
-      line.appendChild(document.createTextNode('Foto: '));
+      line.appendChild(document.createTextNode(say('Foto: ')));
       line.appendChild(httpLink(item.authorUrl, item.author) || document.createTextNode(item.author));
       line.appendChild(document.createTextNode(' / '));
       line.appendChild((catalog.provider && httpLink(catalog.provider.url, catalog.name)) || document.createTextNode(catalog.name));
@@ -225,13 +226,13 @@
     function catalogTile(item, catalog, first) {
       var linked = !!catalog.linkedCredit && !!item.author;
       var credit = creditOf(item);
-      var label = (item.title || 'Bild') + (credit ? ' – ' + credit : '');
+      var label = (item.title || say('Bild')) + (credit ? ' – ' + credit : '');
       // a catalogue that is shown from the provider's own address (Unsplash): the browser loads the picture itself and sends no Referer, so the provider learns nothing of this installation
       var img = el('img', { src: item.thumb, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
       if (/^https?:\/\//i.test(String(item.thumb || ''))) { img.referrerPolicy = 'no-referrer'; }
       var kids = [
         el('span', { class: 'dt-media__thumb' }, img),
-        el('span', { class: 'dt-media__name', text: item.title || 'Bild' }),
+        el('span', { class: 'dt-media__name', text: item.title || say('Bild') }),
       ];
       if (credit && !linked) { kids.push(el('span', { class: 'dt-media__credit', text: credit })); }
       if (catalog.external) { kids.push(el('span', { class: 'dt-media__badge', text: catalog.name })); }
@@ -242,15 +243,15 @@
     }
 
     function statusText(t) {
-      if (state.loading && !state.items.length) { return 'Bilder werden geladen …'; }
-      if (state.failed) { return state.error || 'Die Bilder konnten nicht geladen werden.'; }
+      if (state.loading && !state.items.length) { return say('Bilder werden geladen …'); }
+      if (state.failed) { return state.error || say('Die Bilder konnten nicht geladen werden.'); }
       if (state.items.length) { return ''; }
       if (t.kind === 'catalog') {
         var c = t.catalog;
-        if (!c.caps.browse && !state.q && !state.collection) { return state.message || 'Gib einen Suchbegriff ein.'; }
-        return state.q ? 'Nichts gefunden.' : t.empty;
+        if (!c.caps.browse && !state.q && !state.collection) { return state.message || say('Gib einen Suchbegriff ein.'); }
+        return state.q ? say('Nichts gefunden.') : t.empty;
       }
-      return state.q ? 'Nichts gefunden.' : t.empty;
+      return state.q ? say('Nichts gefunden.') : t.empty;
     }
 
     /** The group of a Deko piece: the part of its name before " · " ("Rahmen · Goldene Ranke" is in "Rahmen"). */
@@ -264,7 +265,7 @@
       var t = currentTab();
       if (!t || !t.groups) { return; }
       chips.textContent = '';
-      chips.setAttribute('aria-label', 'Gruppen');
+      chips.setAttribute('aria-label', say('Gruppen'));
       var list = state.groups || [];
       var total = 0;
       list.forEach(function (g) { total += g.count; });
@@ -274,8 +275,8 @@
         b.addEventListener('click', function () { if (state.group === value) { return; } state.group = value; drawGroups(); load(); });
         chips.appendChild(b);
       };
-      addChip('Alle (' + total + ')', '');
-      list.forEach(function (g) { addChip(g.name + ' (' + g.count + ')', g.name); });
+      addChip(say('Alle ({0})', total), '');
+      list.forEach(function (g) { addChip(say(g.name) + ' (' + g.count + ')', g.name); });
       catbar.hidden = list.length < 2;
     }
 
@@ -339,7 +340,7 @@
       catbar.hidden = !isCatalog;
       if (!isCatalog) { provider.hidden = true; notice.hidden = true; if (t.groups) { drawGroups(); loadGroups(t); } else { chips.textContent = ''; } }
       if (!isCatalog) { orient.remove(); colour.remove(); }
-      search.placeholder = isCatalog ? t.catalog.name + ' durchsuchen' : 'Bilder suchen';
+      search.placeholder = isCatalog ? say('{0} durchsuchen', t.catalog.name) : say('Bilder suchen');
       search.setAttribute('aria-label', search.placeholder);
       if (!isCatalog) { return; }
       var c = t.catalog;
@@ -356,11 +357,11 @@
         chips.appendChild(b);
       };
       if (c.caps.collections && t.collections && t.collections.length) {
-        chips.setAttribute('aria-label', 'Sammlungen');
-        addChip('Alle', '', !state.collection, function () { state.collection = ''; setTabState(); });
+        chips.setAttribute('aria-label', say('Sammlungen'));
+        addChip(say('Alle'), '', !state.collection, function () { state.collection = ''; setTabState(); });
         t.collections.forEach(function (col) { addChip(col.name + (col.count != null ? ' (' + col.count + ')' : ''), col.id, state.collection === col.id, function () { state.collection = col.id; setTabState(); }); });
       } else if (!c.caps.browse) {
-        chips.setAttribute('aria-label', 'Vorschläge');
+        chips.setAttribute('aria-label', say('Vorschläge'));
         SUGGESTIONS.forEach(function (word) { addChip(word, word, state.q.toLowerCase() === word.toLowerCase(), function () { search.value = word; state.q = word; setTabState(); }); });
       }
     }
@@ -400,7 +401,7 @@
         state.loading = false;
         if (!res.ok || !res.data) {
           state.failed = true;
-          state.error = (res.data && res.data.error) || (res.status === 404 ? 'Dieser Katalog ist nicht mehr da.' : 'Die Bilder konnten nicht geladen werden.');
+          state.error = (res.data && res.data.error) || (res.status === 404 ? say('Dieser Katalog ist nicht mehr da.') : say('Die Bilder konnten nicht geladen werden.'));
           draw();
           return;
         }
@@ -409,7 +410,7 @@
         state.hasMore = !!res.data.hasMore;
         state.message = res.data.message || '';
         draw();
-      }, function () { if (token !== state.token) { return; } state.loading = false; state.failed = true; state.error = 'Keine Verbindung zum Server.'; draw(); });
+      }, function () { if (token !== state.token) { return; } state.loading = false; state.failed = true; state.error = say('Keine Verbindung zum Server.'); draw(); });
     }
 
     function nextPage() {
@@ -426,7 +427,7 @@
       tile.classList.add('is-busy');
       tile.setAttribute('aria-busy', 'true');
       status.hidden = false;
-      status.textContent = 'Das Bild wird übernommen …';
+      status.textContent = say('Das Bild wird übernommen …');
       var body = { itemId: item.id, preferSpace: window.DtMedia && window.DtMedia.preferSpace ? Number(window.DtMedia.preferSpace) : null };
       fetch('/api/catalogs/' + encodeURIComponent(catalog.id) + '/import', {
         method: 'POST', credentials: 'same-origin',
@@ -439,7 +440,7 @@
         if (!res.ok || !res.data || !res.data.key) {
           status.textContent = '';
           status.hidden = !statusText(currentTab());
-          toast((res.data && res.data.error) || 'Das Bild konnte nicht übernommen werden.', 'danger');
+          toast((res.data && res.data.error) || say('Das Bild konnte nicht übernommen werden.'), 'danger');
           return;
         }
         finish(res.data);
@@ -447,7 +448,7 @@
         state.importing = false;
         tile.classList.remove('is-busy');
         tile.removeAttribute('aria-busy');
-        toast('Keine Verbindung: Das Bild konnte nicht übernommen werden.', 'warning');
+        toast(say('Keine Verbindung: Das Bild konnte nicht übernommen werden.'), 'warning');
       });
     }
 
@@ -484,16 +485,16 @@
     // ---- upload (button, drop, paste): one file is chosen at once, several are shown in "Uploads"
     function takeFiles(files) {
       var images = files.filter(isImage);
-      if (!images.length) { toast('Das sind keine Bilder (PNG, JPG, GIF, WebP oder SVG).', 'warning'); return; }
+      if (!images.length) { toast(say('Das sind keine Bilder (PNG, JPG, GIF, WebP oder SVG).'), 'warning'); return; }
       state.uploading = true;
       status.hidden = false;
-      status.textContent = images.length + (images.length === 1 ? ' Datei wird' : ' Dateien werden') + ' hochgeladen …';
-      upload(images, '', function (p) { status.textContent = images.length + (images.length === 1 ? ' Datei wird' : ' Dateien werden') + ' hochgeladen … ' + Math.round(p * 100) + ' %'; }).then(function (result) {
+      status.textContent = say('{0} hochgeladen …', images.length + (images.length === 1 ? say(' Datei wird') : say(' Dateien werden')));
+      upload(images, '', function (p) { status.textContent = say('{0} hochgeladen … {1} %', images.length + (images.length === 1 ? say(' Datei wird') : say(' Dateien werden')), Math.round(p * 100)); }).then(function (result) {
         state.uploading = false;
         result.errors.slice(0, 3).forEach(function (e) { toast((e.fileName ? '„' + e.fileName + '“: ' : '') + e.error, 'danger'); });
         if (!result.uploaded.length) { draw(); return; }
         if (result.uploaded.length === 1) { finish(result.uploaded[0]); return; }
-        toast(result.uploaded.length + ' Bilder hochgeladen.', 'success');
+        toast(say('{0} Bilder hochgeladen.', result.uploaded.length), 'success');
         setTab('uploads');
       });
     }

@@ -22,6 +22,7 @@ a 44 px hit area. A person with View only (`canEdit=false`) gets the same page w
 
 | File | What it is |
 |---|---|
+| `dt-text.js` (+ `dt-text.en.js`, `dt-text.program.js`) | Not an editor module, loaded before `app.js` everywhere: `say('Deutscher Text {0}', wert)`, `say.of(meaning, text)`, `DtText.locale`, `DtText.point`. English and the words of a program: `docs/HOST.md`. |
 | `designer.core.js` | `window.DtDesigner` (`D`): DOM builders (`D.el`, `D.svg`, `D.icon`), geometry (rotation, **frames of groups**), fonts, icon library loader, document helpers (`D.walk`, `D.fixGroups`, `D.cloneNodes`, `D.idMaker`), and **`D.createApp`**: the state and every command (see below). |
 | `designer.canvas.js` | Drawing (`renderInto`, `mode: 'editor'`), the overlay (hover, selection, resize handles (which ones: `handlePlan`), rotate handle on a free side, frame and lock button of a locked element, marquee, guides, distance markers, size/angle tooltip), pointer gestures (move, resize, rotate, marquee, pan, pinch, long press), hit testing, snapping (edges, centres, equal spacing), zoom, inline text editing, drop targets. `D.canvas.*`. |
 | `designer.text.js` | `D.text`: what the text controls, the handles and the text field work with: the size that is seen, boxes that grow with their words, the styles of single words, what the buttons for bold, italic ... and the text colour show and do. See "Texts" below. |
@@ -55,6 +56,7 @@ a 44 px hit area. A person with View only (`canEdit=false`) gets the same page w
 | `designer.share.js` | `D.share` (P3): the top bar's **Teilen** button (`DtShare.open`) or **Kopie erstellen** for read-only people (`DtMove.pick`, else a plain area select, `POST /api/items/copy`), the avatars of the people with access (max 4 + "+N") and **presence**: `POST /api/designs/{id}/presence` every 15 s while visible, `{ leave: true }` on `pagehide`; a dot on the avatar of everybody who has the design open, the toast "Anna bearbeitet dieses Design gerade.". `D.share.beat()` for the checks. |
 | `designer.shortcuts.js` | Keyboard, clipboard events (copy/cut), the Tastenkürzel dialog. **K** opens the composer of the comments (C adds a circle). |
 | `designer.js` | Boot: loads design, fonts, assets, brand, formats; starts the modules in order; top bar; phone tab bar. |
+| `designer.native.js` | Only in the window of a program: describes the parts the program draws itself (so far the head) and takes its orders (`docs/HOST.md`). |
 | `dt-media.js` + `css/dt-media.css` | The media browser `window.DtMedia.pick(options, callback(key, asset))`, standalone (also used by `/Brand`, the data list grid and the single print). Five library tabs (Uploads, Flaggen, Siegel, Logos, Alle) and one tab per catalogue (plan 5, see below). |
 
 ## State and commands (`D.createApp`, `D.app`)
@@ -186,6 +188,7 @@ The engine stays the only renderer: `DtPdf.fromDesign(doc, values, opts)` takes 
 
 ## How to extend
 
+* **A text somebody reads**: always `say('…')`, with its English one in `dt-text.en.js`; `node tools/texts.js` finds what is missing. An entry of the menu Datei also needs an `id` that stays.
 * **A toolbar control** for a kind: `D.toolbar.extend('text', function (ctx, controls) { controls.splice(3, 0, ctx.button({ icon, label, pressed: function () {…}, onClick: function () {…} })); })`.
   `ctx` has `ids`, `els`, `first()`, `kind`, `disabled` (viewer or all locked) and the helpers `ctx.button`, `ctx.popoverButton({ build(el, api) })`, `ctx.colourButton`, `ctx.refresh(fn)`
   (runs on every change while the selection stays the same; the toolbar is only rebuilt when its signature changes). The order of the array does not matter: a control stands in "Mehr" until its aria-label

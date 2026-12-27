@@ -84,7 +84,7 @@
     setOffline(false);
     // A copy that was shown without a connection is replaced by the real page: nothing stale stays on the screen.
     if (copyFrom !== null || $('[data-offline-page]')) { location.reload(); return; }
-    toast('Die Verbindung ist wieder da.', 'success');
+    toast(say('Die Verbindung ist wieder da.'), 'success');
   }
 
   function scheduleRetry() {
@@ -99,12 +99,12 @@
   function reconnectNow(button) {
     var status = $('[data-offline-status]');
     if (button) { button.disabled = true; }
-    if (status) { status.textContent = 'Verbinde ...'; }
+    if (status) { status.textContent = say('Verbinde ...'); }
     ping().then(function (ok) {
       if (button) { button.disabled = false; }
       if (ok) { back(); return; }
-      if (status) { status.textContent = 'Noch keine Verbindung. Es wird automatisch weiter versucht.'; }
-      toast('Noch keine Verbindung.', 'warning');
+      if (status) { status.textContent = say('Noch keine Verbindung. Es wird automatisch weiter versucht.'); }
+      toast(say('Noch keine Verbindung.'), 'warning');
       scheduleRetry();
     });
   }
@@ -120,7 +120,7 @@
     var text = $('[data-offline-text]');
     var when = copyFrom ? new Date(copyFrom) : null;
     if (text && when && !isNaN(when)) {
-      text.textContent = 'Du siehst den Stand vom ' + when.toLocaleDateString('de-DE') + ', ' + when.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr. Speichern ist möglich, sobald die Verbindung zurück ist.';
+      text.textContent = say('Du siehst den Stand vom {0}, {1} Uhr. Speichern ist möglich, sobald die Verbindung zurück ist.', when.toLocaleDateString(DtText.locale), when.toLocaleTimeString(DtText.locale, { hour: '2-digit', minute: '2-digit' }));
     }
     setOffline(true);
     scheduleRetry();
@@ -137,7 +137,7 @@
     if (!navigator.onLine || root.classList.contains('is-offline')) {
       e.preventDefault();
       e.stopImmediatePropagation();
-      toast('Keine Verbindung: Es wurde nichts gespeichert. Deine Eingaben bleiben auf der Seite.', 'warning');
+      toast(say('Keine Verbindung: Es wurde nichts gespeichert. Deine Eingaben bleiben auf der Seite.'), 'warning');
       scheduleRetry();
     }
   }, true);

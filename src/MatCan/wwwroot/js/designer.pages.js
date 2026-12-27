@@ -45,7 +45,7 @@
         var button = D.el('button', { type: 'button', class: 'dt-thumb', role: 'tab', 'data-page-id': p.id });
         button.appendChild(D.el('span', { class: 'dt-thumb__page' }));
         var label = D.el('span', { class: 'dt-thumb__label' });
-        var more = D.el('button', { type: 'button', class: 'dt-thumb__more', title: 'Seite: mehr', 'aria-label': 'Seite: mehr' }, D.icon('ellipsis'));
+        var more = D.el('button', { type: 'button', class: 'dt-thumb__more', title: say('Seite: mehr'), 'aria-label': say('Seite: mehr') }, D.icon('ellipsis'));
         var item = D.el('div', { class: 'dt-thumbitem' }, [button, D.el('div', { class: 'dt-thumb__row' }, [label, more])]);
         entry = { id: p.id, button: button, item: item, more: more, label: label, signature: '', token: 0 };
         thumbs.set(p.id, entry);
@@ -56,8 +56,8 @@
       var current = i === app.pageIndex;
       entry.button.setAttribute('aria-selected', String(current));
       entry.button.tabIndex = current ? 0 : -1;
-      entry.button.title = 'Seite ' + (i + 1) + (p.name ? ': ' + p.name : '');
-      entry.button.setAttribute('aria-label', 'Seite ' + (i + 1) + (p.name ? ': ' + p.name : ''));
+      entry.button.title = say('Seite {0}{1}', i + 1, p.name ? ': ' + p.name : '');
+      entry.button.setAttribute('aria-label', say('Seite {0}{1}', i + 1, p.name ? ': ' + p.name : ''));
       entry.item.classList.toggle('is-current', current);
       entry.label.textContent = p.name ? (i + 1) + ' · ' + p.name : String(i + 1);
       entry.more.hidden = !editable && false;
@@ -145,7 +145,7 @@
     var percent = Math.round(app.zoom * 100);
     zoomRefs.percent.textContent = percent + ' %';
     zoomRefs.range.value = String(D.clamp(percent, Number(zoomRefs.range.min), Number(zoomRefs.range.max)));
-    zoomRefs.range.setAttribute('aria-valuetext', percent + ' Prozent');
+    zoomRefs.range.setAttribute('aria-valuetext', say('{0} Prozent', percent));
   }
 
   function initZoom(root) {
@@ -157,7 +157,7 @@
     zoomRefs.percent.addEventListener('click', function () {
       var presets = [25, 50, 75, 100, 150, 200, 400];
       var items = presets.map(function (p) { return { label: p + ' %', checked: Math.round(app.zoom * 100) === p && !app.fitMode, run: function () { D.canvas.setZoom(p / 100, false); } }; });
-      items.unshift({ label: 'Einpassen', icon: 'scan', shortcut: D.modKey + '+0', checked: app.fitMode, run: function () { D.canvas.fit(); } });
+      items.unshift({ label: say('Einpassen'), icon: 'scan', shortcut: D.modKey + '+0', checked: app.fitMode, run: function () { D.canvas.fit(); } });
       D.menu.open(items, { anchor: zoomRefs.percent });
     });
     zoomRefs.snap.addEventListener('click', function () {
@@ -171,7 +171,7 @@
   function init(theApp, refs) {
     app = theApp;
     strip = refs.strip;
-    var add = D.el('button', { type: 'button', class: 'dt-addpage', title: 'Seite hinzufügen', 'aria-label': 'Seite hinzufügen' }, [D.icon('plus')]);
+    var add = D.el('button', { type: 'button', class: 'dt-addpage', title: say('Seite hinzufügen'), 'aria-label': say('Seite hinzufügen') }, [D.icon('plus')]);
     add.addEventListener('click', function () { app.addPage(app.doc.pages.length - 1); });
     strip.appendChild(add);
     initZoom(refs.zoom);
@@ -194,7 +194,7 @@
       var apply = function () {
         refs.root.classList.toggle('is-pages-folded', folded);
         toggle.setAttribute('aria-expanded', String(!folded));
-        toggle.title = folded ? 'Seitenleiste zeigen' : 'Seitenleiste ausblenden';
+        toggle.title = folded ? say('Seitenleiste zeigen') : say('Seitenleiste ausblenden');
       };
       apply();
       toggle.addEventListener('click', function () { folded = !folded; try { localStorage.setItem('dt-pages-folded', folded ? '1' : '0'); } catch (e) { /* ignore */ } apply(); });
@@ -206,7 +206,7 @@
     rebuild: build,
     renameDialog: function (index) {
       var p = app.doc.pages[index];
-      return window.MatUi.prompt('Name der Seite', { title: 'Seite umbenennen', value: p.name || '', ok: 'Umbenennen' }).then(function (name) {
+      return window.MatUi.prompt(say('Name der Seite'), { title: say('Seite umbenennen'), value: p.name || '', ok: say('Umbenennen') }).then(function (name) {
         if (name === null || name === undefined) { return; }
         app.renamePage(index, name.trim());
       });

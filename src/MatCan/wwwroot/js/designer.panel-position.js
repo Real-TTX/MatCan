@@ -6,11 +6,11 @@
   var D = window.DtDesigner;
 
   D.panels.register({
-    id: 'position', title: 'Position', icon: 'move', page: true, needsSelection: true,
+    id: 'position', title: say('Position'), icon: 'move', page: true, needsSelection: true,
     build: function (host, api) {
       var app = api.app;
       var els = app.selected();
-      if (!els.length) { host.appendChild(D.el('p', { class: 'dt-empty', text: 'Wähle ein Element aus, um es zu positionieren.' })); return; }
+      if (!els.length) { host.appendChild(D.el('p', { class: 'dt-empty', text: say('Wähle ein Element aus, um es zu positionieren.') })); return; }
       var ids = els.map(function (e) { return e.id; });
       var ro = !app.editable();
       var allLocked = els.every(function (e) { return e.locked; });
@@ -23,7 +23,7 @@
       var refreshers = [];
 
       if (ro) { host.appendChild(D.el('p', { class: 'dt-pnote', text: D.roText() })); }
-      else if (allLocked) { host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Das Element ist gesperrt. Entsperre es, um es zu verschieben.' })); }
+      else if (allLocked) { host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Das Element ist gesperrt. Entsperre es, um es zu verschieben.') })); }
 
       // ---- order
       var orderBtn = function (icon, text, mode) {
@@ -31,10 +31,10 @@
         b.setAttribute('data-order', mode);
         return b;
       };
-      host.appendChild(D.ui.section('Anordnen', [
+      host.appendChild(D.ui.section(say('Anordnen'), [
         D.el('div', { class: 'dt-pos__grid' }, [
-          orderBtn('arrow-up', 'Nach vorne', 'forward'), orderBtn('bring-to-front', 'Ganz nach vorne', 'front'),
-          orderBtn('arrow-down', 'Nach hinten', 'backward'), orderBtn('send-to-back', 'Ganz nach hinten', 'back'),
+          orderBtn('arrow-up', say('Nach vorne'), 'forward'), orderBtn('bring-to-front', say('Ganz nach vorne'), 'front'),
+          orderBtn('arrow-down', say('Nach hinten'), 'backward'), orderBtn('send-to-back', say('Ganz nach hinten'), 'back'),
         ]),
       ]));
 
@@ -46,21 +46,21 @@
       };
       var alignBody = [];
       if (els.length > 1) {
-        var seg = D.ui.segmented({ label: 'Ausrichten an', value: toPage.value ? 'page' : 'sel', options: [{ value: 'page', label: 'An Seite' }, { value: 'sel', label: 'An Auswahl' }], onChange: function (v) { toPage.value = v === 'page'; seg.set(v); } });
+        var seg = D.ui.segmented({ label: say('Ausrichten an'), value: toPage.value ? 'page' : 'sel', options: [{ value: 'page', label: say('An Seite') }, { value: 'sel', label: say('An Auswahl') }], onChange: function (v) { toPage.value = v === 'page'; seg.set(v); } });
         alignBody.push(seg.el);
       }
-      alignBody.push(D.el('div', { class: 'dt-iconrow', role: 'group', 'aria-label': 'Ausrichten' }, [
-        alignBtn('left', 'align-start-vertical', 'Links ausrichten'), alignBtn('centre', 'align-center-vertical', 'Horizontal zentrieren'), alignBtn('right', 'align-end-vertical', 'Rechts ausrichten'),
+      alignBody.push(D.el('div', { class: 'dt-iconrow', role: 'group', 'aria-label': say('Ausrichten') }, [
+        alignBtn('left', 'align-start-vertical', say('Links ausrichten')), alignBtn('centre', 'align-center-vertical', say('Horizontal zentrieren')), alignBtn('right', 'align-end-vertical', say('Rechts ausrichten')),
         D.el('span', { class: 'dt-iconrow__sep' }),
-        alignBtn('top', 'align-start-horizontal', 'Oben ausrichten'), alignBtn('middle', 'align-center-horizontal', 'Vertikal zentrieren'), alignBtn('bottom', 'align-end-horizontal', 'Unten ausrichten'),
+        alignBtn('top', 'align-start-horizontal', say('Oben ausrichten')), alignBtn('middle', 'align-center-horizontal', say('Vertikal zentrieren')), alignBtn('bottom', 'align-end-horizontal', say('Unten ausrichten')),
       ]));
       if (els.length >= 3) {
-        alignBody.push(D.el('div', { class: 'dt-iconrow', role: 'group', 'aria-label': 'Verteilen' }, [
-          D.ui.textButton('align-horizontal-space-between', 'Horizontal verteilen', function () { app.distribute('x'); }, { cls: 'dt-pos__btn', disabled: off }),
-          D.ui.textButton('align-vertical-space-between', 'Vertikal verteilen', function () { app.distribute('y'); }, { cls: 'dt-pos__btn', disabled: off }),
+        alignBody.push(D.el('div', { class: 'dt-iconrow', role: 'group', 'aria-label': say('Verteilen') }, [
+          D.ui.textButton('align-horizontal-space-between', say('Horizontal verteilen'), function () { app.distribute('x'); }, { cls: 'dt-pos__btn', disabled: off }),
+          D.ui.textButton('align-vertical-space-between', say('Vertikal verteilen'), function () { app.distribute('y'); }, { cls: 'dt-pos__btn', disabled: off }),
         ]));
       }
-      host.appendChild(D.ui.section('Ausrichten', alignBody));
+      host.appendChild(D.ui.section(say('Ausrichten'), alignBody));
 
       // ---- numbers
       var keepRatio = { value: false };
@@ -108,14 +108,14 @@
         field.setAttribute('data-field', key);
         return field;
       };
-      var lock = D.ui.switchBox({ label: 'Proportionen beibehalten', value: false, onChange: function (v) { keepRatio.value = v; }, disabled: off });
-      host.appendChild(D.ui.section(single ? 'Größe und Position' : 'Größe und Position der Auswahl', [
+      var lock = D.ui.switchBox({ label: say('Proportionen beibehalten'), value: false, onChange: function (v) { keepRatio.value = v; }, disabled: off });
+      host.appendChild(D.ui.section(single ? say('Größe und Position') : say('Größe und Position der Auswahl'), [
         D.el('div', { class: 'dt-grid2' }, [
-          numberField('Breite', 'w', { min: 0, apply: function (v) { setBox({ w: v }, 'w'); } }),
-          numberField('Höhe', 'h', { min: 0, apply: function (v) { setBox({ h: v }, 'h'); } }),
+          numberField(say('Breite'), 'w', { min: 0, apply: function (v) { setBox({ w: v }, 'w'); } }),
+          numberField(say('Höhe'), 'h', { min: 0, apply: function (v) { setBox({ h: v }, 'h'); } }),
           numberField('X', 'x', { apply: function (v) { setBox({ x: v }, 'x'); } }),
           numberField('Y', 'y', { apply: function (v) { setBox({ y: v }, 'y'); } }),
-          numberField('Drehung', 'rotation', { single: true, digits: 1, suffix: '°', step: 1, apply: function (v) { app.setProps(ids, { rotation: D.round(D.normAngle(v), 1) }, { merge: 'pos:rot:' + ids.join(','), mergeMs: 1200 }); } }),
+          numberField(say('Drehung'), 'rotation', { single: true, digits: 1, suffix: '°', step: 1, apply: function (v) { app.setProps(ids, { rotation: D.round(D.normAngle(v), 1) }, { merge: 'pos:rot:' + ids.join(','), mergeMs: 1200 }); } }),
         ]),
         lock.el,
       ]));

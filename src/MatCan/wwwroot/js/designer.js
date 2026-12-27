@@ -62,11 +62,11 @@
     var commit = function () {
       var v = refs.name.value.trim();
       if (!config.canEdit || v === committed) { refs.name.value = committed; return; }
-      if (!v) { refs.name.value = committed; D.toast('Bitte gib einen Namen ein.', 'warning'); return; }
+      if (!v) { refs.name.value = committed; D.toast(say('Bitte gib einen Namen ein.'), 'warning'); return; }
       D.request('POST', '/api/designs/' + config.id + '/rename', { name: v }).then(function (res) {
-        if (res.ok) { committed = res.data.name; refs.name.value = committed; app.name = committed; document.title = committed + ' · MatCan'; }
-        else { refs.name.value = committed; D.toast((res.data && res.data.error) || 'Der Name konnte nicht gespeichert werden.', 'danger'); }
-      }, function () { refs.name.value = committed; D.toast('Keine Verbindung: Der Name wurde nicht geändert.', 'warning'); });
+        if (res.ok) { committed = res.data.name; refs.name.value = committed; app.name = committed; document.title = committed + ' · MatCan'; app.emit('name'); }
+        else { refs.name.value = committed; D.toast((res.data && res.data.error) || say('Der Name konnte nicht gespeichert werden.'), 'danger'); }
+      }, function () { refs.name.value = committed; D.toast(say('Keine Verbindung: Der Name wurde nicht geändert.'), 'warning'); });
     };
     refs.name.addEventListener('focus', function () { if (config.canEdit) { refs.name.select(); } });
     refs.name.addEventListener('change', commit);
@@ -84,8 +84,8 @@
     D.empty(refs.warn);
     if (!list.length) { return; }
     var first = list[0].text;
-    var more = list.length > 1 ? ' (+' + (list.length - 1) + ' weitere)' : '';
-    var btn = D.el('button', { type: 'button', class: 'dt-warnbar__btn', title: 'Details im Bereich „Daten“' }, [D.icon('alert'), D.el('span', { text: first + more })]);
+    var more = list.length > 1 ? say(' (+{0} weitere)', list.length - 1) : '';
+    var btn = D.el('button', { type: 'button', class: 'dt-warnbar__btn', title: say('Details im Bereich „Daten“') }, [D.icon('alert'), D.el('span', { text: first + more })]);
     btn.addEventListener('click', function () { D.panels.open('data'); });
     refs.warn.appendChild(btn);
   }
@@ -137,20 +137,20 @@
     var more = $('#dt-tabbar-more');
     more.addEventListener('click', function () {
       var items = [
-        { label: 'KI-Assistent', icon: 'sparkles', run: function () { D.panels.open('ai'); }, hidden: !(D.ai && D.ai.entryVisible()) },
-        { label: 'Vorlagen', icon: 'layout-template', run: function () { D.panels.open('templates'); } },
-        { label: 'Fotos', icon: 'images', run: function () { D.panels.open('photos'); }, hidden: !(D.photos && D.photos.visible()) },
-        { label: 'Marke', icon: 'badge-check', run: function () { D.panels.open('brand'); } },
-        { label: 'Kommentare' + (D.comments && D.comments.openCount() ? ' (' + D.comments.openCount() + ')' : ''), icon: 'message-square', run: function () { D.panels.open('comments'); } },
-        { label: 'Daten (Zusatz)', icon: 'database', run: function () { D.panels.open('data'); } },
+        { label: say('KI-Assistent'), icon: 'sparkles', run: function () { D.panels.open('ai'); }, hidden: !(D.ai && D.ai.entryVisible()) },
+        { label: say('Vorlagen'), icon: 'layout-template', run: function () { D.panels.open('templates'); } },
+        { label: say('Fotos'), icon: 'images', run: function () { D.panels.open('photos'); }, hidden: !(D.photos && D.photos.visible()) },
+        { label: say('Marke'), icon: 'badge-check', run: function () { D.panels.open('brand'); } },
+        { label: say('Kommentare{0}', D.comments && D.comments.openCount() ? ' (' + D.comments.openCount() + ')' : ''), icon: 'message-square', run: function () { D.panels.open('comments'); } },
+        { label: say('Daten (Zusatz)'), icon: 'database', run: function () { D.panels.open('data'); } },
         { type: 'separator' },
-        { label: 'Herunterladen …', icon: 'download', run: D.file.downloadDialog },
-        { label: 'Drucken', icon: 'printer', run: D.file.print },
-        { label: 'Größe ändern …', icon: 'scaling', run: D.file.resizeDialog, disabled: app.editable() ? false : D.roText() },
-        { label: 'Seite hinzufügen', icon: 'file-plus', run: D.cmd.addPage, disabled: app.editable() ? false : D.roText() },
+        { label: say('Herunterladen …'), icon: 'download', run: D.file.downloadDialog },
+        { label: say('Drucken'), icon: 'printer', run: D.file.print },
+        { label: say('Größe ändern …'), icon: 'scaling', run: D.file.resizeDialog, disabled: app.editable() ? false : D.roText() },
+        { label: say('Seite hinzufügen'), icon: 'file-plus', run: D.cmd.addPage, disabled: app.editable() ? false : D.roText() },
         { type: 'separator' },
-        { label: 'Datei', icon: 'file-stack', submenu: D.file.menuItems() },
-        { label: 'Zur Startseite', icon: 'arrow-left', run: function () { D.file.leave('/'); } },
+        { label: say('Datei'), icon: 'file-stack', submenu: D.file.menuItems() },
+        { label: say('Zur Startseite'), icon: 'arrow-left', run: function () { D.file.leave('/'); } },
       ];
       D.menu.open(items, { anchor: more });
     });
@@ -168,7 +168,7 @@
     refs.loading.classList.add('is-failed');
     D.empty(refs.loading);
     refs.loading.appendChild(D.el('span', { text: text }));
-    var retry = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm', text: 'Erneut versuchen' });
+    var retry = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm', text: say('Erneut versuchen') });
     retry.addEventListener('click', function () { window.location.reload(); });
     refs.loading.appendChild(retry);
   }
@@ -200,7 +200,7 @@
     Promise.all([loadDesign, loadFonts, loadAssets, loadBrand, loadFormats]).then(function (results) {
       var design = results[0];
       if (!design.ok) {
-        showFailure(design.status === 404 ? 'Das Design gibt es nicht mehr.' : 'Das Design konnte nicht geladen werden.');
+        showFailure(design.status === 404 ? say('Das Design gibt es nicht mehr.') : say('Das Design konnte nicht geladen werden.'));
         return null;
       }
       var fonts = results[1].ok ? results[1].data : [];
@@ -251,7 +251,7 @@
       });
     }).catch(function (err) {
       if (window.console) { console.error('designer start', err); }
-      showFailure('Der Editor konnte nicht gestartet werden.');
+      showFailure(say('Der Editor konnte nicht gestartet werden.'));
     });
   }
 

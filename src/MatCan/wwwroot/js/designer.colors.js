@@ -33,29 +33,29 @@
 
   var sections = [
     {
-      id: 'document', title: 'Dokumentfarben', order: 10,
+      id: 'document', title: say('Dokumentfarben'), order: 10,
       build: function (host, ctx) {
         var colours = D.documentColours(ctx.app.doc).slice(0, 24);
         if (!colours.length) { return false; }
-        swatchRow(host, colours, ctx, 'Dokumentfarben');
+        swatchRow(host, colours, ctx, say('Dokumentfarben'));
         return true;
       },
     },
     {
-      id: 'brand', title: 'Markenfarben', order: 20,
+      id: 'brand', title: say('Markenfarben'), order: 20,
       build: function (host, ctx) {
         var colours = (ctx.app.brand && ctx.app.brand.colors) || [];
         if (!colours.length) {
-          host.appendChild(D.el('p', { class: 'dt-hint' }, ['Noch keine Markenfarben. ', D.el('a', { href: D.brandHref || '/Brand', target: '_blank', rel: 'noopener', text: 'Marke einrichten' })]));
+          host.appendChild(D.el('p', { class: 'dt-hint' }, [say('Noch keine Markenfarben. '), D.el('a', { href: D.brandHref || '/Brand', target: '_blank', rel: 'noopener', text: say('Marke einrichten') })]));
           return true;
         }
-        swatchRow(host, colours, ctx, 'Markenfarben');
+        swatchRow(host, colours, ctx, say('Markenfarben'));
         return true;
       },
     },
     {
-      id: 'palette', title: 'Standardfarben', order: 30,
-      build: function (host, ctx) { swatchRow(host, PALETTE, ctx, 'Standardfarben').classList.add('dt-palette--grid'); return true; },
+      id: 'palette', title: say('Standardfarben'), order: 30,
+      build: function (host, ctx) { swatchRow(host, PALETTE, ctx, say('Standardfarben')).classList.add('dt-palette--grid'); return true; },
     },
   ];
 
@@ -69,14 +69,14 @@
         value: function () { return o.get ? o.get() : current; },
         set: function (value, final) { current = value; if (o.onChange) { o.onChange(value, !!final); } refresh(); },
       };
-      var hex = D.el('input', { type: 'text', class: 'mat-input mat-input--sm dt-colour__hex', maxlength: 7, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Farbe als Hex-Wert', placeholder: '#000000' });
-      var native = D.el('input', { type: 'color', class: 'dt-colour__native', 'aria-label': 'Farbe wählen' });
-      var none = o.allowNone ? D.el('button', { type: 'button', class: 'dt-chipbtn', text: o.noneLabel || 'Keine', 'aria-pressed': 'false' }) : null;
+      var hex = D.el('input', { type: 'text', class: 'mat-input mat-input--sm dt-colour__hex', maxlength: 7, spellcheck: 'false', autocomplete: 'off', 'aria-label': say('Farbe als Hex-Wert'), placeholder: '#000000' });
+      var native = D.el('input', { type: 'color', class: 'dt-colour__native', 'aria-label': say('Farbe wählen') });
+      var none = o.allowNone ? D.el('button', { type: 'button', class: 'dt-chipbtn', text: o.noneLabel || say('Keine'), 'aria-pressed': 'false' }) : null;
       var head = D.el('div', { class: 'dt-colorpop__head' }, [native, hex]);
       var colourPane = D.el('div', { class: 'dt-colorpop__pane', 'data-pane': 'colour' });
       var eye = null;
       if (window.EyeDropper) {
-        eye = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', title: 'Farbe vom Bildschirm aufnehmen', 'aria-label': 'Farbe vom Bildschirm aufnehmen' }, D.icon('pipette'));
+        eye = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', title: say('Farbe vom Bildschirm aufnehmen'), 'aria-label': say('Farbe vom Bildschirm aufnehmen') }, D.icon('pipette'));
         eye.addEventListener('click', function () {
           new window.EyeDropper().open().then(function (r) { var c = normHex(r.sRGBHex); if (c) { ctx.set(c, true); } }, function () { /* cancelled */ });
         });
@@ -96,7 +96,7 @@
       };
       native.addEventListener('input', function () { ctx.set(native.value, false); });
       native.addEventListener('change', function () { ctx.set(native.value, true); });
-      var validate = function () { var bad = hex.value.trim() !== '' && hex.value.trim() !== '#' && !normHex(hex.value); hex.setAttribute('aria-invalid', String(bad)); hex.title = bad ? 'Ein Hex-Wert hat 3 oder 6 Zeichen von 0 bis 9 und a bis f, zum Beispiel #1fb3d6.' : ''; };
+      var validate = function () { var bad = hex.value.trim() !== '' && hex.value.trim() !== '#' && !normHex(hex.value); hex.setAttribute('aria-invalid', String(bad)); hex.title = bad ? say('Ein Hex-Wert hat 3 oder 6 Zeichen von 0 bis 9 und a bis f, zum Beispiel #1fb3d6.') : ''; };
       hex.addEventListener('input', function () { validate(); var c = normHex(hex.value); if (c) { ctx.set(c, false); } });
       hex.addEventListener('change', function () { validate(); var c = normHex(hex.value); if (c) { ctx.set(c, true); } });
       hex.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); var c = normHex(hex.value); if (c) { ctx.set(c, true); } api.close(); } });   // preventDefault: the focus goes to the button, which the same key would press (the picker came back)
@@ -113,7 +113,7 @@
       // fills that allow a gradient get tabs: "Farbe" (everything above) and the tabs of D.colors.tabs ("Verlauf")
       var extra = o.allowGradient ? tabs : [];
       if (extra.length) {
-        var bar = D.el('div', { class: 'dt-colorpop__tabs', role: 'tablist', 'aria-label': 'Art der Füllung' });
+        var bar = D.el('div', { class: 'dt-colorpop__tabs', role: 'tablist', 'aria-label': say('Art der Füllung') });
         var panes = { colour: colourPane };
         var buttons = {};
         var show = function (id) {
@@ -126,7 +126,7 @@
           bar.appendChild(b);
           buttons[id] = b;
         };
-        addTab('colour', 'Farbe');
+        addTab('colour', say('Farbe'));
         extra.forEach(function (t) {
           addTab(t.id, t.title);
           var pane = D.el('div', { class: 'dt-colorpop__pane', 'data-pane': t.id });
@@ -142,7 +142,7 @@
         el.appendChild(colourPane);
       }
       refresh();
-    }, { title: o.title || 'Farbe', width: 296, align: o.align || 'start', focus: false, onClose: o.onClose });
+    }, { title: o.title || say('Farbe'), width: 296, align: o.align || 'start', focus: false, onClose: o.onClose });
   }
 
   var tabs = [];

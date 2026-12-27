@@ -8,7 +8,7 @@
   var collapsed = new Set();      // ids of groups that are folded in the tree
 
   D.panels.register({
-    id: 'layers', title: 'Ebenen', label: 'Ebenen', icon: 'layers', order: 60,
+    id: 'layers', title: say('Ebenen'), label: say('Ebenen'), icon: 'layers', order: 60,
     build: function (host, api) {
       var app = api.app;
       var editing = null;
@@ -16,7 +16,7 @@
       var list = D.el('ul', { class: 'dt-layers', role: 'tree', 'aria-labelledby': 'dt-layers-title' });
       host.appendChild(head);
       host.appendChild(list);
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Oben liegt vorn. Ziehe am Griff, um umzuordnen. Ein Doppelklick auf den Namen benennt um.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Oben liegt vorn. Ziehe am Griff, um umzuordnen. Ein Doppelklick auf den Namen benennt um.') }));
 
       var rows = [];
 
@@ -25,9 +25,9 @@
         D.empty(list);
         rows = [];
         var page = app.page();
-        D.$('#dt-layers-title', host).textContent = page.name || 'Seite ' + (app.pageIndex + 1);
+        D.$('#dt-layers-title', host).textContent = page.name || say('Seite {0}', app.pageIndex + 1);
         D.$('#dt-layers-count', host).textContent = String(D.countNodes(page.elements));
-        if (!page.elements.length) { list.appendChild(D.el('li', { class: 'dt-empty', role: 'presentation', text: 'Auf dieser Seite ist noch nichts. Füge links Elemente, Text oder Bilder hinzu.' })); return; }
+        if (!page.elements.length) { list.appendChild(D.el('li', { class: 'dt-empty', role: 'presentation', text: say('Auf dieser Seite ist noch nichts. Füge links Elemente, Text oder Bilder hinzu.') })); return; }
         var walk = function (items, depth, parentId, parentHidden) {
           for (var i = items.length - 1; i >= 0; i--) {
             addRow(items[i], i, items, depth, parentId, parentHidden);
@@ -38,11 +38,11 @@
           var isGroup = e.type === 'group';
           var open = isGroup && !collapsed.has(e.id);
           var title = D.elementTitle(e);
-          var grip = D.el('button', { type: 'button', class: 'dt-layer__grip', title: 'Ziehen, um die Reihenfolge zu ändern (oder Pfeil auf/ab)', 'aria-label': 'Reihenfolge von ' + title + ' ändern', disabled: !editable }, D.icon('grip-vertical'));
-          var chev = isGroup ? D.el('button', { type: 'button', class: 'dt-layer__chev', title: open ? 'Gruppe einklappen' : 'Gruppe aufklappen', 'aria-label': (open ? 'Einklappen: ' : 'Aufklappen: ') + title, 'aria-expanded': String(open) }, D.icon(open ? 'chevron-down' : 'chevron-right')) : D.el('span', { class: 'dt-layer__chev dt-layer__chev--none' });
+          var grip = D.el('button', { type: 'button', class: 'dt-layer__grip', title: say('Ziehen, um die Reihenfolge zu ändern (oder Pfeil auf/ab)'), 'aria-label': say('Reihenfolge von {0} ändern', title), disabled: !editable }, D.icon('grip-vertical'));
+          var chev = isGroup ? D.el('button', { type: 'button', class: 'dt-layer__chev', title: open ? say('Gruppe einklappen') : say('Gruppe aufklappen'), 'aria-label': (open ? say('Einklappen: ') : say('Aufklappen: ')) + title, 'aria-expanded': String(open) }, D.icon(open ? 'chevron-down' : 'chevron-right')) : D.el('span', { class: 'dt-layer__chev dt-layer__chev--none' });
           var name = D.el('button', { type: 'button', class: 'dt-layer__name', text: title, title: title });
-          var eye = D.el('button', { type: 'button', class: 'dt-layer__toggle' + (e.hidden ? ' is-on' : ''), title: e.hidden ? 'Einblenden' : 'Ausblenden', 'aria-label': (e.hidden ? 'Einblenden: ' : 'Ausblenden: ') + title, 'aria-pressed': String(e.hidden), disabled: !editable }, D.icon(e.hidden ? 'eye-off' : 'eye'));
-          var lock = D.el('button', { type: 'button', class: 'dt-layer__toggle' + (e.locked ? ' is-on' : ''), title: e.locked ? 'Entsperren' : 'Sperren', 'aria-label': (e.locked ? 'Entsperren: ' : 'Sperren: ') + title, 'aria-pressed': String(e.locked), disabled: !editable }, D.icon(e.locked ? 'lock' : 'lock-open'));
+          var eye = D.el('button', { type: 'button', class: 'dt-layer__toggle' + (e.hidden ? ' is-on' : ''), title: e.hidden ? say('Einblenden') : say('Ausblenden'), 'aria-label': (e.hidden ? say('Einblenden: ') : say('Ausblenden: ')) + title, 'aria-pressed': String(e.hidden), disabled: !editable }, D.icon(e.hidden ? 'eye-off' : 'eye'));
+          var lock = D.el('button', { type: 'button', class: 'dt-layer__toggle' + (e.locked ? ' is-on' : ''), title: e.locked ? say('Entsperren') : say('Sperren'), 'aria-label': (e.locked ? say('Entsperren: ') : say('Sperren: ')) + title, 'aria-pressed': String(e.locked), disabled: !editable }, D.icon(e.locked ? 'lock' : 'lock-open'));
           var li = D.el('li', {
             class: 'dt-layer' + (app.isSelected(e.id) ? ' is-selected' : '') + (e.hidden || parentHidden ? ' is-hidden' : '') + (e.locked ? ' is-locked' : '') + (isGroup ? ' is-group' : ''),
             'data-id': e.id, role: 'treeitem', 'aria-level': depth + 1, 'aria-selected': String(app.isSelected(e.id)), 'aria-expanded': isGroup ? String(open) : null, css: { '--dt-depth': depth },
@@ -74,7 +74,7 @@
 
       var rename = function (li, e) {
         var nameBtn = D.$('.dt-layer__name', li);
-        var input = D.el('input', { type: 'text', class: 'mat-input mat-input--sm dt-layer__input', value: e.name || D.elementTitle(e), maxlength: 80, 'aria-label': 'Name der Ebene' });
+        var input = D.el('input', { type: 'text', class: 'mat-input mat-input--sm dt-layer__input', value: e.name || D.elementTitle(e), maxlength: 80, 'aria-label': say('Name der Ebene') });
         editing = { id: e.id };
         li.replaceChild(input, nameBtn);
         input.focus();

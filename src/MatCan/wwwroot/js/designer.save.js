@@ -29,13 +29,13 @@
   var draftKey;
 
   var STATE_TEXT = {
-    saved: ['Alle Änderungen gespeichert', 'check-circle'],
-    dirty: ['Wird gespeichert …', 'refresh'],
-    saving: ['Wird gespeichert …', 'refresh'],
-    offline: ['Offline – wird später gespeichert', 'cloud-off'],
-    error: ['Speichern fehlgeschlagen – neuer Versuch folgt', 'x-circle'],
-    readonly: ['Nur ansehen', 'eye'],
-    conflict: ['Das Design wurde geändert', 'alert'],
+    saved: [say('Alle Änderungen gespeichert'), 'check-circle'],
+    dirty: [say('Wird gespeichert …'), 'refresh'],
+    saving: [say('Wird gespeichert …'), 'refresh'],
+    offline: [say('Offline – wird später gespeichert'), 'cloud-off'],
+    error: [say('Speichern fehlgeschlagen – neuer Versuch folgt'), 'x-circle'],
+    readonly: [say('Nur ansehen'), 'eye'],
+    conflict: [say('Das Design wurde geändert'), 'alert'],
   };
 
   // ================================================================================================ draft (localStorage)
@@ -55,15 +55,15 @@
   function conflictDialog(serverRevision) {
     conflictOpen = true;
     return D.dialog.show({
-      title: 'Das Design wurde inzwischen geändert', icon: 'alert', size: 'sm',
+      title: say('Das Design wurde inzwischen geändert'), icon: 'alert', size: 'sm',
       body: function (body) {
-        body.appendChild(D.el('p', { text: 'Jemand hat dieses Design gespeichert, während du daran gearbeitet hast' + (serverRevision ? ' (jetzt Stand ' + serverRevision + ')' : '') + '. Wenn du jetzt speicherst, würden seine Änderungen verloren gehen.' }));
-        body.appendChild(D.el('p', { class: 'mat-muted', text: '„Als Kopie speichern“ behält deine Fassung als neues Design, „Neu laden“ verwirft sie.' }));
+        body.appendChild(D.el('p', { text: say('Jemand hat dieses Design inzwischen gespeichert{0}. Wenn du jetzt speicherst, gehen diese Änderungen verloren.', serverRevision ? say(' (jetzt Stand {0})', serverRevision) : '') }));
+        body.appendChild(D.el('p', { class: 'mat-muted', text: say('„Als Kopie speichern“ behält deine Fassung als neues Design, „Neu laden“ verwirft sie.') }));
       },
       buttons: [
-        { label: 'Als Kopie speichern', kind: 'primary', value: 'copy' },
-        { label: 'Neu laden', kind: 'secondary', value: 'reload' },
-        { label: 'Abbrechen', kind: 'secondary', value: 'cancel', spacer: true },
+        { label: say('Als Kopie speichern'), kind: 'primary', value: 'copy' },
+        { label: say('Neu laden'), kind: 'secondary', value: 'reload' },
+        { label: say('Abbrechen'), kind: 'secondary', value: 'cancel', spacer: true },
       ],
     }).then(function (v) { conflictOpen = false; return v; });
   }
@@ -76,11 +76,11 @@
     return conflictDialog(serverRevision).then(function (choice) {
       if (choice === 'copy') {
         return D.request('POST', '/api/designs/' + config.id + '/copy', { document: app.doc }).then(function (res) {
-          if (res.ok && res.data && res.data.id) { clearDraft(); D.toast('Deine Fassung ist als neues Design gespeichert.', 'success'); setTimeout(function () { leaveTo('/Designs/' + res.data.id + '/Designer'); }, 400); return gone(); }
-          D.toast((res.data && res.data.error) || 'Die Kopie konnte nicht gespeichert werden.', 'danger');
+          if (res.ok && res.data && res.data.id) { clearDraft(); D.toast(say('Deine Fassung ist als neues Design gespeichert.'), 'success'); setTimeout(function () { leaveTo('/Designs/' + res.data.id + '/Designer'); }, 400); return gone(); }
+          D.toast((res.data && res.data.error) || say('Die Kopie konnte nicht gespeichert werden.'), 'danger');
           app.setSaveState('dirty');
           return false;
-        }, function () { D.toast('Keine Verbindung: Die Kopie konnte nicht gespeichert werden.', 'warning'); return false; });
+        }, function () { D.toast(say('Keine Verbindung: Die Kopie konnte nicht gespeichert werden.'), 'warning'); return false; });
       }
       if (choice === 'reload') { clearDraft(); leaving = true; window.location.reload(); return gone(); }
       app.setSaveState('conflict');
@@ -140,8 +140,8 @@
       }
       if (res.status === 409) { return resolveConflict(res.data && res.data.revision, sentDoc); }
       app.setSaveState('error');
-      if (res.status === 403) { D.toast('Du darfst dieses Design nicht ändern.', 'danger'); }
-      else { D.toast((res.data && res.data.error) || 'Das Design konnte nicht gespeichert werden.', 'danger'); retry(); }
+      if (res.status === 403) { D.toast(say('Du darfst dieses Design nicht ändern.'), 'danger'); }
+      else { D.toast((res.data && res.data.error) || say('Das Design konnte nicht gespeichert werden.'), 'danger'); retry(); }
       return false;
     }, function (err) {
       clearTimeout(abortTimer);
@@ -255,10 +255,10 @@
     var normalized = window.DtEngine.normalize(draft.document);
     if (D.same(normalized, serverDoc)) { clearDraft(); return Promise.resolve(null); }
     var when = new Date(draft.time || Date.now());
-    var stamp = when.toLocaleDateString('de-DE') + ', ' + when.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+    var stamp = say('{0}, {1} Uhr', when.toLocaleDateString(DtText.locale), when.toLocaleTimeString(DtText.locale, { hour: '2-digit', minute: '2-digit' }));
     var stale = draft.revision < serverRevision;
-    var message = 'Auf diesem Gerät gibt es ungespeicherte Änderungen vom ' + stamp + '.' + (stale ? ' Das Design wurde seitdem von jemandem gespeichert: beim Speichern kannst du entscheiden, ob du eine Kopie anlegst.' : '') + ' Möchtest du sie wiederherstellen?';
-    return window.MatUi.confirm(message, { ok: 'Wiederherstellen', cancel: 'Verwerfen', title: 'Ungespeicherte Änderungen' }).then(function (ok) {
+    var message = say('Auf diesem Gerät gibt es ungespeicherte Änderungen vom {0}.{1} Möchtest du sie wiederherstellen?', stamp, stale ? say(' Das Design wurde seitdem von jemandem gespeichert: beim Speichern kannst du entscheiden, ob du eine Kopie anlegst.') : '');
+    return window.MatUi.confirm(message, { ok: say('Wiederherstellen'), cancel: say('Verwerfen'), title: say('Ungespeicherte Änderungen') }).then(function (ok) {
       if (!ok) { clearDraft(); return null; }
       return { doc: normalized, revision: draft.revision };
     });

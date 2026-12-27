@@ -9,43 +9,43 @@
   var M = D.modKey;
 
   var LIST = [
-    ['Allgemein', [
-      [M + '+S', 'Sofort speichern (sonst speichert der Editor von selbst)'], [M + '+Z', 'Rückgängig'], [M + '+Y  oder  ' + M + '+⇧+Z', 'Wiederholen'],
-      ['Esc', 'Auswahl aufheben, Menü oder Bearbeiten beenden'], ['?', 'Diese Liste der Tastenkürzel'],
+    [say('Allgemein'), [
+      [M + '+S', say('Sofort speichern (sonst speichert der Editor von selbst)')], [M + '+Z', say('Rückgängig')], [say('{0}+Y  oder  {1}+⇧+Z', M, M), say('Wiederholen')],
+      ['Esc', say('Auswahl aufheben, Menü oder Bearbeiten beenden')], ['?', say('Diese Liste der Tastenkürzel')],
     ]],
-    ['Elemente hinzufügen', [['T', 'Text'], ['R', 'Rechteck'], ['C', 'Kreis'], ['L', 'Linie']]],
-    ['Auswahl', [
-      [M + '+A', 'Alles auswählen'], ['⇧ + Klick', 'Zur Auswahl hinzufügen oder abwählen'], [M + ' + Klick', 'Direkt ein Element in einer Gruppe wählen'], ['Doppelklick', 'Text bearbeiten, in eine Gruppe hineinwählen, Bild zuschneiden'],
-      ['Entf', 'Löschen'], ['Pfeiltasten', 'Verschieben (mit ⇧ in großen Schritten)'], ['Enter', 'Text bearbeiten'],
+    [say('Elemente hinzufügen'), [['T', say('Text')], ['R', say('Rechteck')], ['C', say('Kreis')], ['L', say('Linie')]]],
+    [say('Auswahl'), [
+      [M + '+A', say('Alles auswählen')], [say('⇧ + Klick'), say('Zur Auswahl hinzufügen oder abwählen')], [say('{0} + Klick', M), say('Direkt ein Element in einer Gruppe wählen')], [say('Doppelklick'), say('Text bearbeiten, in eine Gruppe hineinwählen, Bild zuschneiden')],
+      [say('Entf'), say('Löschen')], [say('Pfeiltasten'), say('Verschieben (mit ⇧ in großen Schritten)')], ['Enter', say('Text bearbeiten')],
     ]],
-    ['Bearbeiten', [
-      [M + '+C', 'Kopieren'], [M + '+X', 'Ausschneiden'], [M + '+V', 'Einfügen (auch Bilder aus der Zwischenablage)'], [M + '+D', 'Duplizieren'],
-      [M + '+Alt+C', 'Stil kopieren'], [M + '+Alt+V', 'Stil einfügen'], [M + '+G', 'Gruppieren'], [M + '+⇧+G', 'Gruppierung aufheben'],
-      [M + '+]  /  ' + M + '+[', 'Eine Ebene nach vorne / hinten'], [M + '+⇧+]  /  ' + M + '+⇧+[', 'Ganz nach vorne / hinten'],
-      ['Alt + Ziehen', 'Kopie ziehen'], ['⇧ + Ziehen', 'Nur waagerecht oder senkrecht verschieben'], ['Alt beim Ziehen', 'Einrasten ausschalten'],
+    [say('Bearbeiten'), [
+      [M + '+C', say('Kopieren')], [M + '+X', say('Ausschneiden')], [M + '+V', say('Einfügen (auch Bilder aus der Zwischenablage)')], [M + '+D', say('Duplizieren')],
+      [M + '+Alt+C', say('Stil kopieren')], [M + '+Alt+V', say('Stil einfügen')], [M + '+G', say('Gruppieren')], [M + '+⇧+G', say('Gruppierung aufheben')],
+      [M + '+]  /  ' + M + '+[', say('Eine Ebene nach vorne / hinten')], [M + '+⇧+]  /  ' + M + '+⇧+[', say('Ganz nach vorne / hinten')],
+      [say('Alt + Ziehen'), say('Kopie ziehen')], [say('⇧ + Ziehen'), say('Nur waagerecht oder senkrecht verschieben')], [say('Alt beim Ziehen'), say('Einrasten ausschalten')],
     ]],
-    ['Text', [[M + '+B', 'Fett'], [M + '+I', 'Kursiv'], [M + '+U', 'Unterstrichen']]],
-    ['Kommentare', [['K', 'Kommentar zur Auswahl schreiben (ohne Auswahl: zur Seite)'], ['@', 'Im Kommentar jemanden erwähnen'], [M + '+Enter', 'Kommentar absenden'], ['Esc', 'Pin setzen abbrechen']]],
-    ['Ansicht', [
-      [M + '+0', 'Seite einpassen'], [M + '+1', '100 %'], [M + ' + Mausrad', 'Zoomen (auch Pinch auf dem Touchscreen)'], ['+  /  −', 'Vergrößern / verkleinern'],
-      ['Leertaste + Ziehen', 'Ansicht verschieben (auch mittlere Maustaste, zwei Finger)'],
+    [say('Text'), [[M + '+B', say('Fett')], [M + '+I', say('Kursiv')], [M + '+U', say('Unterstrichen')]]],
+    [say('Kommentare'), [['K', say('Kommentar zur Auswahl schreiben (ohne Auswahl: zur Seite)')], ['@', say('Im Kommentar jemanden erwähnen')], [M + '+Enter', say('Kommentar absenden')], ['Esc', say('Pin setzen abbrechen')]]],
+    [say('Ansicht'), [
+      [M + '+0', say('Seite einpassen')], [M + '+1', '100 %'], [say('{0} + Mausrad', M), say('Zoomen (auch Pinch auf dem Touchscreen)')], ['+  /  −', say('Vergrößern / verkleinern')],
+      [say('Leertaste + Ziehen'), say('Ansicht verschieben (auch mittlere Maustaste, zwei Finger)')],
     ]],
   ];
 
   function dialog() {
     return D.dialog.show({
-      title: 'Tastenkürzel', icon: 'keyboard', size: 'lg', className: 'dt-keysdlg',
+      title: say('Tastenkürzel'), icon: 'keyboard', size: 'lg', className: 'dt-keysdlg',
       body: function (body) {
         LIST.forEach(function (group) {
           var dl = D.el('dl', { class: 'dt-keys' });
           group[1].forEach(function (row) {
-            dl.appendChild(D.el('dt', null, row[0].split('  oder  ').map(function (k, i) { return [i ? D.el('span', { class: 'dt-keys__or', text: 'oder' }) : null, D.el('kbd', { text: k })]; }).reduce(function (a, b) { return a.concat(b); }, [])));
+            dl.appendChild(D.el('dt', null, row[0].split('  oder  ').map(function (k, i) { return [i ? D.el('span', { class: 'dt-keys__or', text: say('oder') }) : null, D.el('kbd', { text: k })]; }).reduce(function (a, b) { return a.concat(b); }, [])));
             dl.appendChild(D.el('dd', { text: row[1] }));
           });
           body.appendChild(D.el('section', { class: 'dt-keys__group' }, [D.el('h3', { class: 'dt-psec__title', text: group[0] }), dl]));
         });
       },
-      buttons: [{ label: 'Schließen', kind: 'primary', value: 'ok' }],
+      buttons: [{ label: say('Schließen'), kind: 'primary', value: 'ok' }],
     });
   }
 

@@ -31,12 +31,19 @@
     }
 
     <script src="~/ui/matui.js?v=@Sprite.Hash"></script>
-    <script src="~/js/app.js" asp-append-version="true"></script>
     @if (inApp)
     {
+        @* the program says which language it speaks and what it draws itself (docs/HOST.md), before anything of the editor runs *@
         <link rel="stylesheet" href="/app/desktop.css" />
         <script src="/app/desktop.js"></script>
     }
+    <script src="~/js/dt-text.js" asp-append-version="true"></script>
+    @if (inApp)
+    {
+        <script src="~/js/dt-text.en.js" asp-append-version="true"></script>
+        <script src="~/js/dt-text.program.js" asp-append-version="true"></script>
+    }
+    <script src="~/js/app.js" asp-append-version="true"></script>
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>

@@ -10,9 +10,9 @@
 
   var D = window.DtDesigner;
   var LOCAL = { builtin: true, uploads: true };
-  var SUGGESTIONS = ['Natur', 'Essen', 'Büro', 'Hintergrund', 'Textur', 'Menschen'];
-  var ORIENTATIONS = [['any', 'Alle Formate'], ['landscape', 'Querformat'], ['portrait', 'Hochformat'], ['square', 'Quadrat']];
-  var COLOURS = [['any', 'Alle Farben'], ['red', 'Rot'], ['orange', 'Orange'], ['yellow', 'Gelb'], ['green', 'Grün'], ['turquoise', 'Türkis'], ['blue', 'Blau'], ['violet', 'Violett'], ['pink', 'Rosa'], ['brown', 'Braun'], ['black', 'Schwarz'], ['gray', 'Grau'], ['white', 'Weiß']];
+  var SUGGESTIONS = [say('Natur'), say('Essen'), say('Büro'), say('Hintergrund'), say('Textur'), say('Menschen')];
+  var ORIENTATIONS = [['any', say('Alle Formate')], ['landscape', say('Querformat')], ['portrait', say('Hochformat')], ['square', say('Quadrat')]];
+  var COLOURS = [['any', say('Alle Farben')], ['red', say('Rot')], ['orange', say('Orange')], ['yellow', say('Gelb')], ['green', say('Grün')], ['turquoise', say('Türkis')], ['blue', say('Blau')], ['violet', say('Violett')], ['pink', say('Rosa')], ['brown', say('Braun')], ['black', say('Schwarz')], ['gray', say('Grau')], ['white', say('Weiß')]];
 
   var app = null;
   var catalogs = [];
@@ -31,27 +31,27 @@
   // ================================================================================================ the panel
 
   D.panels.register({
-    id: 'photos', title: 'Fotos', label: 'Fotos', icon: 'images', order: 45, hidden: true,
+    id: 'photos', title: say('Fotos'), label: say('Fotos'), icon: 'images', order: 45, hidden: true,
     build: function (host, api) {
       var theApp = api.app;
       var catalog = current();
       if (!catalog) {
-        host.appendChild(D.el('p', { class: 'dt-empty', text: 'Es ist kein Katalog mit Fotos eingeschaltet.' }));
+        host.appendChild(D.el('p', { class: 'dt-empty', text: say('Es ist kein Katalog mit Fotos eingeschaltet.') }));
         return;
       }
 
       var canUse = theApp.editable();
       var timer = 0;
-      var searchInput = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: catalog.name + ' durchsuchen', 'aria-label': catalog.name + ' durchsuchen', autocomplete: 'off', value: state.q });
+      var searchInput = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: say('{0} durchsuchen', catalog.name), 'aria-label': say('{0} durchsuchen', catalog.name), autocomplete: 'off', value: state.q });
       var bar = D.el('div', { class: 'dt-pbar dt-pbar--stack' });
-      var catRow = D.el('div', { class: 'dt-photos__cats', role: 'group', 'aria-label': 'Katalog' });
+      var catRow = D.el('div', { class: 'dt-photos__cats', role: 'group', 'aria-label': say('Katalog') });
       var chips = D.el('div', { class: 'dt-photos__chips', role: 'group' });
-      var orient = D.el('select', { class: 'mat-select dt-photos__orient', 'aria-label': 'Format' }, ORIENTATIONS.map(function (p) { return D.el('option', { value: p[0], text: p[1] }); }));
-      var colour = D.el('select', { class: 'mat-select dt-photos__orient dt-photos__colour', 'aria-label': 'Farbe' }, COLOURS.map(function (p) { return D.el('option', { value: p[0], text: p[1] }); }));
+      var orient = D.el('select', { class: 'mat-select dt-photos__orient', 'aria-label': say('Format') }, ORIENTATIONS.map(function (p) { return D.el('option', { value: p[0], text: p[1] }); }));
+      var colour = D.el('select', { class: 'mat-select dt-photos__orient dt-photos__colour', 'aria-label': say('Farbe') }, COLOURS.map(function (p) { return D.el('option', { value: p[0], text: p[1] }); }));
       var providerRow = D.el('p', { class: 'dt-pnote dt-photos__provider' });
       var info = D.el('p', { class: 'dt-empty', role: 'status', 'aria-live': 'polite' });
       var grid = D.el('div', { class: 'dt-assetgrid dt-photos__grid', role: 'list' });
-      var moreBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-photos__more', hidden: true, text: 'Mehr laden' });
+      var moreBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-photos__more', hidden: true, text: say('Mehr laden') });
 
       if (catalogs.length > 1) {
         catalogs.forEach(function (c) {
@@ -76,7 +76,7 @@
       host.appendChild(info);
       host.appendChild(grid);
       host.appendChild(D.el('div', { class: 'dt-pbar' }, moreBtn));
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Foto oder ziehe es auf die Seite. Die Bildnachweise stehen unter „Datei“.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Klicke auf ein Foto oder ziehe es auf die Seite. Die Bildnachweise stehen unter „Datei“.') }));
 
       function choose(id) {
         state.catalogId = id;
@@ -98,11 +98,11 @@
         };
         var cols = state.collections[c.id];
         if (c.caps.collections && cols && cols.length) {
-          chips.setAttribute('aria-label', 'Sammlungen');
+          chips.setAttribute('aria-label', say('Sammlungen'));
           add('Alle', '', !state.collection, function () { state.collection = ''; reload(); drawChips(); });
           cols.forEach(function (col) { add(col.name + (col.count != null ? ' (' + col.count + ')' : ''), col.id, state.collection === col.id, function () { state.collection = col.id; reload(); drawChips(); }); });
         } else if (!c.caps.browse) {
-          chips.setAttribute('aria-label', 'Vorschläge');
+          chips.setAttribute('aria-label', say('Vorschläge'));
           SUGGESTIONS.forEach(function (word) { add(word, word, state.q.toLowerCase() === word.toLowerCase(), function () { searchInput.value = word; state.q = word; reload(); drawChips(); }); });
         }
         chips.hidden = !chips.childNodes.length;
@@ -110,11 +110,11 @@
 
       function statusText() {
         var c = current();
-        if (state.loading && !state.items.length) { return 'Fotos werden geladen …'; }
-        if (state.failed) { return state.error || 'Die Fotos konnten nicht geladen werden.'; }
+        if (state.loading && !state.items.length) { return say('Fotos werden geladen …'); }
+        if (state.failed) { return state.error || say('Die Fotos konnten nicht geladen werden.'); }
         if (state.items.length) { return ''; }
-        if (!c.caps.browse && !state.q && !state.collection) { return state.message || 'Gib einen Suchbegriff ein.'; }
-        return state.q ? 'Nichts gefunden.' : 'Hier gibt es noch nichts.';
+        if (!c.caps.browse && !state.q && !state.collection) { return state.message || say('Gib einen Suchbegriff ein.'); }
+        return state.q ? say('Nichts gefunden.') : say('Hier gibt es noch nichts.');
       }
 
       function draw() {
@@ -132,9 +132,9 @@
           var img = D.el('img', { src: item.thumb, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' });
           // shown from the provider's own address: no Referer, so the provider learns nothing of this installation
           if (/^https?:\/\//i.test(String(item.thumb || ''))) { img.referrerPolicy = 'no-referrer'; }
-          var tile = D.el('button', { type: 'button', class: 'dt-asset dt-photo', title: (item.title || 'Foto') + (credit ? ' – ' + credit : ''), 'aria-label': (item.title || 'Foto') + (credit ? ' – ' + credit : ''), 'data-item': item.id, 'data-catalog': c.id, disabled: !canUse, role: linked ? null : 'listitem' }, [
+          var tile = D.el('button', { type: 'button', class: 'dt-asset dt-photo', title: (item.title || say('Foto')) + (credit ? ' – ' + credit : ''), 'aria-label': (item.title || say('Foto')) + (credit ? ' – ' + credit : ''), 'data-item': item.id, 'data-catalog': c.id, disabled: !canUse, role: linked ? null : 'listitem' }, [
             D.el('span', { class: 'dt-asset__thumb' }, img),
-            D.el('span', { class: 'dt-asset__name', text: item.title || 'Foto' }),
+            D.el('span', { class: 'dt-asset__name', text: item.title || say('Foto') }),
             credit && !linked ? D.el('span', { class: 'dt-photo__credit', text: credit }) : null,
           ]);
           D.dnd.attach(tile, {
@@ -144,7 +144,7 @@
           });
           if (!linked) { grid.appendChild(tile); return; }
           var line = D.el('p', { class: 'dt-photo__attr' });
-          line.appendChild(document.createTextNode('Foto: '));
+          line.appendChild(document.createTextNode(say('Foto: ')));
           line.appendChild(link(item.authorUrl, item.author));
           line.appendChild(document.createTextNode(' / '));
           line.appendChild(c.provider ? link(c.provider.url, c.name) : document.createTextNode(c.name));
@@ -179,7 +179,7 @@
           state.loading = false;
           if (!res.ok || !res.data) {
             state.failed = true;
-            state.error = (res.data && res.data.error) || 'Die Fotos konnten nicht geladen werden.';
+            state.error = (res.data && res.data.error) || say('Die Fotos konnten nicht geladen werden.');
             draw();
             return;
           }
@@ -187,7 +187,7 @@
           state.hasMore = !!res.data.hasMore;
           state.message = res.data.message || '';
           draw();
-        }, function () { if (token !== state.token) { return; } state.loading = false; state.failed = true; state.error = 'Keine Verbindung.'; draw(); });
+        }, function () { if (token !== state.token) { return; } state.loading = false; state.failed = true; state.error = say('Keine Verbindung.'); draw(); });
       }
 
       function reload() { load(false); }
@@ -203,7 +203,7 @@
           tile.classList.remove('is-busy');
           tile.removeAttribute('aria-busy');
           if (!res.ok || !res.data || !res.data.key) {
-            D.toast((res.data && res.data.error) || 'Das Foto konnte nicht übernommen werden.', 'danger');
+            D.toast((res.data && res.data.error) || say('Das Foto konnte nicht übernommen werden.'), 'danger');
             return;
           }
           var asset = res.data;
@@ -214,7 +214,7 @@
           state.importing = false;
           tile.classList.remove('is-busy');
           tile.removeAttribute('aria-busy');
-          D.toast('Keine Verbindung: Das Foto konnte nicht übernommen werden.', 'warning');
+          D.toast(say('Keine Verbindung: Das Foto konnte nicht übernommen werden.'), 'warning');
         });
       }
 
@@ -252,7 +252,7 @@
 
   function creditText(items) {
     return items.map(function (c) {
-      var line = c.attribution || ((c.title || c.name) + (c.author ? ' von ' + c.author : '') + ' auf ' + c.catalogName);
+      var line = c.attribution || (say('{0} auf {1}', (c.title || c.name) + (c.author ? say(' von {0}', c.author) : ''), c.catalogName));
       var links = [c.sourceUrl, c.licence && c.licence.url].filter(function (u) { return safeHref(u); });
       return line + (links.length ? ' – ' + links.join(' ') : '');
     }).join('\n');
@@ -279,23 +279,23 @@
   function openCredits() {
     var flush = D.save && D.save.flush ? D.save.flush() : Promise.resolve();
     return Promise.resolve(flush).catch(function () { }).then(function () { return D.request('GET', '/api/designs/' + app.id + '/credits'); }).then(function (res) {
-      if (!res.ok) { D.toast('Die Bildnachweise konnten nicht geladen werden.', 'danger'); return null; }
+      if (!res.ok) { D.toast(say('Die Bildnachweise konnten nicht geladen werden.'), 'danger'); return null; }
       var items = (res.data && res.data.items) || [];
       return D.dialog.show({
-        title: 'Bildnachweise', icon: 'images', size: 'lg', className: 'dt-credits',
+        title: say('Bildnachweise'), icon: 'images', size: 'lg', className: 'dt-credits',
         body: function (body) {
           if (!items.length) {
-            body.appendChild(D.el('p', { class: 'mat-muted', text: 'Dieses Design braucht keinen Nachweis: Es benutzt keine Bilder aus externen Katalogen.' }));
+            body.appendChild(D.el('p', { class: 'mat-muted', text: say('Dieses Design braucht keinen Nachweis: Es benutzt keine Bilder aus externen Katalogen.') }));
             return;
           }
-          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Wo die Lizenz es verlangt, gehört der Nachweis dazu, wenn du das Design veröffentlichst.' }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: say('Wo die Lizenz es verlangt, gehört der Nachweis dazu, wenn du das Design veröffentlichst.') }));
           var list = D.el('ul', { class: 'dt-credits__list', 'data-credits': '' });
           items.forEach(function (c) {
             var meta = [];
             if (c.author) { meta.push(c.authorUrl ? link(c.authorUrl, c.author) : D.el('span', { text: c.author })); }
             meta.push(c.catalogUrl ? link(c.catalogUrl, c.catalogName) : D.el('span', { text: c.catalogName }));
             if (c.licence && c.licence.name) { meta.push(c.licence.url ? link(c.licence.url, c.licence.name) : D.el('span', { text: c.licence.name })); }
-            if (c.sourceUrl) { meta.push(link(c.sourceUrl, 'Quelle')); }
+            if (c.sourceUrl) { meta.push(link(c.sourceUrl, say('Quelle'))); }
             var metaRow = D.el('span', { class: 'dt-credits__meta' });
             meta.forEach(function (node, i) { if (i) { metaRow.appendChild(document.createTextNode(' · ')); } metaRow.appendChild(node); });
             list.appendChild(D.el('li', { class: 'dt-credits__item', 'data-key': c.key }, [D.el('strong', { text: c.title || c.name }), metaRow]));
@@ -303,11 +303,11 @@
           body.appendChild(list);
         },
         buttons: [
-          { label: 'Text kopieren', kind: 'secondary', value: 'copy', keepOpen: true, disabled: !items.length, onClick: function () {
-            copyText(creditText(items)).then(function (ok) { D.toast(ok ? 'Der Text ist kopiert.' : 'Das Kopieren hat nicht geklappt.', ok ? 'success' : 'warning'); });
+          { label: say('Text kopieren'), kind: 'secondary', value: 'copy', keepOpen: true, disabled: !items.length, onClick: function () {
+            copyText(creditText(items)).then(function (ok) { D.toast(ok ? say('Der Text ist kopiert.') : say('Das Kopieren hat nicht geklappt.'), ok ? 'success' : 'warning'); });
             return false;
           } },
-          { label: 'Schließen', kind: 'primary', value: 'ok' },
+          { label: say('Schließen'), kind: 'primary', value: 'ok' },
         ],
       });
     });

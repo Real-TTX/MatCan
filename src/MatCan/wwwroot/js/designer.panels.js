@@ -233,30 +233,30 @@
   };
 
   register({
-    id: 'brand', title: 'Marke', label: 'Marke', icon: 'badge-check', order: 50,
+    id: 'brand', title: say('Marke'), label: say('Marke'), icon: 'badge-check', order: 50,
     build: function (host, api) {
       var b = app.brand || { colors: [], fonts: {}, logos: [], logoAssets: [] };
       var empty = !b.colors.length && !(b.fonts && (b.fonts.heading || b.fonts.subheading || b.fonts.body)) && !(b.logoAssets && b.logoAssets.length);
       if (empty) {
         host.appendChild(D.el('div', { class: 'dt-pempty' }, [
           D.icon('badge-check', 'dt-pempty__icon'),
-          D.el('h3', { text: 'Deine Marke' }),
-          D.el('p', { text: 'Lege Farben, Schriften und Logos fest. Sie stehen dann hier und in der Farbauswahl bereit.' }),
-          D.el('a', { class: 'mat-btn mat-btn--primary', href: D.brandHref || '/Brand', target: '_blank', rel: 'noopener' }, [D.icon('palette'), D.el('span', { text: 'Marke einrichten' })]),
+          D.el('h3', { text: say('Deine Marke') }),
+          D.el('p', { text: say('Lege Farben, Schriften und Logos fest. Sie stehen dann hier und in der Farbauswahl bereit.') }),
+          D.el('a', { class: 'mat-btn mat-btn--primary', href: D.brandHref || '/Brand', target: '_blank', rel: 'noopener' }, [D.icon('palette'), D.el('span', { text: say('Marke einrichten') })]),
         ]));
         return;
       }
       if (b.colors.length) {
         var row = D.el('div', { class: 'dt-palette dt-palette--grid' });
         b.colors.forEach(function (c) {
-          var sw = D.el('button', { type: 'button', class: 'dt-swatch', title: c + ' anwenden', 'aria-label': 'Markenfarbe ' + c + ' anwenden', 'data-colour': c, css: { '--dt-swatch': c }, disabled: !app.editable() });
+          var sw = D.el('button', { type: 'button', class: 'dt-swatch', title: say('{0} anwenden', c), 'aria-label': say('Markenfarbe {0} anwenden', c), 'data-colour': c, css: { '--dt-swatch': c }, disabled: !app.editable() });
           sw.addEventListener('click', function () { D.applyColour(c); });
           row.appendChild(sw);
         });
-        host.appendChild(section('Farben', row));
-        host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Ein Klick färbt die Auswahl: Text, Füllung, Linie oder – ohne Auswahl – den Hintergrund.' }));
+        host.appendChild(section(say('Farben'), row));
+        host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Ein Klick färbt die Auswahl: Text, Füllung, Linie oder – ohne Auswahl – den Hintergrund.') }));
       }
-      var roles = [['heading', 'Überschrift', 700, 22], ['subheading', 'Zwischenüberschrift', 600, 17], ['body', 'Fließtext', 400, 14]];
+      var roles = [['heading', say('Überschrift'), 700, 22], ['subheading', say('Zwischenüberschrift'), 600, 17], ['body', say('Fließtext'), 400, 14]];
       var fonts = roles.filter(function (r) { return b.fonts && b.fonts[r[0]]; });
       if (fonts.length) {
         var list = D.el('div', { class: 'dt-textadd' });
@@ -273,7 +273,7 @@
           });
           list.appendChild(btn);
         });
-        host.appendChild(section('Schriften', list));
+        host.appendChild(section(say('Schriften'), list));
       }
       if (b.logoAssets && b.logoAssets.length) {
         var grid = D.el('div', { class: 'dt-assetgrid' });
@@ -285,9 +285,9 @@
           D.dnd.attach(tile, { ghost: function () { return D.$('img', tile).cloneNode(true); }, onClick: function () { D.io.useAsset(a); }, onDrop: function (x, y) { D.canvas.dropAsset(a, x, y); } });
           grid.appendChild(tile);
         });
-        host.appendChild(section('Logos', grid));
+        host.appendChild(section(say('Logos'), grid));
       }
-      host.appendChild(D.el('p', { class: 'dt-pnote' }, [D.el('a', { href: D.brandHref || '/Brand', target: '_blank', rel: 'noopener', text: 'Marke bearbeiten' })]));
+      host.appendChild(D.el('p', { class: 'dt-pnote' }, [D.el('a', { href: D.brandHref || '/Brand', target: '_blank', rel: 'noopener', text: say('Marke bearbeiten') })]));
       api.on('brand', function () { api.rebuild(); });
       api.on('readonly', function () { api.rebuild(); });
     },

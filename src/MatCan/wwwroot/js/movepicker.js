@@ -18,15 +18,15 @@
     var state = { tree: [], selected: null, expanded: {}, done: false, loading: true, failed: false };
 
     var dlg = el('dialog', { class: 'mat-dialog mat-dialog--sm dt-move', 'data-static': '', 'aria-labelledby': id + '-t' });
-    var close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': 'Schließen', 'data-dialog-close': '' }, U.icon('x'));
-    var head = el('div', { class: 'mat-dialog__head' }, [U.icon('dt:folder-input'), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: o.title || 'Verschieben nach …' }), close]);
-    var treeEl = el('div', { class: 'dt-move__tree', role: 'tree', 'aria-label': 'Bereiche und Ordner' });
+    var close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': say('Schließen'), 'data-dialog-close': '' }, U.icon('x'));
+    var head = el('div', { class: 'mat-dialog__head' }, [U.icon('dt:folder-input'), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: o.title || say('Verschieben nach …') }), close]);
+    var treeEl = el('div', { class: 'dt-move__tree', role: 'tree', 'aria-label': say('Bereiche und Ordner') });
     var status = el('p', { class: 'dt-move__status', role: 'status' });
-    var newFolder = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm' }, [U.icon('dt:folder-plus'), el('span', { text: 'Neuer Ordner' })]);
-    var lead = el('div', { class: 'dt-move__lead' }, [el('span', { class: 'mat-muted', text: 'Wähle einen Bereich oder einen Ordner.' }), newFolder]);
+    var newFolder = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm' }, [U.icon('dt:folder-plus'), el('span', { text: say('Neuer Ordner') })]);
+    var lead = el('div', { class: 'dt-move__lead' }, [el('span', { class: 'mat-muted', text: say('Wähle einen Bereich oder einen Ordner.') }), newFolder]);
     var body = el('div', { class: 'mat-dialog__body' }, [lead, treeEl, status]);
-    var cancel = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary', 'data-dialog-close': '', text: 'Abbrechen' });
-    var okBtn = el('button', { type: 'button', class: 'mat-btn mat-btn--primary', disabled: true }, [el('span', { text: o.ok || 'Hierher verschieben' })]);
+    var cancel = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary', 'data-dialog-close': '', text: say('Abbrechen') });
+    var okBtn = el('button', { type: 'button', class: 'mat-btn mat-btn--primary', disabled: true }, [el('span', { text: o.ok || say('Hierher verschieben') })]);
     var foot = el('div', { class: 'mat-dialog__foot' }, el('div', { class: 'mat-btn-row mat-btn-row--plain' }, [el('span', { class: 'mat-btn-row__spacer' }), cancel, okBtn]));
     dlg.appendChild(el('div', { class: 'mat-dialog__form' }, [head, body, foot]));
     document.body.appendChild(dlg);
@@ -57,7 +57,7 @@
     function draw(focusKey) {
       treeEl.textContent = '';
       status.hidden = !(state.loading || state.failed);
-      status.textContent = state.loading ? 'Bereiche werden geladen …' : (state.failed ? 'Die Bereiche konnten nicht geladen werden.' : '');
+      status.textContent = state.loading ? say('Bereiche werden geladen …') : (state.failed ? say('Die Bereiche konnten nicht geladen werden.') : '');
       var list = rows();
       list.forEach(function (r) {
         var k = key(r);
@@ -66,10 +66,10 @@
         var row = el('div', {
           class: 'dt-move__row' + (selected ? ' is-selected' : '') + (r.disabled ? ' is-disabled' : '') + (r.folderId ? '' : ' is-space'), role: 'treeitem', 'data-key': k, 'data-depth': r.depth,
           'aria-level': r.depth + 1, 'aria-selected': selected ? 'true' : 'false', 'aria-expanded': r.hasKids && !r.disabled ? String(open) : null, 'aria-disabled': r.disabled ? 'true' : null,
-          tabindex: selected || (!state.selected && list[0] === r) ? '0' : '-1', title: r.disabled ? 'Das verschobene Element selbst oder etwas darin' : null,
+          tabindex: selected || (!state.selected && list[0] === r) ? '0' : '-1', title: r.disabled ? say('Das verschobene Element selbst oder etwas darin') : null,
         });
         row.style.setProperty('--dt-depth', String(r.depth));
-        var fold = el('button', { type: 'button', class: 'dt-move__fold' + (r.hasKids && !r.disabled ? '' : ' is-empty'), tabindex: '-1', 'aria-label': open ? 'Zuklappen' : 'Aufklappen' }, r.hasKids && !r.disabled ? U.icon(open ? 'chevron-down' : 'chevron-right') : null);
+        var fold = el('button', { type: 'button', class: 'dt-move__fold' + (r.hasKids && !r.disabled ? '' : ' is-empty'), tabindex: '-1', 'aria-label': open ? say('Zuklappen') : say('Aufklappen') }, r.hasKids && !r.disabled ? U.icon(open ? 'chevron-down' : 'chevron-right') : null);
         fold.addEventListener('click', function (ev) { ev.stopPropagation(); toggle(r); });
         row.appendChild(fold);
         var iconWrap = el('span', { class: 'dt-move__icon' }, U.icon(r.kind === 'personal' ? 'home' : (r.kind === 'team' ? 'users' : (open ? 'folder-open' : 'folder'))));
@@ -140,7 +140,7 @@
 
     newFolder.addEventListener('click', function () {
       if (!state.selected) { return; }
-      var ask = window.MatUi && window.MatUi.prompt ? window.MatUi.prompt('Name des Ordners', { title: 'Neuer Ordner', value: '', ok: 'Anlegen' }) : Promise.resolve(window.prompt('Name des Ordners', ''));
+      var ask = window.MatUi && window.MatUi.prompt ? window.MatUi.prompt(say('Name des Ordners'), { title: say('Neuer Ordner'), value: '', ok: say('Anlegen') }) : Promise.resolve(window.prompt(say('Name des Ordners'), ''));
       ask.then(function (value) {
         var name = value === null || value === undefined ? '' : String(value).trim();
         if (!name) { return; }

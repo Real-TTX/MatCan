@@ -98,7 +98,7 @@
 
   function hideProgress() { if (progressEl && progressEl.parentNode) { progressEl.parentNode.removeChild(progressEl); } progressEl = null; }
 
-  function fileWord(n) { return n === 1 ? 'Datei' : 'Dateien'; }
+  function fileWord(n) { return n === 1 ? say.of('one', 'Datei') : say('Dateien'); }
 
   /** POSTs files as multipart with a progress callback. Resolves { status, ok, data }; rejects with { offline: true } without a connection. */
   function postFiles(url, files, fields, onProgress) {
@@ -122,20 +122,20 @@
   }
 
   function reportErrors(errors) {
-    (errors || []).slice(0, 3).forEach(function (e) { D.toast((e.fileName ? '„' + e.fileName + '“: ' : '') + (e.error || 'Die Datei konnte nicht hochgeladen werden.'), 'danger'); });
-    if (errors && errors.length > 3) { D.toast('… und ' + (errors.length - 3) + ' weitere Dateien mit Fehlern.', 'danger'); }
+    (errors || []).slice(0, 3).forEach(function (e) { D.toast((e.fileName ? '„' + e.fileName + '“: ' : '') + (e.error || say('Die Datei konnte nicht hochgeladen werden.')), 'danger'); });
+    if (errors && errors.length > 3) { D.toast(say('… und {0} weitere Dateien mit Fehlern.', errors.length - 3), 'danger'); }
   }
 
   /** Uploads image files. Resolves { uploaded: [asset], errors }. Failures are reported as toasts. */
   function uploadImages(files, category) {
     if (!files.length) { return Promise.resolve({ uploaded: [], errors: [] }); }
-    showProgress(files.length + ' ' + fileWord(files.length) + ' werden hochgeladen …', 0);
-    return postFiles('/api/assets/upload', files, Object.assign(category ? { category: category } : {}, app.spaceId ? { preferSpace: app.spaceId } : {}), function (p) { showProgress(files.length + ' ' + fileWord(files.length) + ' werden hochgeladen … ' + Math.round(p * 100) + ' %', p); }).then(function (res) {
+    showProgress(say('{0} {1} werden hochgeladen …', files.length, fileWord(files.length)), 0);
+    return postFiles('/api/assets/upload', files, Object.assign(category ? { category: category } : {}, app.spaceId ? { preferSpace: app.spaceId } : {}), function (p) { showProgress(say('{0} {1} werden hochgeladen … {2} %', files.length, fileWord(files.length), Math.round(p * 100)), p); }).then(function (res) {
       hideProgress();
       var data = res.data || {};
       if (!res.ok && !(data.uploaded && data.uploaded.length)) {
-        if (res.status === 403) { D.toast('Du darfst keine Dateien hochladen.', 'danger'); }
-        else { reportErrors(data.errors && data.errors.length ? data.errors : [{ fileName: '', error: data.error || 'Der Upload ist fehlgeschlagen.' }]); }
+        if (res.status === 403) { D.toast(say('Du darfst keine Dateien hochladen.'), 'danger'); }
+        else { reportErrors(data.errors && data.errors.length ? data.errors : [{ fileName: '', error: data.error || say('Der Upload ist fehlgeschlagen.') }]); }
         return { uploaded: [], errors: data.errors || [] };
       }
       reportErrors(data.errors);
@@ -144,7 +144,7 @@
       return { uploaded: data.uploaded, errors: data.errors || [] };
     }, function () {
       hideProgress();
-      D.toast('Keine Verbindung: Die Dateien konnten nicht hochgeladen werden.', 'warning');
+      D.toast(say('Keine Verbindung: Die Dateien konnten nicht hochgeladen werden.'), 'warning');
       return { uploaded: [], errors: [] };
     });
   }
@@ -163,12 +163,12 @@
 
   /** Uploads font files and applies the first new family to the given (or the selected) text elements. */
   function uploadFonts(files, textIds) {
-    showProgress(files.length + ' ' + fileWord(files.length) + ' werden hochgeladen …', 0);
-    return postFiles('/api/fonts/upload', files, app.spaceId ? { preferSpace: app.spaceId } : {}, function (p) { showProgress(files.length + ' Schriften werden hochgeladen … ' + Math.round(p * 100) + ' %', p); }).then(function (res) {
+    showProgress(say('{0} {1} werden hochgeladen …', files.length, fileWord(files.length)), 0);
+    return postFiles('/api/fonts/upload', files, app.spaceId ? { preferSpace: app.spaceId } : {}, function (p) { showProgress(say('{0} Schriften werden hochgeladen … {1} %', files.length, Math.round(p * 100)), p); }).then(function (res) {
       hideProgress();
       var data = res.data || {};
       reportErrors(data.errors);
-      if (!data.uploaded || !data.uploaded.length) { if (!(data.errors && data.errors.length)) { D.toast(data.error || 'Die Schrift konnte nicht hochgeladen werden.', 'danger'); } return null; }
+      if (!data.uploaded || !data.uploaded.length) { if (!(data.errors && data.errors.length)) { D.toast(data.error || say('Die Schrift konnte nicht hochgeladen werden.'), 'danger'); } return null; }
       return refreshFonts().then(function () {
         var family = data.uploaded[0].family;
         var ids = (textIds || app.selected().filter(function (e) { return e.type === 'text'; }).map(function (e) { return e.id; })).filter(function (id) { var e = app.element(id); return e && e.type === 'text' && !e.locked; });
@@ -179,13 +179,13 @@
             if (info && info.weights.indexOf(e.fontWeight) < 0) { p.fontWeight = info.weights.reduce(function (b, w) { return Math.abs(w - e.fontWeight) < Math.abs(b - e.fontWeight) ? w : b; }, info.weights[0]); }
             return D.canvas.textPatch(e, p);
           }, { merge: false });
-          D.toast('Die Schrift „' + family + '“ ist da und gilt jetzt für den Text.', 'success');
+          D.toast(say('Die Schrift „{0}“ ist da und gilt jetzt für den Text.', family), 'success');
         } else {
-          D.toast('Die Schrift „' + family + '“ ist da. Wähle einen Text und dann die Schrift in der Werkzeugleiste.', 'success');
+          D.toast(say('Die Schrift „{0}“ ist da. Wähle einen Text und dann die Schrift in der Werkzeugleiste.', family), 'success');
         }
         return family;
       });
-    }, function () { hideProgress(); D.toast('Keine Verbindung: Die Schrift konnte nicht hochgeladen werden.', 'warning'); return null; });
+    }, function () { hideProgress(); D.toast(say('Keine Verbindung: Die Schrift konnte nicht hochgeladen werden.'), 'warning'); return null; });
   }
 
   /** "Weitere Schriften": the dialog over the catalogue of fonts; every family that is added is known to the editor at once (and applied to the given texts). */
@@ -227,7 +227,7 @@
   function insertFiles(files, point) {
     if (!app.editable()) { D.toast(D.roText(), 'warning'); return Promise.resolve(); }
     var kinds = classify(files);
-    kinds.other.slice(0, 3).forEach(function (f) { D.toast('„' + (f.name || 'Datei') + '“: Dieser Dateityp wird nicht unterstützt (Bilder und Schriften gehen).', 'warning'); });
+    kinds.other.slice(0, 3).forEach(function (f) { D.toast(say('„{0}“: Dieser Dateityp wird nicht unterstützt (Bilder und Schriften gehen).', f.name || say('Datei')), 'warning'); });
     var chain = Promise.resolve();
     if (kinds.fonts.length) { chain = chain.then(function () { return uploadFonts(kinds.fonts, null); }); }
     if (kinds.images.length) {

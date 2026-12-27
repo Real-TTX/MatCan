@@ -17,7 +17,7 @@
    */
   D.textField = function (o) {
     var app = D.app;
-    var el = D.el('div', { class: 'dt-textedit', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Text bearbeiten', spellcheck: 'false' });
+    var el = D.el('div', { class: 'dt-textedit', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'aria-label': say('Text bearbeiten'), spellcheck: 'false' });
     var text = '';
     var spans = [];
     var anchor = 0;             // the marked range in the raw text; head = where the caret is
@@ -98,7 +98,7 @@
           setStyle(n, 'font-style', s.italic === undefined ? '' : (s.italic ? 'italic' : 'normal'));
           setStyle(n, 'color', s.color);
           setStyle(n, 'text-decoration-line', [line('underline') ? 'underline' : '', line('strike') ? 'line-through' : ''].join(' ').trim());
-          if (run.key) { chips.set(n, run); n.className = 'dt-textedit__field' + (run.empty ? ' is-empty' : ''); n.title = 'Feld „' + run.label + '“'; }
+          if (run.key) { chips.set(n, run); n.className = 'dt-textedit__field' + (run.empty ? ' is-empty' : ''); n.title = say('Feld „{0}“', run.label); }
           else { chips.delete(n); n.removeAttribute('class'); n.removeAttribute('title'); }
         });
         while (p.childNodes.length > Math.max(1, row.runs.length)) { p.removeChild(p.lastChild); }

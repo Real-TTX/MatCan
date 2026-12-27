@@ -26,8 +26,8 @@
 
   function names(list) {
     if (list.length === 1) { return list[0]; }
-    if (list.length === 2) { return list[0] + ' und ' + list[1]; }
-    return list.slice(0, list.length - 1).join(', ') + ' und ' + list[list.length - 1];
+    if (list.length === 2) { return say('{0} und {1}', list[0], list[1]); }
+    return say('{0} und {1}', list.slice(0, list.length - 1).join(', '), list[list.length - 1]);
   }
 
   // ================================================================================================ the people next to the buttons
@@ -49,21 +49,21 @@
     var list = [];
     others.forEach(function (p) {
       byId[p.userId] = true;
-      list.push({ userId: p.userId, name: p.name, present: true, title: p.name + (p.editing ? ' bearbeitet gerade' : ' sieht gerade zu') });
+      list.push({ userId: p.userId, name: p.name, present: true, title: p.name + (p.editing ? say(' bearbeitet gerade') : say(' sieht gerade zu')) });
     });
     access.forEach(function (a) {
       if (byId[a.userId]) { return; }
       byId[a.userId] = true;
       var itsMe = me && me.userId === a.userId;
-      list.push({ userId: a.userId, name: a.name, present: false, title: a.name + (itsMe ? ' (du)' : ' hat Zugriff') });
+      list.push({ userId: a.userId, name: a.name, present: false, title: a.name + (itsMe ? ' (du)' : say(' hat Zugriff')) });
     });
     host.hidden = !list.length;
     if (!list.length) { return; }
     var shown = list.slice(0, MAX_AVATARS);
     var more = list.length - shown.length;
-    var stack = D.el('button', { type: 'button', class: 'dt-people__stack mat-avatars', title: list.length + (list.length === 1 ? ' Person hat' : ' Personen haben') + ' Zugriff', 'aria-label': 'Personen mit Zugriff anzeigen' });
+    var stack = D.el('button', { type: 'button', class: 'dt-people__stack mat-avatars', title: say('{0} Zugriff', list.length + (list.length === 1 ? say(' Person hat') : say(' Personen haben'))), 'aria-label': say('Personen mit Zugriff anzeigen') });
     shown.forEach(function (p) { stack.appendChild(avatar(p, p.present)); });
-    if (more > 0) { stack.appendChild(D.el('span', { class: 'mat-avatar mat-avatar--sm dt-sh-av dt-person__more', text: '+' + more, title: more + ' weitere' })); }
+    if (more > 0) { stack.appendChild(D.el('span', { class: 'mat-avatar mat-avatar--sm dt-sh-av dt-person__more', text: '+' + more, title: say('{0} weitere', more) })); }
     stack.addEventListener('click', function () { openShare(); });
     host.appendChild(stack);
     host.setAttribute('data-count', String(list.length));
@@ -99,11 +99,11 @@
     return request('POST', '/api/items/copy', { items: [{ kind: 'design', id: config.id }], spaceId: spaceId || null, folderId: folderId || null }).then(function (res) {
       var made = res.ok && res.data && res.data.items && res.data.items[0];
       if (made) {
-        D.toast('Deine Kopie ist angelegt. Sie wird geöffnet.', 'success');
+        D.toast(say('Deine Kopie ist angelegt. Sie wird geöffnet.'), 'success');
         setTimeout(function () { window.location.href = '/Designs/' + made.id + '/Designer'; }, 500);
         return true;
       }
-      D.toast((res.data && res.data.error) || 'Die Kopie konnte nicht angelegt werden.', 'danger');
+      D.toast((res.data && res.data.error) || say('Die Kopie konnte nicht angelegt werden.'), 'danger');
       return false;
     });
   }
@@ -112,17 +112,17 @@
   function plainCopyDialog() {
     return request('GET', '/api/spaces').then(function (res) {
       var spaces = (res.ok && Array.isArray(res.data) ? res.data : []).filter(function (s) { return s.myRole && s.myRole !== 'Viewer'; });
-      var select = D.el('select', { class: 'mat-select', id: 'dt-copy-space', 'aria-label': 'Wohin soll die Kopie?' });
+      var select = D.el('select', { class: 'mat-select', id: 'dt-copy-space', 'aria-label': say('Wohin soll die Kopie?') });
       spaces.forEach(function (s) { select.appendChild(D.el('option', { value: String(s.id), text: s.name })); });
       return D.dialog.show({
-        title: 'Kopie erstellen', icon: 'copy-plus', size: 'sm',
+        title: say('Kopie erstellen'), icon: 'copy-plus', size: 'sm',
         body: function (body) {
-          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Du darfst dieses Design nur ansehen. Die Kopie gehört dir und lässt sich bearbeiten. Wohin soll sie?' }));
-          body.appendChild(D.ui.field('Bereich', select));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: say('Du darfst dieses Design nur ansehen. Die Kopie gehört dir und lässt sich bearbeiten. Wohin soll sie?') }));
+          body.appendChild(D.ui.field(say('Bereich'), select));
         },
         buttons: [
-          { label: 'Kopie erstellen', kind: 'primary', value: 'ok', onClick: function (api) { api.button('ok').disabled = true; doCopy(Number(select.value), null).then(function (ok) { if (ok) { api.close('ok'); } else { api.button('ok').disabled = false; } }); return false; } },
-          { label: 'Abbrechen', kind: 'secondary', value: 'cancel' },
+          { label: say('Kopie erstellen'), kind: 'primary', value: 'ok', onClick: function (api) { api.button('ok').disabled = true; doCopy(Number(select.value), null).then(function (ok) { if (ok) { api.close('ok'); } else { api.button('ok').disabled = false; } }); return false; } },
+          { label: say('Abbrechen'), kind: 'secondary', value: 'cancel' },
         ],
       });
     });
@@ -130,7 +130,7 @@
 
   function copyDialog() {
     if (window.DtMove && typeof window.DtMove.pick === 'function' && window.DtUi) {
-      window.DtMove.pick({ title: 'Kopie erstellen in …', ok: 'Kopie hier erstellen', kinds: ['design'] }, function (spaceId, folderId) { doCopy(spaceId, folderId); });
+      window.DtMove.pick({ title: say('Kopie erstellen in …'), ok: say('Kopie hier erstellen'), kinds: ['design'] }, function (spaceId, folderId) { doCopy(spaceId, folderId); });
       return Promise.resolve();
     }
     return plainCopyDialog();
@@ -147,7 +147,7 @@
     knownEditors = now;
     if (fresh.length) {
       var who = names(fresh.map(function (p) { return p.name; }));
-      D.toast(who + (fresh.length === 1 ? ' bearbeitet' : ' bearbeiten') + ' dieses Design gerade.', 'warning');
+      D.toast(say('{0} dieses Design gerade.', who + (fresh.length === 1 ? say(' bearbeitet') : say(' bearbeiten'))), 'warning');
     }
     var root = document.getElementById('dt-ds');
     if (root) { root.setAttribute('data-editors', String(editors.length)); root.setAttribute('data-viewers', String(people.filter(function (p) { return !p.you; }).length)); }

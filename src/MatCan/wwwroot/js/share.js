@@ -16,9 +16,9 @@
 
   var doc = document;
   var SVG_NS = 'http://www.w3.org/2000/svg';
-  var KIND_LABEL = { design: 'Design', folder: 'Ordner', datalist: 'Datenliste', outputjob: 'Serienausgabe' };
-  var ROLE_LABEL = { Owner: 'Inhaber', Admin: 'Admin', Editor: 'Bearbeiter', Viewer: 'Betrachter' };
-  var PERM_LABEL = { view: 'Kann ansehen', edit: 'Kann bearbeiten', manage: 'Kann verwalten' };
+  var KIND_LABEL = { design: say('Design'), folder: say('Ordner'), datalist: say('Datenliste'), outputjob: say('Serienausgabe') };
+  var ROLE_LABEL = { Owner: say('Inhaber'), Admin: say('Admin'), Editor: say('Bearbeiter'), Viewer: say('Betrachter') };
+  var PERM_LABEL = { view: say('Kann ansehen'), edit: say('Kann bearbeiten'), manage: say('Kann verwalten') };
   var MEMBERS_SHOWN = 4;
   var seq = 0;
 
@@ -64,14 +64,14 @@
         try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
         return { ok: r.ok, status: r.status, data: data };
       });
-    }, function () { return { ok: false, status: 0, data: { error: 'Keine Verbindung. Versuche es gleich noch einmal.' } }; });
+    }, function () { return { ok: false, status: 0, data: { error: say('Keine Verbindung. Versuche es gleich noch einmal.') } }; });
   }
 
   function messageOf(res) {
     if (res.data && res.data.error) { return res.data.error; }
-    if (res.status === 403) { return 'Dafür fehlt dir die Berechtigung.'; }
-    if (res.status === 404) { return 'Das gibt es nicht (mehr).'; }
-    return 'Das hat nicht geklappt (Fehler ' + res.status + ').';
+    if (res.status === 403) { return say('Dafür fehlt dir die Berechtigung.'); }
+    if (res.status === 404) { return say('Das gibt es nicht (mehr).'); }
+    return say('Das hat nicht geklappt (Fehler {0}).', res.status);
   }
 
   function toast(message, tone) {
@@ -128,17 +128,17 @@
     var o = options || {};
     var kind = normKind(o.kind);
     var id = Number(o.id);
-    if (!KIND_LABEL[kind] || !id) { toast('Dieses Element lässt sich nicht teilen.', 'danger'); return Promise.resolve({ changed: false }); }
+    if (!KIND_LABEL[kind] || !id) { toast(say('Dieses Element lässt sich nicht teilen.'), 'danger'); return Promise.resolve({ changed: false }); }
     var base = '/api/share/' + kind + '/' + id;
     var uid = ++seq;
     var state = { info: null, chips: [], results: [], active: -1, requests: [], membersOpen: false, changed: false, query: '', searchSeq: 0 };
     var name = o.name || '';
 
     var dlg = el('dialog', { class: 'mat-dialog mat-dialog--lg dt-share', 'data-static': '', 'aria-labelledby': 'dt-sh-title-' + uid });
-    var title = el('h2', { class: 'mat-dialog__title', id: 'dt-sh-title-' + uid, text: name ? '„' + name + '“ teilen' : KIND_LABEL[kind] + ' teilen' });
-    var closeX = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': 'Schließen', 'data-dialog-close': '' }, [icon('x')]);
+    var title = el('h2', { class: 'mat-dialog__title', id: 'dt-sh-title-' + uid, text: name ? say('„{0}“ teilen', name) : say('{0} teilen', KIND_LABEL[kind]) });
+    var closeX = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': say('Schließen'), 'data-dialog-close': '' }, [icon('x')]);
     var body = el('div', { class: 'mat-dialog__body dt-share__body' });
-    var doneButton = el('button', { type: 'button', class: 'mat-btn mat-btn--primary', 'data-dialog-close': '' }, [el('span', { text: 'Fertig' })]);
+    var doneButton = el('button', { type: 'button', class: 'mat-btn mat-btn--primary', 'data-dialog-close': '' }, [el('span', { text: say('Fertig') })]);
     var form = el('form', { class: 'mat-dialog__form', method: 'dialog' }, [
       el('div', { class: 'mat-dialog__head' }, [icon('share-2'), title, closeX]),
       body,
@@ -148,12 +148,12 @@
     form.addEventListener('submit', function (ev) { ev.preventDefault(); });
 
     // ---- the parts of the body: the loading line, then the sections
-    var loading = el('div', { class: 'dt-sh-loading', role: 'status' }, [el('span', { class: 'mat-spinner', 'aria-hidden': 'true' }), el('span', { text: 'Wird geladen …' })]);
-    var addBox = el('section', { class: 'dt-sh-sec dt-sh-add', 'aria-label': 'Personen oder Teams hinzufügen', hidden: true });
+    var loading = el('div', { class: 'dt-sh-loading', role: 'status' }, [el('span', { class: 'mat-spinner', 'aria-hidden': 'true' }), el('span', { text: say('Wird geladen …') })]);
+    var addBox = el('section', { class: 'dt-sh-sec dt-sh-add', 'aria-label': say('Personen oder Teams hinzufügen'), hidden: true });
     var hintBox = el('p', { class: 'mat-muted dt-sh-hint', hidden: true });
-    var peopleBox = el('section', { class: 'dt-sh-sec', 'aria-label': 'Personen mit Zugriff', hidden: true });
-    var linkBox = el('section', { class: 'dt-sh-sec dt-sh-link', 'aria-label': 'Link', hidden: true });
-    var requestBox = el('section', { class: 'dt-sh-sec', 'aria-label': 'Zugriffsanfragen', hidden: true });
+    var peopleBox = el('section', { class: 'dt-sh-sec', 'aria-label': say('Personen mit Zugriff'), hidden: true });
+    var linkBox = el('section', { class: 'dt-sh-sec dt-sh-link', 'aria-label': say('Link'), hidden: true });
+    var requestBox = el('section', { class: 'dt-sh-sec', 'aria-label': say('Zugriffsanfragen'), hidden: true });
     body.appendChild(loading);
     [addBox, hintBox, peopleBox, linkBox, requestBox].forEach(function (b) { body.appendChild(b); });
 
@@ -161,17 +161,17 @@
     var chipsEl = el('span', { class: 'dt-sh-chips' });
     var search = el('input', {
       type: 'text', class: 'dt-sh-search', id: 'dt-sh-q-' + uid, role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': 'dt-sh-list-' + uid,
-      placeholder: 'Name oder E-Mail-Adresse', autocomplete: 'off', spellcheck: 'false', 'aria-label': 'Personen oder Teams hinzufügen',
+      placeholder: say('Name oder E-Mail-Adresse'), autocomplete: 'off', spellcheck: 'false', 'aria-label': say('Personen oder Teams hinzufügen'),
     });
     var field = el('div', { class: 'dt-sh-field' }, [chipsEl, search]);
-    var list = el('ul', { class: 'dt-sh-results', id: 'dt-sh-list-' + uid, role: 'listbox', 'aria-label': 'Treffer', hidden: true });
+    var list = el('ul', { class: 'dt-sh-results', id: 'dt-sh-list-' + uid, role: 'listbox', 'aria-label': say('Treffer'), hidden: true });
     var searchWrap = el('div', { class: 'dt-sh-searchwrap' }, [field, list]);
-    var permSelect = el('select', { class: 'mat-select', id: 'dt-sh-perm-' + uid, 'aria-label': 'Berechtigung' }, [
+    var permSelect = el('select', { class: 'mat-select', id: 'dt-sh-perm-' + uid, 'aria-label': say('Berechtigung') }, [
       el('option', { value: 'view', text: PERM_LABEL.view }), el('option', { value: 'edit', text: PERM_LABEL.edit })]);
-    var message = el('input', { type: 'text', class: 'mat-input', id: 'dt-sh-msg-' + uid, placeholder: 'Nachricht hinzufügen (optional)', maxlength: '300', autocomplete: 'off', 'aria-label': 'Nachricht (optional)' });
-    var shareButton = el('button', { type: 'button', class: 'mat-btn mat-btn--primary dt-sh-go', disabled: true }, [icon('user-plus'), el('span', { text: 'Teilen' })]);
+    var message = el('input', { type: 'text', class: 'mat-input', id: 'dt-sh-msg-' + uid, placeholder: say('Nachricht hinzufügen (optional)'), maxlength: '300', autocomplete: 'off', 'aria-label': say('Nachricht (optional)') });
+    var shareButton = el('button', { type: 'button', class: 'mat-btn mat-btn--primary dt-sh-go', disabled: true }, [icon('user-plus'), el('span', { text: say('Teilen') })]);
     var addError = el('p', { class: 'mat-field__error dt-sh-error', role: 'alert', hidden: true });
-    addBox.appendChild(el('label', { class: 'mat-label dt-sh-label', for: 'dt-sh-q-' + uid, text: 'Personen oder Teams hinzufügen' }));
+    addBox.appendChild(el('label', { class: 'mat-label dt-sh-label', for: 'dt-sh-q-' + uid, text: say('Personen oder Teams hinzufügen') }));
     addBox.appendChild(searchWrap);
     addBox.appendChild(el('div', { class: 'dt-sh-addrow' }, [permSelect, message, shareButton]));
     addBox.appendChild(addError);
@@ -208,7 +208,7 @@
       var items = shownResults();
       if (!items.length) {
         if (state.query.length >= 2) {
-          list.appendChild(el('li', { class: 'dt-sh-results__empty', role: 'presentation', text: 'Niemanden gefunden.' }));
+          list.appendChild(el('li', { class: 'dt-sh-results__empty', role: 'presentation', text: say('Niemanden gefunden.') }));
           list.hidden = false;
           search.setAttribute('aria-expanded', 'true');
         } else { closeList(); }
@@ -218,8 +218,8 @@
       items.forEach(function (r, i) {
         var li = el('li', { class: 'dt-sh-option', role: 'option', id: 'dt-sh-opt-' + uid + '-' + i, 'aria-selected': 'false' }, [
           avatar(r.name, { color: r.type === 'team' ? r.color : null, team: r.type === 'team', size: 'sm' }),
-          el('span', { class: 'dt-sh-option__text' }, [el('span', { class: 'dt-sh-option__name', text: r.name }), el('span', { class: 'dt-sh-option__sub', text: r.type === 'team' ? 'Team' : (r.email || '') })]),
-          hasAccess(r) ? el('span', { class: 'dt-sh-option__tag', text: 'hat Zugriff' }) : null,
+          el('span', { class: 'dt-sh-option__text' }, [el('span', { class: 'dt-sh-option__name', text: r.name }), el('span', { class: 'dt-sh-option__sub', text: r.type === 'team' ? say('Team') : (r.email || '') })]),
+          hasAccess(r) ? el('span', { class: 'dt-sh-option__tag', text: say('hat Zugriff') }) : null,
         ]);
         li.addEventListener('pointerdown', function (ev) { ev.preventDefault(); });   // keep the focus in the field
         li.addEventListener('click', function () { pick(r); });
@@ -257,7 +257,7 @@
     function renderChips() {
       chipsEl.textContent = '';
       state.chips.forEach(function (c, i) {
-        var x = el('button', { type: 'button', class: 'dt-sh-chip__x', 'aria-label': c.name + ' entfernen' }, [icon('x')]);
+        var x = el('button', { type: 'button', class: 'dt-sh-chip__x', 'aria-label': say('{0} entfernen', c.name) }, [icon('x')]);
         x.addEventListener('click', function () { state.chips.splice(i, 1); renderChips(); search.focus(); });
         chipsEl.appendChild(el('span', { class: 'dt-sh-chip' }, [avatar(c.name, { color: c.type === 'team' ? c.color : null, team: c.type === 'team', size: 'sm' }), el('span', { class: 'dt-sh-chip__name', text: c.name }), x]));
       });
@@ -312,7 +312,7 @@
         if (done.length) {
           state.changed = true;
           message.value = '';
-          toast('Geteilt mit ' + done.map(function (d) { return d.name; }).slice(0, 3).join(', ') + (done.length > 3 ? ' und ' + (done.length - 3) + ' weiteren' : '') + '.', 'success');
+          toast(say('Geteilt mit {0}{1}.', done.map(function (d) { return d.name; }).slice(0, 3).join(', '), done.length > 3 ? say(' und {0} weiteren', done.length - 3) : ''), 'success');
           window.dispatchEvent(new CustomEvent('dt:share-changed', { detail: { kind: kind, id: id } }));
         }
         showError(addError, failed.join(' '));
@@ -327,16 +327,16 @@
 
     function personRow(entry) {
       var isTeam = entry.kind === 'team';
-      var sub = entry.inherited ? '' : (isTeam ? 'Team' : (entry.email || ''));
+      var sub = entry.inherited ? '' : (isTeam ? say('Team') : (entry.email || ''));
       var textBox = el('div', { class: 'dt-sh-row__text' }, [el('span', { class: 'dt-sh-row__name', text: entry.name }), sub ? el('span', { class: 'dt-sh-row__sub', text: sub }) : null]);
       if (entry.inherited) {
-        var via = el('button', { type: 'button', class: 'dt-sh-via', title: 'Das Teilen dieses Ordners öffnen' }, [icon('folder'), el('span', { text: 'über Ordner „' + (entry.viaFolderName || '') + '“' })]);
+        var via = el('button', { type: 'button', class: 'dt-sh-via', title: say('Das Teilen dieses Ordners öffnen') }, [icon('folder'), el('span', { text: say('über Ordner „{0}“', entry.viaFolderName || '') })]);
         via.addEventListener('click', function () { open({ kind: 'folder', id: entry.viaFolderId, name: entry.viaFolderName }).then(reload); });
-        textBox.appendChild(el('span', { class: 'dt-sh-row__sub dt-sh-row__sub--wrap' }, [isTeam ? 'Team · ' : (entry.email ? entry.email + ' · ' : ''), via]));
+        textBox.appendChild(el('span', { class: 'dt-sh-row__sub dt-sh-row__sub--wrap' }, [isTeam ? say('Team · ') : (entry.email ? entry.email + ' · ' : ''), via]));
       }
       var right;
       if (entry.shareId && entry.canChange && !entry.inherited) {
-        right = el('select', { class: 'mat-select mat-select--sm dt-sh-row__perm', 'aria-label': 'Berechtigung von ' + entry.name }, [
+        right = el('select', { class: 'mat-select mat-select--sm dt-sh-row__perm', 'aria-label': say('Berechtigung von {0}', entry.name) }, [
           el('option', { value: 'view', text: PERM_LABEL.view }), el('option', { value: 'edit', text: PERM_LABEL.edit })]);
         right.value = entry.permission;
         right.addEventListener('change', function () {
@@ -348,11 +348,11 @@
           });
         });
       } else {
-        right = el('span', { class: 'dt-sh-row__role', text: entry.kind === 'owner' ? 'Inhaber' : (entry.role ? ROLE_LABEL[entry.role] || entry.role : permissionText(entry)) });
+        right = el('span', { class: 'dt-sh-row__role', text: entry.kind === 'owner' ? say('Inhaber') : (entry.role ? ROLE_LABEL[entry.role] || entry.role : permissionText(entry)) });
       }
       var remove = null;
       if (entry.shareId && entry.canChange && !entry.inherited) {
-        remove = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-sh-row__x', 'aria-label': 'Zugriff von ' + entry.name + ' entfernen', title: 'Zugriff entfernen' }, [icon('x')]);
+        remove = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-sh-row__x', 'aria-label': say('Zugriff von {0} entfernen', entry.name), title: say('Zugriff entfernen') }, [icon('x')]);
         remove.addEventListener('click', function () {
           remove.disabled = true;
           request('POST', base + '/remove', { shareId: entry.shareId }).then(function (res) {
@@ -367,28 +367,28 @@
     function renderPeople() {
       var info = state.info;
       peopleBox.textContent = '';
-      peopleBox.appendChild(el('h3', { class: 'dt-sh-h', text: 'Personen mit Zugriff' }));
+      peopleBox.appendChild(el('h3', { class: 'dt-sh-h', text: say('Personen mit Zugriff') }));
       var ul = el('ul', { class: 'dt-sh-rows' });
       var members = info.entries.filter(function (e) { return e.kind === 'member'; });
       var owners = info.entries.filter(function (e) { return e.kind === 'owner'; });
       var others = info.entries.filter(function (e) { return e.kind !== 'member' && e.kind !== 'owner'; });
       owners.forEach(function (e) { ul.appendChild(personRow(e)); });
       if (members.length) {
-        ul.appendChild(el('li', { class: 'dt-sh-caption', text: 'Mitglieder von „' + (info.spaceName || 'Team') + '“' }));
+        ul.appendChild(el('li', { class: 'dt-sh-caption', text: say('Mitglieder von „{0}“', info.spaceName || say('Team')) }));
         var shown = state.membersOpen ? members : members.slice(0, MEMBERS_SHOWN);
         shown.forEach(function (e) { ul.appendChild(personRow(e)); });
         if (members.length > MEMBERS_SHOWN) {
-          var more = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-sh-more', text: state.membersOpen ? 'Weniger anzeigen' : 'Alle ' + members.length + ' Mitglieder anzeigen' });
+          var more = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-sh-more', text: state.membersOpen ? say('Weniger anzeigen') : say('Alle {0} Mitglieder anzeigen', members.length) });
           more.addEventListener('click', function () { state.membersOpen = !state.membersOpen; renderPeople(); });
           ul.appendChild(el('li', { class: 'dt-sh-morerow' }, [more]));
         }
       }
       if (others.length) {
-        if (members.length || owners.length) { ul.appendChild(el('li', { class: 'dt-sh-caption', text: 'Geteilt mit' })); }
+        if (members.length || owners.length) { ul.appendChild(el('li', { class: 'dt-sh-caption', text: say('Geteilt mit') })); }
         others.forEach(function (e) { ul.appendChild(personRow(e)); });
       }
       peopleBox.appendChild(ul);
-      if (!others.length) { peopleBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: 'Noch mit niemandem geteilt.' })); }
+      if (!others.length) { peopleBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: say('Noch mit niemandem geteilt.') })); }
     }
 
     // ---- the link
@@ -410,32 +410,32 @@
         input.select();
         var ok = false;
         try { ok = doc.execCommand('copy'); } catch (e) { ok = false; }
-        toast(ok ? 'Link kopiert.' : 'Markiere den Link und kopiere ihn mit Strg+C.', ok ? 'success' : 'warning');
+        toast(ok ? say('Link kopiert.') : say('Markiere den Link und kopiere ihn mit Strg+C.'), ok ? 'success' : 'warning');
       };
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(text).then(function () { toast('Link kopiert.', 'success'); }, fallback);
+        navigator.clipboard.writeText(text).then(function () { toast(say('Link kopiert.'), 'success'); }, fallback);
       } else { fallback(); }
     }
 
     function renderLink() {
       var info = state.info;
       linkBox.textContent = '';
-      linkBox.appendChild(el('h3', { class: 'dt-sh-h' }, [icon('globe'), el('span', { text: 'Link' })]));
+      linkBox.appendChild(el('h3', { class: 'dt-sh-h' }, [icon('globe'), el('span', { text: say('Link') })]));
       if (!info.canLink) {
-        linkBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: 'Nur wer dieses Element verwaltet, kann einen Link einrichten.' }));
+        linkBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: say('Nur wer dieses Element verwaltet, kann einen Link einrichten.') }));
         return;
       }
       var link = info.link;
       var current = !link ? 'none' : (link.audience === 'Public' ? 'public' : 'signedin');
       var kindOk = kind === 'design' || kind === 'folder';
-      var select = el('select', { class: 'mat-select', id: 'dt-sh-aud-' + uid, 'aria-label': 'Wer den Link nutzen kann' }, [
-        el('option', { value: 'none', text: 'Nur Personen mit Zugriff' }),
-        el('option', { value: 'signedin', text: 'Alle Angemeldeten mit dem Link' }),
-        kindOk ? el('option', { value: 'public', text: 'Öffentlich – jeder mit dem Link kann ansehen', disabled: !info.publicLinksAllowed }) : null,
+      var select = el('select', { class: 'mat-select', id: 'dt-sh-aud-' + uid, 'aria-label': say('Wer den Link nutzen kann') }, [
+        el('option', { value: 'none', text: say('Nur Personen mit Zugriff') }),
+        el('option', { value: 'signedin', text: say('Alle Angemeldeten mit dem Link') }),
+        kindOk ? el('option', { value: 'public', text: say('Öffentlich – jeder mit dem Link kann ansehen'), disabled: !info.publicLinksAllowed }) : null,
       ]);
       select.value = current;
       linkBox.appendChild(select);
-      if (kindOk && !info.publicLinksAllowed) { linkBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: 'Öffentliche Links hat der Administrator ausgeschaltet.' })); }
+      if (kindOk && !info.publicLinksAllowed) { linkBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: say('Öffentliche Links hat der Administrator ausgeschaltet.') })); }
 
       var permValue = link ? link.permission.toLowerCase() : 'view';
       var expiresValue = link ? dateInputValue(link.expires) : '';
@@ -457,53 +457,53 @@
 
       if (current !== 'none') {
         if (current === 'signedin') {
-          permField = el('select', { class: 'mat-select mat-select--sm', id: 'dt-sh-lp-' + uid, 'aria-label': 'Berechtigung für Angemeldete mit dem Link' }, [
-            el('option', { value: 'view', text: 'Kann ansehen' }), el('option', { value: 'edit', text: 'Kann bearbeiten' })]);
+          permField = el('select', { class: 'mat-select mat-select--sm', id: 'dt-sh-lp-' + uid, 'aria-label': say('Berechtigung für Angemeldete mit dem Link') }, [
+            el('option', { value: 'view', text: say('Kann ansehen') }), el('option', { value: 'edit', text: say('Kann bearbeiten') })]);
           permField.value = permValue;
           permField.addEventListener('change', function () { saveLink('SignedIn', permField.value, false, expiresValue); });
-          linkBox.appendChild(el('div', { class: 'dt-sh-opt' }, [el('label', { class: 'dt-sh-opt__label', for: 'dt-sh-lp-' + uid, text: 'Berechtigung' }), permField]));
+          linkBox.appendChild(el('div', { class: 'dt-sh-opt' }, [el('label', { class: 'dt-sh-opt__label', for: 'dt-sh-lp-' + uid, text: say('Berechtigung') }), permField]));
         } else {
           var sw = el('input', { type: 'checkbox', id: 'dt-sh-dl-' + uid });
           sw.checked = downloadOn;
           sw.addEventListener('change', function () { saveLink('Public', 'view', sw.checked, expiresValue); });
-          downloadField = el('div', { class: 'dt-sh-opt' }, [el('label', { class: 'mat-switch', for: 'dt-sh-dl-' + uid }, [sw, el('span', { class: 'mat-switch__track' }), el('span', { text: 'Herunterladen erlauben' })])]);
+          downloadField = el('div', { class: 'dt-sh-opt' }, [el('label', { class: 'mat-switch', for: 'dt-sh-dl-' + uid }, [sw, el('span', { class: 'mat-switch__track' }), el('span', { text: say('Herunterladen erlauben') })])]);
           linkBox.appendChild(downloadField);
         }
-        dateInput = el('input', { type: 'date', class: 'mat-input mat-input--sm dt-sh-date', id: 'dt-sh-exp-' + uid, value: expiresValue || null, 'aria-label': 'Gültig bis' });
+        dateInput = el('input', { type: 'date', class: 'mat-input mat-input--sm dt-sh-date', id: 'dt-sh-exp-' + uid, value: expiresValue || null, 'aria-label': say('Gültig bis') });
         // the values are read from the controls now: a change made a moment ago has not come back through reload() yet
         dateInput.addEventListener('change', function () { saveLink(current === 'public' ? 'Public' : 'SignedIn', current === 'public' ? 'view' : (permField ? permField.value : permValue), current === 'public' && sw ? sw.checked : downloadOn, dateInput.value); });
-        linkBox.appendChild(el('div', { class: 'dt-sh-opt' }, [el('label', { class: 'dt-sh-opt__label', for: 'dt-sh-exp-' + uid, text: 'Gültig bis (optional)' }), dateInput]));
+        linkBox.appendChild(el('div', { class: 'dt-sh-opt' }, [el('label', { class: 'dt-sh-opt__label', for: 'dt-sh-exp-' + uid, text: say('Gültig bis (optional)') }), dateInput]));
         if (link.expired) {
-          linkBox.appendChild(el('div', { class: 'mat-alert mat-alert--warning dt-sh-expired', role: 'status' }, [icon('alert'), el('div', { class: 'mat-alert__body', text: 'Dieser Link ist abgelaufen. Wähle ein neues Datum oder lösche das Datum.' })]));
+          linkBox.appendChild(el('div', { class: 'mat-alert mat-alert--warning dt-sh-expired', role: 'status' }, [icon('alert'), el('div', { class: 'mat-alert__body', text: say('Dieser Link ist abgelaufen. Wähle ein neues Datum oder lösche das Datum.') })]));
         }
 
-        var url = el('input', { type: 'text', class: 'mat-input dt-sh-url', id: 'dt-sh-url-' + uid, readonly: true, value: linkUrl(link.token), 'aria-label': 'Link' });
+        var url = el('input', { type: 'text', class: 'mat-input dt-sh-url', id: 'dt-sh-url-' + uid, readonly: true, value: linkUrl(link.token), 'aria-label': say('Link') });
         url.addEventListener('focus', function () { url.select(); });
-        var copy = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-sh-copy' }, [icon('copy'), el('span', { text: 'Link kopieren' })]);
+        var copy = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-sh-copy' }, [icon('copy'), el('span', { text: say('Link kopieren') })]);
         copy.addEventListener('click', function () { copyLink(url); });
         linkBox.appendChild(el('div', { class: 'dt-sh-urlrow' }, [url, copy]));
 
-        var reset = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-sh-reset' }, [icon('refresh'), el('span', { text: 'Link zurücksetzen' })]);
+        var reset = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-sh-reset' }, [icon('refresh'), el('span', { text: say('Link zurücksetzen') })]);
         reset.addEventListener('click', function () {
           var ask = window.MatUi && window.MatUi.confirm
-            ? window.MatUi.confirm('Der bisherige Link funktioniert danach nicht mehr. Alle bekommen einen neuen Link, wenn du ihn weitergibst. Fortfahren?', { title: 'Link zurücksetzen?', ok: 'Zurücksetzen', danger: true })
+            ? window.MatUi.confirm(say('Der bisherige Link funktioniert danach nicht mehr. Alle bekommen einen neuen Link, wenn du ihn weitergibst. Fortfahren?'), { title: say('Link zurücksetzen?'), ok: say('Zurücksetzen'), danger: true })
             : Promise.resolve(true);
           ask.then(function (yes) {
             if (!yes) { return null; }
             reset.disabled = true;
             return request('POST', base + '/link/reset').then(function (res) {
-              if (!res.ok) { showError(linkError, messageOf(res)); } else { state.changed = true; toast('Der Link ist neu. Der alte funktioniert nicht mehr.', 'success'); window.dispatchEvent(new CustomEvent('dt:share-changed', { detail: { kind: kind, id: id } })); }
+              if (!res.ok) { showError(linkError, messageOf(res)); } else { state.changed = true; toast(say('Der Link ist neu. Der alte funktioniert nicht mehr.'), 'success'); window.dispatchEvent(new CustomEvent('dt:share-changed', { detail: { kind: kind, id: id } })); }
               return reload();
             });
           });
         });
         var meta = el('div', { class: 'dt-sh-linkmeta' }, [reset]);
         if (current === 'signedin' && link.grantCount > 0) {
-          meta.appendChild(el('span', { class: 'mat-muted dt-sh-grants', text: link.grantCount === 1 ? '1 Person hat den Link geöffnet.' : link.grantCount + ' Personen haben den Link geöffnet.' }));
+          meta.appendChild(el('span', { class: 'mat-muted dt-sh-grants', text: link.grantCount === 1 ? say('1 Person hat den Link geöffnet.') : say('{0} Personen haben den Link geöffnet.', link.grantCount) }));
         }
         linkBox.appendChild(meta);
       } else {
-        linkBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: 'Ohne Link kommen nur die Personen oben ans Element.' }));
+        linkBox.appendChild(el('p', { class: 'mat-muted dt-sh-none', text: say('Ohne Link kommen nur die Personen oben ans Element.') }));
       }
       linkBox.appendChild(linkError);
     }
@@ -513,18 +513,18 @@
       requestBox.textContent = '';
       requestBox.hidden = !state.requests.length;
       if (!state.requests.length) { return; }
-      requestBox.appendChild(el('h3', { class: 'dt-sh-h' }, [icon('mail'), el('span', { text: 'Zugriffsanfragen' }), el('span', { class: 'mat-badge dt-sh-count', text: String(state.requests.length) })]));
+      requestBox.appendChild(el('h3', { class: 'dt-sh-h' }, [icon('mail'), el('span', { text: say('Zugriffsanfragen') }), el('span', { class: 'mat-badge dt-sh-count', text: String(state.requests.length) })]));
       var ul = el('ul', { class: 'dt-sh-rows' });
       state.requests.forEach(function (r) {
-        var grant = el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm', 'aria-label': 'Zugriff für ' + r.name + ' gewähren' }, [el('span', { text: 'Gewähren' })]);
-        var decline = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm', 'aria-label': 'Anfrage von ' + r.name + ' ablehnen' }, [el('span', { text: 'Ablehnen' })]);
+        var grant = el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm', 'aria-label': say('Zugriff für {0} gewähren', r.name) }, [el('span', { text: say('Gewähren') })]);
+        var decline = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm', 'aria-label': say('Anfrage von {0} ablehnen', r.name) }, [el('span', { text: say('Ablehnen') })]);
         var decide = function (yes) {
           grant.disabled = true;
           decline.disabled = true;
           request('POST', '/api/access-requests/' + r.id + '/decide', { grant: yes, permission: r.permission }).then(function (res) {
             if (!res.ok) { toast(messageOf(res), 'danger'); } else {
               state.changed = true;
-              toast(yes ? r.name + ' hat jetzt Zugriff.' : 'Die Anfrage von ' + r.name + ' ist abgelehnt.', 'success');
+              toast(yes ? say('{0} hat jetzt Zugriff.', r.name) : say('Die Anfrage von {0} ist abgelehnt.', r.name), 'success');
               window.dispatchEvent(new CustomEvent('dt:share-changed', { detail: { kind: kind, id: id } }));
             }
             return reload();
@@ -536,7 +536,7 @@
           avatar(r.name),
           el('div', { class: 'dt-sh-row__text' }, [
             el('span', { class: 'dt-sh-row__name', text: r.name }),
-            el('span', { class: 'dt-sh-row__sub', text: (r.permission === 'edit' ? 'möchte bearbeiten' : 'möchte ansehen') + (r.email ? ' · ' + r.email : '') }),
+            el('span', { class: 'dt-sh-row__sub', text: (r.permission === 'edit' ? say('möchte bearbeiten') : say('möchte ansehen')) + (r.email ? ' · ' + r.email : '') }),
             r.message ? el('span', { class: 'dt-sh-request__msg', text: '„' + r.message + '“' }) : null,
           ]),
           el('div', { class: 'dt-sh-request__btns' }, [grant, decline]),
@@ -549,11 +549,11 @@
     function render() {
       var info = state.info;
       loading.hidden = true;
-      title.textContent = '„' + info.name + '“ teilen';
+      title.textContent = say('„{0}“ teilen', info.name);
       name = info.name;
       addBox.hidden = !info.canShare;
       hintBox.hidden = info.canShare;
-      if (!info.canShare) { hintBox.textContent = 'Du darfst dieses Element nur ansehen. Teilen dürfen nur Personen, die es bearbeiten können.'; }
+      if (!info.canShare) { hintBox.textContent = say('Du darfst dieses Element nur ansehen. Teilen dürfen nur Personen, die es bearbeiten können.'); }
       peopleBox.hidden = false;
       linkBox.hidden = false;
       renderPeople();
@@ -565,7 +565,7 @@
       return request('GET', base).then(function (res) {
         if (!res.ok) {
           loading.hidden = false;
-          loading.textContent = res.status === 404 ? 'Das gibt es nicht (mehr).' : messageOf(res);
+          loading.textContent = res.status === 404 ? say('Das gibt es nicht (mehr).') : messageOf(res);
           [addBox, hintBox, peopleBox, linkBox, requestBox].forEach(function (b) { b.hidden = true; });
           return null;
         }

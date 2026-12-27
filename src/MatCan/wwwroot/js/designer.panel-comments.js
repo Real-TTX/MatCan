@@ -33,10 +33,10 @@
   }
 
   function errorText(res) {
-    if (res.offline) { return 'Keine Verbindung: Das hat nicht geklappt.'; }
+    if (res.offline) { return say('Keine Verbindung: Das hat nicht geklappt.'); }
     if (res.data && res.data.error) { return res.data.error; }
-    if (res.status === 403 || res.status === 404) { return 'Das geht nicht (mehr). Die Kommentare werden neu geladen.'; }
-    return 'Das hat nicht geklappt.';
+    if (res.status === 403 || res.status === 404) { return say('Das geht nicht (mehr). Die Kommentare werden neu geladen.'); }
+    return say('Das hat nicht geklappt.');
   }
 
   function emptyDraft() { return { pageId: null, elementId: null, x: null, y: null }; }
@@ -52,16 +52,16 @@
     var t = new Date(iso).getTime();
     if (isNaN(t)) { return ''; }
     var s = Math.max(0, (Date.now() - t) / 1000);
-    if (s < 60) { return 'gerade eben'; }
-    if (s < 3600) { return 'vor ' + Math.floor(s / 60) + ' Min.'; }
-    if (s < 86400) { return 'vor ' + Math.floor(s / 3600) + ' Std.'; }
-    if (s < 7 * 86400) { return 'vor ' + Math.floor(s / 86400) + ' Tg.'; }
-    return new Date(t).toLocaleDateString('de-DE');
+    if (s < 60) { return say('gerade eben'); }
+    if (s < 3600) { return say('vor {0} Min.', Math.floor(s / 60)); }
+    if (s < 86400) { return say('vor {0} Std.', Math.floor(s / 3600)); }
+    if (s < 7 * 86400) { return say('vor {0} Tg.', Math.floor(s / 86400)); }
+    return new Date(t).toLocaleDateString(DtText.locale);
   }
 
   function fullDate(iso) {
     var d = new Date(iso);
-    return isNaN(d.getTime()) ? '' : d.toLocaleString('de-DE');
+    return isNaN(d.getTime()) ? '' : d.toLocaleString(DtText.locale);
   }
 
   function escapeRe(s) { return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
@@ -89,9 +89,9 @@
 
   function pageLabel(pageId) {
     var i = pageIndexOf(pageId);
-    if (i < 0) { return 'Ohne Seite'; }
+    if (i < 0) { return say('Ohne Seite'); }
     var p = app.doc.pages[i];
-    return p.name || 'Seite ' + (i + 1);
+    return p.name || say('Seite {0}', i + 1);
   }
 
   function elementLabel(id) {
@@ -229,7 +229,7 @@
         if (!el.classList.contains('is-draft')) {
           el.classList.add('is-draft');
           el.disabled = true;
-          el.setAttribute('aria-label', 'Hier wird dein Kommentar gesetzt');
+          el.setAttribute('aria-label', say('Hier wird dein Kommentar gesetzt'));
           el.appendChild(D.icon('plus'));
         }
         return;
@@ -242,7 +242,7 @@
       var sig = label + '|' + t.replies.length + '|' + (t.resolved ? 1 : 0);
       if (el.getAttribute('data-sig') !== sig) {
         el.setAttribute('data-sig', sig);
-        el.setAttribute('aria-label', 'Kommentar von ' + label);
+        el.setAttribute('aria-label', say('Kommentar von {0}', label));
         el.title = label;
         D.empty(el);
         el.appendChild(avatarNode(t.author, true));
@@ -285,9 +285,9 @@
     if (app.sel.length) { app.select([]); }
     if (window.matchMedia('(max-width: 1023px)').matches && D.panels.isOpen()) { D.panels.close(); }
     if (!hint) {
-      var cancel = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-cm-hint__cancel', text: 'Abbrechen' });
+      var cancel = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-cm-hint__cancel', text: say('Abbrechen') });
       cancel.addEventListener('click', stopPlacing);
-      hint = D.el('div', { class: 'dt-cm-hint', role: 'status' }, [D.icon('map-pin'), D.el('span', { text: 'Klicke auf die Seite, um den Kommentar dort zu setzen.' }), cancel]);
+      hint = D.el('div', { class: 'dt-cm-hint', role: 'status' }, [D.icon('map-pin'), D.el('span', { text: say('Klicke auf die Seite, um den Kommentar dort zu setzen.') }), cancel]);
       document.getElementById('dt-viewport').parentNode.appendChild(hint);
     }
     hint.hidden = false;
@@ -312,7 +312,7 @@
    */
   function attachMentions(ta, wrap, options) {
     var picked = options.picked;
-    var list = D.el('ul', { class: 'dt-cm-mentions', role: 'listbox', 'aria-label': 'Personen erwähnen', hidden: true });
+    var list = D.el('ul', { class: 'dt-cm-mentions', role: 'listbox', 'aria-label': say('Personen erwähnen'), hidden: true });
     wrap.appendChild(list);
     var items = [];
     var index = 0;
@@ -431,13 +431,13 @@
     var pageId = draft.pageId || (app.doc ? app.page().id : null);
     var text;
     var icon = 'file-text';
-    if (draft.elementId && elementLabel(draft.elementId)) { text = pageLabel(pageId) + ' · an „' + elementLabel(draft.elementId) + '“ geheftet'; icon = 'link-2'; }
-    else if (D.isNum(draft.x) && D.isNum(draft.y)) { text = pageLabel(pageId) + ' · Punkt gesetzt'; icon = 'map-pin'; }
-    else { text = 'Auf ' + pageLabel(pageId); }
+    if (draft.elementId && elementLabel(draft.elementId)) { text = say('{0} · an „{1}“ geheftet', pageLabel(pageId), elementLabel(draft.elementId)); icon = 'link-2'; }
+    else if (D.isNum(draft.x) && D.isNum(draft.y)) { text = say('{0} · Punkt gesetzt', pageLabel(pageId)); icon = 'map-pin'; }
+    else { text = say('Auf {0}', pageLabel(pageId)); }
     var chip = D.el('span', { class: 'dt-cm-target__chip' + (icon !== 'file-text' ? ' is-pinned' : ''), 'data-target': icon === 'link-2' ? 'element' : (icon === 'map-pin' ? 'point' : 'page') }, [D.icon(icon), D.el('span', { text: text })]);
     host.appendChild(chip);
     if (icon !== 'file-text') {
-      var clear = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-cm-target__clear', title: 'Pin entfernen: der Kommentar gilt dann für die ganze Seite', 'aria-label': 'Pin entfernen' }, D.icon('x'));
+      var clear = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-cm-target__clear', title: say('Pin entfernen: der Kommentar gilt dann für die ganze Seite'), 'aria-label': say('Pin entfernen') }, D.icon('x'));
       clear.addEventListener('click', function () { draft = emptyDraft(); updateTarget(); drawPins(); });
       host.appendChild(clear);
     }
@@ -446,7 +446,7 @@
     if (attach) {
       var can = !!one && !!app.locate(one.id, false);
       attach.disabled = !can;
-      attach.title = can ? 'Den Kommentar an das gewählte Element heften: der Pin folgt dem Element' : 'Wähle zuerst ein Element aus, um den Kommentar daran zu heften';
+      attach.title = can ? say('Den Kommentar an das gewählte Element heften: der Pin folgt dem Element') : say('Wähle zuerst ein Element aus, um den Kommentar daran zu heften');
     }
   }
 
@@ -487,20 +487,20 @@
     D.empty(host);
     ui.composerFor = state.canComment;
     if (!state.canComment) {
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Die Vorlagen von MatCan lassen sich nicht kommentieren. Kopiere die Vorlage, dann kannst du die Kopie kommentieren.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Die Vorlagen von MatCan lassen sich nicht kommentieren. Kopiere die Vorlage, dann kannst du die Kopie kommentieren.') }));
       return;
     }
     var target = D.el('div', { class: 'dt-cm-target' });
     var fieldWrap = D.el('div', { class: 'dt-cm-field' });
-    var ta = textarea('dt-cm-input--new', 'Neuer Kommentar', 'Kommentar schreiben … mit @ erwähnst du jemanden', 3);
+    var ta = textarea('dt-cm-input--new', say('Neuer Kommentar'), say('Kommentar schreiben … mit @ erwähnst du jemanden'), 3);
     ta.value = state.composerText;
     fieldWrap.appendChild(ta);
     var picked = state.composerPicked;
     var mentions = attachMentions(ta, fieldWrap, { picked: picked, onChange: function () { state.composerText = ta.value; updateSendState(); } });
     var counter = D.el('span', { class: 'dt-cm-counter mat-muted', 'aria-live': 'polite' });
-    var place = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-cm-place', title: 'Pin setzen: klicke auf die Seite, um den Kommentar dort zu setzen', 'aria-label': 'Pin setzen' }, [D.icon('map-pin'), D.el('span', { text: 'Pin setzen' })]);
-    var attach = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-cm-attach', 'aria-label': 'An Element heften' }, [D.icon('link-2'), D.el('span', { text: 'An Element heften' })]);
-    var send = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-cm-send', disabled: true, 'aria-label': 'Senden' }, [D.icon('send'), D.el('span', { text: 'Senden' })]);
+    var place = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-cm-place', title: say('Pin setzen: klicke auf die Seite, um den Kommentar dort zu setzen'), 'aria-label': say('Pin setzen') }, [D.icon('map-pin'), D.el('span', { text: say('Pin setzen') })]);
+    var attach = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-cm-attach', 'aria-label': say('An Element heften') }, [D.icon('link-2'), D.el('span', { text: say('An Element heften') })]);
+    var send = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-cm-send', disabled: true, 'aria-label': say('Senden') }, [D.icon('send'), D.el('span', { text: say('Senden') })]);
     place.addEventListener('click', startPlacing);
     attach.addEventListener('click', function () { var one = app.single(); if (one && app.locate(one.id, false)) { draft = elementDraft(one.id); updateTarget(); drawPins(); ta.focus(); } });
     send.addEventListener('click', sendComposer);
@@ -581,19 +581,19 @@
   function resolveOrReopen(t, resolve) {
     request('POST', '/api/comments/' + t.id + (resolve ? '/resolve' : '/reopen'), {}).then(function (res) {
       if (!notePosted(res)) { return; }
-      return load().then(function () { D.toast(resolve ? 'Der Kommentar ist erledigt.' : 'Der Kommentar ist wieder offen.', 'success'); });
+      return load().then(function () { D.toast(resolve ? say('Der Kommentar ist erledigt.') : say('Der Kommentar ist wieder offen.'), 'success'); });
     });
   }
 
   function confirmDelete(row, isThread) {
     D.dialog.show({
-      title: isThread ? 'Kommentar löschen?' : 'Antwort löschen?', icon: 'trash', size: 'sm',
+      title: isThread ? say('Kommentar löschen?') : say('Antwort löschen?'), icon: 'trash', size: 'sm',
       body: function (body) {
-        body.appendChild(D.el('p', { text: isThread && row.replies && row.replies.length ? 'Der Kommentar und seine ' + row.replies.length + (row.replies.length === 1 ? ' Antwort werden' : ' Antworten werden') + ' gelöscht. Das lässt sich nicht rückgängig machen.' : 'Das lässt sich nicht rückgängig machen.' }));
+        body.appendChild(D.el('p', { text: isThread && row.replies && row.replies.length ? say('Der Kommentar und seine {0}{1} gelöscht. Das lässt sich nicht rückgängig machen.', row.replies.length, row.replies.length === 1 ? say(' Antwort werden') : say(' Antworten werden')) : say('Das lässt sich nicht rückgängig machen.') }));
       },
       buttons: [
-        { label: 'Löschen', kind: 'danger', value: 'delete', icon: 'trash' },
-        { label: 'Abbrechen', kind: 'secondary', value: 'cancel' },
+        { label: say('Löschen'), kind: 'danger', value: 'delete', icon: 'trash' },
+        { label: say('Abbrechen'), kind: 'secondary', value: 'cancel' },
       ],
     }).then(function (value) {
       if (value !== 'delete') { return; }
@@ -630,9 +630,9 @@
 
   function menuFor(row, isThread) {
     var items = [];
-    if (row.canEdit) { items.push({ label: 'Bearbeiten', icon: 'pencil', run: function () { startEdit(row); } }); }
-    if (isThread && row.canResolve) { items.push({ label: row.resolved ? 'Wieder öffnen' : 'Als erledigt markieren', icon: row.resolved ? 'rotate-ccw' : 'circle-check', run: function () { resolveOrReopen(row, !row.resolved); } }); }
-    if (row.canDelete) { items.push({ type: 'separator' }, { label: 'Löschen', icon: 'trash', danger: true, run: function () { confirmDelete(row, isThread); } }); }
+    if (row.canEdit) { items.push({ label: say('Bearbeiten'), icon: 'pencil', run: function () { startEdit(row); } }); }
+    if (isThread && row.canResolve) { items.push({ label: row.resolved ? say('Wieder öffnen') : say('Als erledigt markieren'), icon: row.resolved ? 'rotate-ccw' : 'circle-check', run: function () { resolveOrReopen(row, !row.resolved); } }); }
+    if (row.canDelete) { items.push({ type: 'separator' }, { label: say('Löschen'), icon: 'trash', danger: true, run: function () { confirmDelete(row, isThread); } }); }
     if (items.length && items[0].type === 'separator') { items.shift(); }
     return items;
   }
@@ -641,17 +641,17 @@
     var meta = D.el('div', { class: 'dt-cm-meta' }, [
       D.el('strong', { class: 'dt-cm-author', text: row.author }),
       D.el('span', { class: 'dt-cm-time mat-muted', 'data-created': row.created, title: fullDate(row.created), text: ago(row.created) }),
-      row.edited ? D.el('span', { class: 'dt-cm-edited mat-muted', title: 'Bearbeitet ' + fullDate(row.edited), text: '· bearbeitet' }) : null,
+      row.edited ? D.el('span', { class: 'dt-cm-edited mat-muted', title: say('Bearbeitet {0}', fullDate(row.edited)), text: say('· bearbeitet') }) : null,
     ]);
     var tools = D.el('div', { class: 'dt-cm-tools' });
     if (isThread && row.canResolve) {
-      var done = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-cm-resolve', title: row.resolved ? 'Wieder öffnen' : 'Als erledigt markieren', 'aria-label': row.resolved ? 'Kommentar wieder öffnen' : 'Kommentar als erledigt markieren' }, D.icon(row.resolved ? 'rotate-ccw' : 'circle-check'));
+      var done = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-cm-resolve', title: row.resolved ? say('Wieder öffnen') : say('Als erledigt markieren'), 'aria-label': row.resolved ? say('Kommentar wieder öffnen') : say('Kommentar als erledigt markieren') }, D.icon(row.resolved ? 'rotate-ccw' : 'circle-check'));
       done.addEventListener('click', function (ev) { ev.stopPropagation(); resolveOrReopen(row, !row.resolved); });
       tools.appendChild(done);
     }
     // somebody who may only read a comment has no menu on it (they can still answer)
     if (menuFor(row, isThread).length) {
-      var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-cm-more', title: 'Mehr', 'aria-label': 'Mehr zu diesem Kommentar', 'aria-haspopup': 'menu' }, D.icon('ellipsis'));
+      var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm dt-cm-more', title: say('Mehr'), 'aria-label': say('Mehr zu diesem Kommentar'), 'aria-haspopup': 'menu' }, D.icon('ellipsis'));
       more.addEventListener('click', function (ev) { ev.stopPropagation(); D.menu.open(menuFor(row, isThread), { anchor: more }); });
       tools.appendChild(more);
     }
@@ -661,11 +661,11 @@
   function bodyOf(row) {
     if (state.editing === row.id) {
       var wrap = D.el('div', { class: 'dt-cm-field' });
-      var ta = textarea('dt-cm-input--edit', 'Kommentar bearbeiten', null, 3);
+      var ta = textarea('dt-cm-input--edit', say('Kommentar bearbeiten'), null, 3);
       ta.value = state.editText;
       wrap.appendChild(ta);
-      var saveBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-cm-save', text: 'Speichern' });
-      var cancel = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-cm-cancel', text: 'Abbrechen' });
+      var saveBtn = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-cm-save', text: say('Speichern') });
+      var cancel = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-cm-cancel', text: say('Abbrechen') });
       var mentions = attachMentions(ta, wrap, { picked: state.editPicked, onChange: function () { state.editText = ta.value; } });
       ta.addEventListener('input', function () { state.editText = ta.value; saveBtn.disabled = !ta.value.trim(); });
       ta.addEventListener('keydown', function (ev) {
@@ -683,11 +683,11 @@
 
   function replyBox(t) {
     var wrap = D.el('div', { class: 'dt-cm-field dt-cm-reply' });
-    var ta = textarea('dt-cm-input--reply', 'Antworten', 'Antworten …', 1);
+    var ta = textarea('dt-cm-input--reply', say('Antworten'), say('Antworten …'), 1);
     ta.value = state.replyText[t.id] || '';
     wrap.appendChild(ta);
     var picked = state.replyPicked[t.id] = state.replyPicked[t.id] || {};
-    var send = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-cm-reply__send', hidden: !ta.value.trim() }, [D.icon('send'), D.el('span', { text: 'Antworten' })]);
+    var send = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm dt-cm-reply__send', hidden: !ta.value.trim() }, [D.icon('send'), D.el('span', { text: say('Antworten') })]);
     var update = function () { state.replyText[t.id] = ta.value; send.hidden = !ta.value.trim(); ta.rows = ta.value.indexOf('\n') >= 0 || ta.value.length > 40 || document.activeElement === ta ? 3 : 1; };
     var mentions = attachMentions(ta, wrap, { picked: picked, onChange: update });
     var go = function () {
@@ -721,19 +721,19 @@
     var i = pageIndexOf(t.pageId);
     var label = pageLabel(t.pageId);
     var el = t.elementId ? elementLabel(t.elementId) : null;
-    var text = label + (t.elementId ? ' · ' + (el ? el : 'Element entfernt') : (D.isNum(t.x) ? ' · Punkt' : ''));
-    var chip = D.el('button', { type: 'button', class: 'dt-cm-where', title: i < 0 ? 'Die Seite dieses Kommentars gibt es nicht mehr' : 'Zeigt, wo der Kommentar steht', disabled: i < 0, 'data-where': '' }, [D.icon(t.elementId ? 'link-2' : (D.isNum(t.x) ? 'map-pin' : 'file-text')), D.el('span', { text: text })]);
+    var text = label + (t.elementId ? ' · ' + (el ? el : say('Element entfernt')) : (D.isNum(t.x) ? say(' · Punkt') : ''));
+    var chip = D.el('button', { type: 'button', class: 'dt-cm-where', title: i < 0 ? say('Die Seite dieses Kommentars gibt es nicht mehr') : say('Zeigt, wo der Kommentar steht'), disabled: i < 0, 'data-where': '' }, [D.icon(t.elementId ? 'link-2' : (D.isNum(t.x) ? 'map-pin' : 'file-text')), D.el('span', { text: text })]);
     chip.addEventListener('click', function (ev) { ev.stopPropagation(); state.activeId = t.id; renderList(); drawPins(); goToPin(t); });
     return chip;
   }
 
   function threadCard(t) {
-    var card = D.el('article', { class: 'dt-cm-thread' + (t.resolved ? ' is-resolved' : '') + (state.activeId === t.id ? ' is-active' : ''), 'data-id': String(t.id), 'aria-label': 'Kommentar von ' + t.author });
+    var card = D.el('article', { class: 'dt-cm-thread' + (t.resolved ? ' is-resolved' : '') + (state.activeId === t.id ? ' is-active' : ''), 'data-id': String(t.id), 'aria-label': say('Kommentar von {0}', t.author) });
     card.appendChild(rowHeader(t, true));
     card.appendChild(bodyOf(t));
     card.appendChild(whereChip(t));
     if (t.resolved) {
-      card.appendChild(D.el('p', { class: 'dt-cm-resolved', text: 'Erledigt' + (t.resolvedBy ? ' von ' + t.resolvedBy : '') }));
+      card.appendChild(D.el('p', { class: 'dt-cm-resolved', text: say('Erledigt{0}', t.resolvedBy ? say(' von {0}', t.resolvedBy) : '') }));
     }
     if (t.replies.length) {
       var ul = D.el('ul', { class: 'dt-cm-replies' });
@@ -788,11 +788,11 @@
     saveFocus();
     var list = ui.list;
     D.empty(list);
-    if (!state.loaded) { list.appendChild(D.el('p', { class: 'dt-pnote', text: 'Kommentare werden geladen …' })); return; }
+    if (!state.loaded) { list.appendChild(D.el('p', { class: 'dt-pnote', text: say('Kommentare werden geladen …') })); return; }
     var threads = visibleThreads();
     if (!threads.length) {
       var none = state.threads.length === 0;
-      var text = none ? 'Noch keine Kommentare. Schreibe unten den ersten oder setze einen Pin auf die Seite.' : (state.filter === 'open' ? 'Keine offenen Kommentare.' : (state.filter === 'done' ? 'Noch nichts erledigt.' : 'Keine Kommentare auf dieser Seite.'));
+      var text = none ? say('Noch keine Kommentare. Schreibe unten den ersten oder setze einen Pin auf die Seite.') : (state.filter === 'open' ? say('Keine offenen Kommentare.') : (state.filter === 'done' ? say('Noch nichts erledigt.') : say('Keine Kommentare auf dieser Seite.')));
       list.appendChild(D.el('div', { class: 'dt-pempty dt-cm-empty' }, [D.icon('message-square', 'dt-pempty__icon'), D.el('p', { text: text })]));
       return;
     }
@@ -802,8 +802,8 @@
 
   function build(host, api) {
     app = api.app;   // the panel that was open at the last visit is built by D.panels.init, before init() below runs
-    var filters = D.el('div', { class: 'mat-seg dt-seg dt-cm-filters', role: 'group', 'aria-label': 'Kommentare filtern' });
-    [['open', 'Offen'], ['done', 'Erledigt'], ['all', 'Alle']].forEach(function (f) {
+    var filters = D.el('div', { class: 'mat-seg dt-seg dt-cm-filters', role: 'group', 'aria-label': say('Kommentare filtern') });
+    [['open', say('Offen')], ['done', say('Erledigt')], ['all', say('Alle')]].forEach(function (f) {
       var b = D.el('button', { type: 'button', class: 'mat-seg__btn', 'data-filter': f[0], 'aria-pressed': String(state.filter === f[0]) }, [D.el('span', { text: f[1] }), D.el('span', { class: 'dt-cm-count' })]);
       b.addEventListener('click', function () { state.filter = f[0]; renderAll(); });
       filters.appendChild(b);
@@ -811,8 +811,8 @@
     var pageSwitch = D.el('input', { type: 'checkbox' });
     pageSwitch.checked = state.thisPage;
     pageSwitch.addEventListener('change', function () { state.thisPage = pageSwitch.checked; renderList(); });
-    var pageToggle = D.el('label', { class: 'mat-switch dt-switch dt-cm-pageonly' }, [pageSwitch, D.el('span', { class: 'mat-switch__track' }), D.el('span', { text: 'Nur diese Seite' })]);
-    var list = D.el('div', { class: 'dt-cm-list', role: 'feed', 'aria-label': 'Kommentare', 'aria-busy': 'false' });
+    var pageToggle = D.el('label', { class: 'mat-switch dt-switch dt-cm-pageonly' }, [pageSwitch, D.el('span', { class: 'mat-switch__track' }), D.el('span', { text: say('Nur diese Seite') })]);
+    var list = D.el('div', { class: 'dt-cm-list', role: 'feed', 'aria-label': say('Kommentare'), 'aria-busy': 'false' });
     var composerHost = D.el('div', { class: 'dt-cm-composer' });
     host.appendChild(D.el('div', { class: 'dt-cm-top' }, [filters, pageToggle]));
     host.appendChild(list);
@@ -844,7 +844,7 @@
 
   /** Opens the panel with the composer. options: elementId (pin to that element), point {x, y} (pin there); without options a single selected element is used. */
   function compose(options) {
-    if (!state.canComment) { D.toast('Die Vorlagen von MatCan lassen sich nicht kommentieren.', 'warning'); return; }
+    if (!state.canComment) { D.toast(say('Die Vorlagen von MatCan lassen sich nicht kommentieren.'), 'warning'); return; }
     var o = options || {};
     draft = emptyDraft();
     var one = app.single();
@@ -863,14 +863,14 @@
     var id = Number(new URLSearchParams(window.location.search).get('comment'));
     if (!id) { return; }
     try { window.history.replaceState(null, '', window.location.pathname + window.location.hash); } catch (e) { /* ignore */ }
-    if (!openThread(id)) { D.toast('Den Kommentar gibt es nicht mehr.', 'warning'); D.panels.open('comments'); }
+    if (!openThread(id)) { D.toast(say('Den Kommentar gibt es nicht mehr.'), 'warning'); D.panels.open('comments'); }
   }
 
   function init(theApp, cfg) {
     app = theApp;
     config = cfg;
     var sheet = document.getElementById('dt-sheet');
-    layer = D.el('div', { class: 'dt-pins', id: 'dt-pins', role: 'group', 'aria-label': 'Kommentare auf dieser Seite' });
+    layer = D.el('div', { class: 'dt-pins', id: 'dt-pins', role: 'group', 'aria-label': say('Kommentare auf dieser Seite') });
     sheet.appendChild(layer);
     ['doc', 'page', 'pages', 'zoom', 'rendered', 'readonly'].forEach(function (name) { app.on(name, drawPins); });
     // a pin that was only started (no text typed) is dropped when the panel is closed or another one is opened
@@ -886,7 +886,7 @@
   }
 
   D.panels.register({
-    id: 'comments', title: 'Kommentare', label: 'Kommentare', icon: 'message-square', order: 65,
+    id: 'comments', title: say('Kommentare'), label: say('Kommentare'), icon: 'message-square', order: 65,
     badge: function () { return state.open; }, badgeClass: 'dt-rail__badge--accent',
     build: build,
   });

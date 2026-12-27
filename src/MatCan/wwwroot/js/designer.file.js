@@ -14,8 +14,8 @@
   }
 
   function safeName(text) {
-    var n = String(text || 'Design').replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').replace(/[ .]+$/g, '').trim();
-    return n || 'Design';
+    var n = String(text || say('Design')).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').replace(/[ .]+$/g, '').trim();
+    return n || say('Design');
   }
 
   /** Saves, then goes to another page (a link of the menu): nothing of the work is lost. */
@@ -23,17 +23,17 @@
     D.save.flush().then(function (ok) { if (ok !== false) { D.save.leaveTo(url); } });
   }
 
-  function sizeText(w, h, unit) { return String(D.round(w, 2)).replace('.', ',') + ' × ' + String(D.round(h, 2)).replace('.', ',') + ' ' + D.unitLabel(unit); }
+  function sizeText(w, h, unit) { return String(D.round(w, 2)).replace('.', DtText.point) + ' × ' + String(D.round(h, 2)).replace('.', DtText.point) + ' ' + D.unitLabel(unit); }
 
   // ================================================================================================ the format chooser (Neues Design, Größe ändern)
 
   /** Builds the chooser into `host`: a list of the formats and the fields of a custom size. Returns { value() -> {width, height, unit, key} | null, onChange }. */
   function formatChooser(host, initial, list) {
     var state = { key: initial.key || 'custom', width: initial.width, height: initial.height, unit: initial.unit };
-    var listbox = D.el('div', { class: 'dt-fmtlist', role: 'radiogroup', 'aria-label': 'Format' });
-    var width = D.ui.number({ value: state.width, min: 0.1, max: 100000, step: 1, digits: 2, label: 'Breite', onInput: function (v) { state.width = v; state.key = 'custom'; mark(); changed(); } });
-    var height = D.ui.number({ value: state.height, min: 0.1, max: 100000, step: 1, digits: 2, label: 'Höhe', onInput: function (v) { state.height = v; state.key = 'custom'; mark(); changed(); } });
-    var unit = D.ui.select({ label: 'Einheit', value: state.unit, items: [['mm', 'Millimeter (mm)'], ['px', 'Pixel (px)']], onChange: function (v) { state.unit = v; state.key = 'custom'; mark(); changed(); } });
+    var listbox = D.el('div', { class: 'dt-fmtlist', role: 'radiogroup', 'aria-label': say('Format') });
+    var width = D.ui.number({ value: state.width, min: 0.1, max: 100000, step: 1, digits: 2, label: say('Breite'), onInput: function (v) { state.width = v; state.key = 'custom'; mark(); changed(); } });
+    var height = D.ui.number({ value: state.height, min: 0.1, max: 100000, step: 1, digits: 2, label: say('Höhe'), onInput: function (v) { state.height = v; state.key = 'custom'; mark(); changed(); } });
+    var unit = D.ui.select({ label: say('Einheit'), value: state.unit, items: [['mm', say('Millimeter (mm)')], ['px', say('Pixel (px)')]], onChange: function (v) { state.unit = v; state.key = 'custom'; mark(); changed(); } });
     var handlers = [];
     var changed = function () { handlers.forEach(function (fn) { fn(); }); };
     var buttons = [];
@@ -43,17 +43,17 @@
     var groups = new Map();
     list.forEach(function (f) {
       if (f.custom) { return; }
-      var g = f.group || 'Weitere';
+      var g = f.group || say('Weitere');
       if (!groups.has(g)) { groups.set(g, []); }
       groups.get(g).push(f);
     });
     groups.forEach(function (items, name) {
-      listbox.appendChild(D.el('h4', { class: 'dt-fmtlist__group', text: name }));
+      listbox.appendChild(D.el('h4', { class: 'dt-fmtlist__group', text: say(name) }));
       var row = D.el('div', { class: 'dt-fmtlist__row' });
       items.forEach(function (f) {
-        var b = D.el('button', { type: 'button', class: 'dt-format', role: 'radio', 'aria-checked': 'false', 'data-key': f.key, title: f.name });
+        var b = D.el('button', { type: 'button', class: 'dt-format', role: 'radio', 'aria-checked': 'false', 'data-key': f.key, title: say(f.name) });
         b.appendChild(D.icon(String(f.icon || 'square').replace(/^dt:/, ''), 'dt-format__icon'));
-        b.appendChild(D.el('span', { class: 'dt-format__name', text: f.title || f.name }));
+        b.appendChild(D.el('span', { class: 'dt-format__name', text: say(f.title || f.name) }));
         b.appendChild(D.el('span', { class: 'dt-format__size', text: sizeText(f.width, f.height, f.unit) }));
         b.addEventListener('click', function () {
           state.key = f.key; state.width = f.width; state.height = f.height; state.unit = f.unit;
@@ -66,8 +66,8 @@
       listbox.appendChild(row);
     });
     host.appendChild(listbox);
-    host.appendChild(D.el('h4', { class: 'dt-fmtlist__group', text: 'Eigene Größe' }));
-    host.appendChild(D.el('div', { class: 'dt-grid3' }, [D.ui.field('Breite', width.el), D.ui.field('Höhe', height.el), D.ui.field('Einheit', unit.el)]));
+    host.appendChild(D.el('h4', { class: 'dt-fmtlist__group', text: say('Eigene Größe') }));
+    host.appendChild(D.el('div', { class: 'dt-grid3' }, [D.ui.field(say('Breite'), width.el), D.ui.field(say('Höhe'), height.el), D.ui.field(say('Einheit'), unit.el)]));
     mark();
     return {
       value: function () { return state.width > 0 && state.height > 0 ? { width: state.width, height: state.height, unit: state.unit, key: state.key } : null; },
@@ -86,29 +86,29 @@
       var scale = null;
       var summary = null;
       return D.dialog.show({
-        title: 'Größe ändern', icon: 'scaling', size: 'lg', className: 'dt-resizedlg',
+        title: say('Größe ändern'), icon: 'scaling', size: 'lg', className: 'dt-resizedlg',
         body: function (body) {
-          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Jetzt: ' + sizeText(doc.width, doc.height, doc.unit) + '. Wähle ein Format oder gib eine eigene Größe ein.' }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: say('Jetzt: {0}. Wähle ein Format oder gib eine eigene Größe ein.', sizeText(doc.width, doc.height, doc.unit)) }));
           chooser = formatChooser(body, { key: match ? match.key : 'custom', width: doc.width, height: doc.height, unit: doc.unit }, list);
-          scale = D.ui.switchBox({ label: 'Inhalt mitskalieren', value: true, onChange: function () { } });
+          scale = D.ui.switchBox({ label: say('Inhalt mitskalieren'), value: true, onChange: function () { } });
           summary = D.el('p', { class: 'dt-hint' });
           body.appendChild(D.el('div', { class: 'dt-resize__opts' }, [scale.el, summary]));
           var sync = function () {
             var v = chooser.value();
-            summary.textContent = v ? 'Neue Größe: ' + sizeText(v.width, v.height, v.unit) + '. Mit „Inhalt mitskalieren“ wachsen oder schrumpfen Texte und Bilder mit; sonst bleiben sie, wie sie sind.' : 'Bitte gib eine Breite und eine Höhe ein.';
+            summary.textContent = v ? say('Neue Größe: {0}. Mit „Inhalt mitskalieren“ wachsen oder schrumpfen Texte und Bilder mit.', sizeText(v.width, v.height, v.unit)) : say('Bitte gib eine Breite und eine Höhe ein.');
           };
           chooser.onChange(sync);
           sync();
         },
         buttons: [
-          { label: 'Größe ändern', kind: 'primary', value: 'ok', onClick: function (api) {
+          { label: say('Größe ändern'), kind: 'primary', value: 'ok', onClick: function (api) {
             var v = chooser.value();
             if (!v) { return false; }
             api.button('ok').disabled = true;
             applyResize(v, scale.el.querySelector('input').checked).then(function () { api.close('ok'); }, function () { api.button('ok').disabled = false; });
             return false;
           } },
-          { label: 'Abbrechen', kind: 'secondary', value: 'cancel' },
+          { label: say('Abbrechen'), kind: 'secondary', value: 'cancel' },
         ],
       });
     });
@@ -118,10 +118,10 @@
   function applyResize(v, scaleContent) {
     // force: the save also notices that somebody else has changed the design meanwhile (an unchanged document writes nothing on the server)
     return D.save.flush({ force: true }).then(function (ok) {
-      if (ok === false) { D.toast('Speichere zuerst die Änderungen (Verbindung prüfen).', 'warning'); return Promise.reject(new Error('save')); }
+      if (ok === false) { D.toast(say('Speichere zuerst die Änderungen (Verbindung prüfen).'), 'warning'); return Promise.reject(new Error('save')); }
       return D.request('POST', '/api/designs/' + app.id + '/resize', { width: v.width, height: v.height, unit: v.unit, scale: !!scaleContent });
     }).then(function (res) {
-      if (!res.ok) { D.toast((res.data && res.data.error) || 'Die Größe konnte nicht geändert werden.', 'danger'); return Promise.reject(new Error('resize')); }
+      if (!res.ok) { D.toast((res.data && res.data.error) || say('Die Größe konnte nicht geändert werden.'), 'danger'); return Promise.reject(new Error('resize')); }
       var next = window.DtEngine.normalize(res.data.document);
       app.baseRevision = res.data.revision;
       app.revision = res.data.revision;
@@ -135,7 +135,7 @@
       app.emit('pages');
       app.fitMode = true;
       D.canvas.fit();
-      D.toast('Die Größe ist jetzt ' + sizeText(next.width, next.height, next.unit) + '.', 'success');
+      D.toast(say('Die Größe ist jetzt {0}.', sizeText(next.width, next.height, next.unit)), 'success');
       return true;
     });
   }
@@ -146,13 +146,13 @@
     return loadFormats().then(function (list) {
       var chooser = null;
       return D.dialog.show({
-        title: 'Neues Design', icon: 'file-plus', size: 'lg', className: 'dt-resizedlg',
+        title: say('Neues Design'), icon: 'file-plus', size: 'lg', className: 'dt-resizedlg',
         body: function (body) {
-          body.appendChild(D.el('p', { class: 'mat-muted', text: 'Wähle ein Format. Dein jetziges Design bleibt gespeichert.' }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: say('Wähle ein Format. Dein jetziges Design bleibt gespeichert.') }));
           chooser = formatChooser(body, { key: 'label-150x100', width: 150, height: 100, unit: 'mm' }, list);
         },
         buttons: [
-          { label: 'Design erstellen', kind: 'primary', value: 'ok', onClick: function (api) {
+          { label: say('Design erstellen'), kind: 'primary', value: 'ok', onClick: function (api) {
             var v = chooser.value();
             if (!v) { return false; }
             api.button('ok').disabled = true;
@@ -160,12 +160,12 @@
               return D.request('POST', '/api/designs', v.key !== 'custom' ? { preset: v.key } : { width: v.width, height: v.height, unit: v.unit });
             }).then(function (res) {
               if (res.ok && res.data && res.data.url) { D.save.leaveTo(res.data.url); return; }
-              D.toast((res.data && res.data.error) || 'Das Design konnte nicht angelegt werden.', 'danger');
+              D.toast((res.data && res.data.error) || say('Das Design konnte nicht angelegt werden.'), 'danger');
               api.button('ok').disabled = false;
-            }, function () { D.toast('Keine Verbindung.', 'warning'); api.button('ok').disabled = false; });
+            }, function () { D.toast(say('Keine Verbindung.'), 'warning'); api.button('ok').disabled = false; });
             return false;
           } },
-          { label: 'Abbrechen', kind: 'secondary', value: 'cancel' },
+          { label: say('Abbrechen'), kind: 'secondary', value: 'cancel' },
         ],
       });
     });
@@ -175,22 +175,22 @@
     D.save.flush().then(function () {
       return D.request('POST', '/api/designs/' + app.id + '/copy', { document: app.doc });
     }).then(function (res) {
-      if (res.ok && res.data && res.data.id) { D.toast('Die Kopie „' + res.data.name + '“ ist angelegt. Sie wird geöffnet.', 'success'); setTimeout(function () { D.save.leaveTo('/Designs/' + res.data.id + '/Designer'); }, 500); return; }
-      D.toast((res.data && res.data.error) || 'Die Kopie konnte nicht angelegt werden.', 'danger');
-    }, function () { D.toast('Keine Verbindung: Die Kopie konnte nicht angelegt werden.', 'warning'); });
+      if (res.ok && res.data && res.data.id) { D.toast(say('Die Kopie „{0}“ ist angelegt. Sie wird geöffnet.', res.data.name), 'success'); setTimeout(function () { D.save.leaveTo('/Designs/' + res.data.id + '/Designer'); }, 500); return; }
+      D.toast((res.data && res.data.error) || say('Die Kopie konnte nicht angelegt werden.'), 'danger');
+    }, function () { D.toast(say('Keine Verbindung: Die Kopie konnte nicht angelegt werden.'), 'warning'); });
   }
 
   // ================================================================================================ Drucken and the print view
 
   /** Saves what is not saved yet and opens the print view (the run page of a single print) with the values of the preview; "Zurück" there leads back to the editor (from=editor). */
   function print() {
-    if (!navigator.onLine) { D.toast('Zum Drucken brauchst du eine Verbindung.', 'warning'); return Promise.resolve(); }
+    if (!navigator.onLine) { D.toast(say('Zum Drucken brauchst du eine Verbindung.'), 'warning'); return Promise.resolve(); }
     // force: the print shows the stored design, so the server says whether somebody else has changed it meanwhile (an unchanged document writes nothing there)
     return D.save.flush({ force: true }).then(function (ok) {
-      if (ok === false) { D.toast('Zum Drucken muss das Design gespeichert sein.', 'warning'); return; }
+      if (ok === false) { D.toast(say('Zum Drucken muss das Design gespeichert sein.'), 'warning'); return; }
       var body = { designId: app.id, values: app.computeValues(), copies: 1, mode: 'single', sheetLayoutId: null, cropMarks: false, scale: 'fit', startPosition: 1, format: 'print', dpi: app.doc.dpi, fileNamePattern: '{Design}-{Nr}' };
       var token = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-      try { sessionStorage.setItem('dt-adhoc-' + token, JSON.stringify(body)); } catch (e) { D.toast('Der Browser erlaubt es nicht, die Werte zu merken.', 'danger'); return; }
+      try { sessionStorage.setItem('dt-adhoc-' + token, JSON.stringify(body)); } catch (e) { D.toast(say('Der Browser erlaubt es nicht, die Werte zu merken.'), 'danger'); return; }
       D.save.leaveTo('/Outputs/Run?design=' + app.id + '&adhoc=' + token + '&from=editor');
     });
   }
@@ -206,10 +206,10 @@
   }
 
   var FORMAT_INFO = {
-    png: { label: 'PNG', hint: 'Verlustfrei, auch mit durchsichtigem Hintergrund. Gut für Bildschirm und Druck.', ext: 'png' },
-    jpeg: { label: 'JPG', hint: 'Kleinere Dateien, ohne Transparenz. Gut für Fotos und zum Teilen.', ext: 'jpg' },
-    pdf: { label: 'PDF', hint: 'Scharf in jeder Größe, alle Seiten in einer Datei. Gut zum Drucken und Verschicken.', single: 'Scharf in jeder Größe. Gut zum Drucken und Verschicken.', ext: 'pdf' },
-    svg: { label: 'SVG', hint: 'Vektorgrafik: scharf in jeder Größe, Schriften und Bilder sind eingebettet.', ext: 'svg' },
+    png: { label: 'PNG', hint: say('Verlustfrei, auch mit durchsichtigem Hintergrund. Gut für Bildschirm und Druck.'), ext: 'png' },
+    jpeg: { label: 'JPG', hint: say('Kleinere Dateien, ohne Transparenz. Gut für Fotos und zum Teilen.'), ext: 'jpg' },
+    pdf: { label: 'PDF', hint: say('Scharf in jeder Größe, alle Seiten in einer Datei. Gut zum Drucken und Verschicken.'), single: say('Scharf in jeder Größe. Gut zum Drucken und Verschicken.'), ext: 'pdf' },
+    svg: { label: 'SVG', hint: say('Vektorgrafik: scharf in jeder Größe, Schriften und Bilder sind eingebettet.'), ext: 'svg' },
   };
   var BLEED_MM = 3;
   var FORMAT_MEMORY = 'dt-download-format';
@@ -251,10 +251,10 @@
       var px = pixelSize();
       refs.scaleRow.hidden = opts.sizeMode !== 'scale';
       refs.dpiRow.hidden = opts.sizeMode !== 'dpi';
-      refs.pixels.textContent = 'Ergebnis: ' + px.w + ' × ' + px.h + ' px' + (px.w > 16000 || px.h > 16000 ? ' – zu groß, wähle eine kleinere Größe' : '');
+      refs.pixels.textContent = say('Ergebnis: {0} × {1} px{2}', px.w, px.h, px.w > 16000 || px.h > 16000 ? say(' – zu groß, wähle eine kleinere Größe') : '');
       var n = selectedPages().length;
       var button = refs.button();
-      button.querySelector('span').textContent = n > 1 && opts.format !== 'pdf' ? 'Herunterladen (ZIP)' : 'Herunterladen';
+      button.querySelector('span').textContent = n > 1 && opts.format !== 'pdf' ? say('Herunterladen (ZIP)') : say('Herunterladen');
       button.disabled = n === 0 || (raster && (px.w > 16000 || px.h > 16000));
       D.$$('[data-fmt]', refs.formats).forEach(function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-fmt') === opts.format)); });
       D.$$('[data-pages]', refs.pagesBox).forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-pages') === opts.pages)); });
@@ -263,11 +263,11 @@
     };
 
     return D.dialog.show({
-      title: 'Herunterladen', icon: 'download', size: 'lg', className: 'dt-downloaddlg',
+      title: say('Herunterladen'), icon: 'download', size: 'lg', className: 'dt-downloaddlg',
       body: function (body, api) {
         refs.button = function () { return api.button('go'); };
         // format
-        refs.formats = D.el('div', { class: 'dt-dl__formats', role: 'radiogroup', 'aria-label': 'Dateityp' });
+        refs.formats = D.el('div', { class: 'dt-dl__formats', role: 'radiogroup', 'aria-label': say('Dateityp') });
         ['png', 'jpeg', 'pdf', 'svg'].forEach(function (f) {
           var b = D.el('button', { type: 'button', class: 'dt-dl__format', role: 'radio', 'data-fmt': f, 'aria-checked': 'false' }, [D.icon(f === 'pdf' ? 'file-text' : (f === 'svg' ? 'shapes' : 'file-image')), D.el('strong', { text: FORMAT_INFO[f].label })]);
           b.addEventListener('click', function () { opts.format = f; preload(); sync(); });
@@ -275,46 +275,46 @@
         });
         preload();
         refs.hint = D.el('p', { class: 'dt-hint dt-dl__hint' });
-        body.appendChild(D.ui.field('Dateityp', refs.formats));
+        body.appendChild(D.ui.field(say('Dateityp'), refs.formats));
         body.appendChild(refs.hint);
 
         // pages
         refs.pagesBox = D.el('div', { class: 'dt-f' });
-        refs.pagesBox.appendChild(D.el('span', { class: 'dt-f__label', text: 'Seiten' }));
-        var seg = D.el('div', { class: 'mat-seg dt-seg', role: 'group', 'aria-label': 'Seiten' });
-        [['all', 'Alle Seiten (' + pages.length + ')'], ['current', 'Diese Seite'], ['choice', 'Auswahl']].forEach(function (p) {
+        refs.pagesBox.appendChild(D.el('span', { class: 'dt-f__label', text: say('Seiten') }));
+        var seg = D.el('div', { class: 'mat-seg dt-seg', role: 'group', 'aria-label': say('Seiten') });
+        [['all', say('Alle Seiten ({0})', pages.length)], ['current', say('Diese Seite')], ['choice', say('Auswahl')]].forEach(function (p) {
           var b = D.el('button', { type: 'button', class: 'mat-seg__btn', 'data-pages': p[0], 'aria-pressed': 'false', text: p[1] });
           b.addEventListener('click', function () { opts.pages = p[0]; sync(); });
           seg.appendChild(b);
         });
         refs.pagesBox.appendChild(seg);
         body.appendChild(refs.pagesBox);
-        refs.choiceBox = D.el('div', { class: 'dt-dl__choice', role: 'group', 'aria-label': 'Seiten auswählen' });
+        refs.choiceBox = D.el('div', { class: 'dt-dl__choice', role: 'group', 'aria-label': say('Seiten auswählen') });
         pages.forEach(function (p, i) {
           var cb = D.el('input', { type: 'checkbox', 'data-page': i });
           cb.checked = opts.chosen[i];
           cb.addEventListener('change', function () { opts.chosen[i] = cb.checked; sync(); });
-          refs.choiceBox.appendChild(D.el('label', { class: 'dt-dl__page' }, [cb, D.el('span', { text: 'Seite ' + (i + 1) + (p.name ? ' · ' + p.name : '') })]));
+          refs.choiceBox.appendChild(D.el('label', { class: 'dt-dl__page' }, [cb, D.el('span', { text: say('Seite {0}{1}', i + 1, p.name ? ' · ' + p.name : '') })]));
         });
         body.appendChild(refs.choiceBox);
 
         // size
         refs.sizeBox = D.el('div', { class: 'dt-f' });
-        refs.sizeBox.appendChild(D.el('span', { class: 'dt-f__label', text: 'Größe' }));
-        var sizeSeg = D.el('div', { class: 'mat-seg dt-seg', role: 'group', 'aria-label': 'Größe festlegen durch' });
-        [['scale', 'Faktor'], ['dpi', 'Auflösung (dpi)']].forEach(function (m) {
+        refs.sizeBox.appendChild(D.el('span', { class: 'dt-f__label', text: say('Größe') }));
+        var sizeSeg = D.el('div', { class: 'mat-seg dt-seg', role: 'group', 'aria-label': say('Größe festlegen durch') });
+        [['scale', say('Faktor')], ['dpi', say('Auflösung (dpi)')]].forEach(function (m) {
           var b = D.el('button', { type: 'button', class: 'mat-seg__btn', 'data-size': m[0], 'aria-pressed': 'false', text: m[1] });
           b.addEventListener('click', function () { opts.sizeMode = m[0]; sync(); });
           sizeSeg.appendChild(b);
         });
         refs.sizeBox.appendChild(sizeSeg);
-        refs.scaleRow = D.el('div', { class: 'mat-seg dt-seg dt-dl__scale', role: 'group', 'aria-label': 'Faktor' });
+        refs.scaleRow = D.el('div', { class: 'mat-seg dt-seg dt-dl__scale', role: 'group', 'aria-label': say('Faktor') });
         [1, 2, 3, 4].forEach(function (s) {
           var b = D.el('button', { type: 'button', class: 'mat-seg__btn', 'data-scale': s, 'aria-pressed': 'false', text: '×' + s });
           b.addEventListener('click', function () { opts.scale = s; sync(); });
           refs.scaleRow.appendChild(b);
         });
-        var dpiNumber = D.ui.number({ value: opts.dpi, min: 72, max: 1200, step: 10, digits: 0, suffix: 'dpi', label: 'Auflösung in dpi', onInput: function (v) { opts.dpi = Math.round(v); sync(); } });
+        var dpiNumber = D.ui.number({ value: opts.dpi, min: 72, max: 1200, step: 10, digits: 0, suffix: 'dpi', label: say('Auflösung in dpi'), onInput: function (v) { opts.dpi = Math.round(v); sync(); } });
         refs.dpiRow = D.el('div', { class: 'dt-dl__dpi' }, dpiNumber.el);
         refs.pixels = D.el('p', { class: 'dt-hint dt-dl__pixels', role: 'status' });
         refs.sizeBox.appendChild(refs.scaleRow);
@@ -322,18 +322,18 @@
         refs.sizeBox.appendChild(refs.pixels);
         body.appendChild(refs.sizeBox);
 
-        refs.transparentBox = D.ui.switchBox({ label: 'Transparenter Hintergrund', value: false, onChange: function (v) { opts.transparent = v; } });
+        refs.transparentBox = D.ui.switchBox({ label: say('Transparenter Hintergrund'), value: false, onChange: function (v) { opts.transparent = v; } });
         refs.transparentBox = refs.transparentBox.el;
         body.appendChild(refs.transparentBox);
-        refs.bleedBox = D.ui.switchBox({ label: BLEED_MM + ' mm Beschnitt mit Schnittmarken', value: false, onChange: function (v) { opts.bleed = v; } }).el;
+        refs.bleedBox = D.ui.switchBox({ label: say('{0} mm Beschnitt mit Schnittmarken', BLEED_MM), value: false, onChange: function (v) { opts.bleed = v; } }).el;
         body.appendChild(refs.bleedBox);
         refs.status = D.el('p', { class: 'dt-hint dt-dl__status', role: 'status', 'aria-live': 'polite', hidden: true });
         body.appendChild(refs.status);
         sync();
       },
       buttons: [
-        { label: 'Herunterladen', kind: 'primary', value: 'go', icon: 'download', onClick: function (api) { run(api, opts, selectedPages(), refs); return false; } },
-        { label: 'Abbrechen', kind: 'secondary', value: 'cancel' },
+        { label: say('Herunterladen'), kind: 'primary', value: 'go', icon: 'download', onClick: function (api) { run(api, opts, selectedPages(), refs); return false; } },
+        { label: say('Abbrechen'), kind: 'secondary', value: 'cancel' },
       ],
     });
   }
@@ -346,7 +346,7 @@
     var values = app.computeValues();
     var common = { assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body };
     var info = FORMAT_INFO[opts.format];
-    var base = safeName(app.name || 'Design');
+    var base = safeName(app.name || say('Design'));
     var files = [];
     var px = (function () { var dpi = opts.sizeMode === 'scale' ? 96 * opts.scale : opts.dpi; return dpi; })();
     refs.status.hidden = false;
@@ -354,11 +354,11 @@
     if (opts.format === 'pdf') {
       step = window.DtPdf.fromDesign(doc, values, Object.assign({
         pages: pageList, title: app.name, lang: 'de', bleed: opts.bleed && doc.unit === 'mm' ? BLEED_MM : 0,
-        onPage: function (n, total) { refs.status.textContent = 'Seite ' + (pageList[n] + 1) + ' wird erstellt … (' + (n + 1) + ' von ' + total + ')'; },
+        onPage: function (n, total) { refs.status.textContent = say('Seite {0} wird erstellt … ({1} von {2})', pageList[n] + 1, n + 1, total); },
       }, common)).then(function (blob) { files.push({ name: base + '.pdf', blob: blob }); });
     } else { pageList.forEach(function (index, n) {
       step = step.then(function () {
-        refs.status.textContent = 'Seite ' + (index + 1) + ' wird erstellt … (' + (n + 1) + ' von ' + pageList.length + ')';
+        refs.status.textContent = say('Seite {0} wird erstellt … ({1} von {2})', index + 1, n + 1, pageList.length);
         var name = base + (pageList.length > 1 || doc.pages.length > 1 ? '-' + (index + 1) : '') + '.' + info.ext;
         var o = Object.assign({ page: index }, common);
         var make;
@@ -374,14 +374,14 @@
     }); }
     step.then(function () {
       if (files.length === 1) { triggerDownload(files[0].blob, files[0].name); return null; }
-      refs.status.textContent = 'Die ZIP-Datei wird gepackt …';
+      refs.status.textContent = say('Die ZIP-Datei wird gepackt …');
       return window.DtEngine.zip(files).then(function (zip) { triggerDownload(zip, base + '.zip'); });
     }).then(function () {
-      D.toast(files.length === 1 ? 'Die Datei wird heruntergeladen.' : 'Die ZIP-Datei mit ' + files.length + ' Dateien wird heruntergeladen.', 'success');
+      D.toast(files.length === 1 ? say('Die Datei wird heruntergeladen.') : say('Die ZIP-Datei mit {0} Dateien wird heruntergeladen.', files.length), 'success');
       api.close('done');
     }, function (err) {
-      var message = err && /too large/i.test(String(err.message)) ? 'Das Bild wäre zu groß. Wähle eine kleinere Größe.'
-        : opts.format === 'pdf' && !window.navigator.onLine ? 'Ohne Verbindung geht das PDF nur, wenn du schon einmal eins erstellt hast.' : 'Die Datei konnte nicht erstellt werden.';
+      var message = err && /too large/i.test(String(err.message)) ? say('Das Bild wäre zu groß. Wähle eine kleinere Größe.')
+        : opts.format === 'pdf' && !window.navigator.onLine ? say('Ohne Verbindung geht das PDF nur, wenn du schon einmal eins erstellt hast.') : say('Die Datei konnte nicht erstellt werden.');
       refs.status.textContent = message;
       D.toast(message, 'danger');
       button.disabled = false;
@@ -394,20 +394,20 @@
     var ro = !app.editable();
     var RO = D.roText();
     return [
-      { label: 'Neues Design …', icon: 'file-plus', run: newDesignDialog, disabled: ro ? RO : false },
+      { id: 'new', label: say('Neues Design …'), icon: 'file-plus', run: newDesignDialog, disabled: ro ? RO : false },
       // somebody who may only look makes their own copy in an area they choose (the dialog of designer.share.js); an editor copies the design next to the original
-      { label: 'Kopie erstellen', icon: 'copy-plus', run: ro && D.share ? D.share.copyDialog : makeCopy, disabled: ro && !D.share ? RO : false },
-      { label: 'Größe ändern …', icon: 'scaling', run: resizeDialog, disabled: ro ? RO : false },
+      { id: 'copy', label: say('Kopie erstellen'), icon: 'copy-plus', run: ro && D.share ? D.share.copyDialog : makeCopy, disabled: ro && !D.share ? RO : false },
+      { id: 'size', label: say('Größe ändern …'), icon: 'scaling', run: resizeDialog, disabled: ro ? RO : false },
       { type: 'separator' },
-      { label: 'Herunterladen …', icon: 'download', run: downloadDialog },
-      { label: 'Drucken', icon: 'printer', run: print },
-      { label: 'Exportieren (.dtx.json)', icon: 'file-down', run: function () { D.save.flush().then(function () { var a = D.el('a', { href: '/Designs/Edit/' + app.id + '?handler=Export', download: '', class: 'mat-sr-only' }); document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); }); } },
-      { label: 'Bildnachweise …', icon: 'images', run: function () { if (D.credits) { D.credits.open(); } } },
+      { id: 'download', label: say('Herunterladen …'), icon: 'download', run: downloadDialog },
+      { id: 'print', label: say('Drucken'), icon: 'printer', run: print },
+      { id: 'pass', label: say('Exportieren (.dtx.json)'), icon: 'file-down', run: function () { D.save.flush().then(function () { var a = D.el('a', { href: '/Designs/Edit/' + app.id + '?handler=Export', download: '', class: 'mat-sr-only' }); document.body.appendChild(a); a.click(); setTimeout(function () { a.remove(); }, 1000); }); } },
+      { id: 'credits', label: say('Bildnachweise …'), icon: 'images', run: function () { if (D.credits) { D.credits.open(); } } },
       { type: 'separator' },
-      { label: 'Eigenschaften', icon: 'sliders-horizontal', run: function () { leave('/Designs/Edit/' + app.id); } },
-      { label: 'Verlauf', icon: 'file-clock', run: function () { leave('/Designs/Edit/' + app.id + '?tab=history'); } },
+      { id: 'properties', label: say('Eigenschaften'), icon: 'sliders-horizontal', run: function () { leave('/Designs/Edit/' + app.id); } },
+      { id: 'history', label: say.of('history', 'Verlauf'), icon: 'file-clock', run: function () { leave('/Designs/Edit/' + app.id + '?tab=history'); } },
       { type: 'separator' },
-      { label: 'Tastenkürzel', icon: 'keyboard', shortcut: '?', run: function () { D.shortcuts.dialog(); } },
+      { id: 'keys', label: say('Tastenkürzel'), icon: 'keyboard', shortcut: '?', run: function () { D.shortcuts.dialog(); } },
     ];
   }
 

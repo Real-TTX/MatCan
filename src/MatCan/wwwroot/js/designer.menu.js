@@ -241,7 +241,7 @@
     if (openPopover && openPopover.anchor === anchor) { closePopover(false); return null; }
     closePopover(false);
     D.menu.close();
-    var el = D.el('div', { class: 'dt-popover' + (o.className ? ' ' + o.className : ''), role: 'dialog', 'aria-label': o.title || 'Optionen', 'data-keep-edit': o.keepEdit === false ? null : '' });
+    var el = D.el('div', { class: 'dt-popover' + (o.className ? ' ' + o.className : ''), role: 'dialog', 'aria-label': o.title || say('Optionen'), 'data-keep-edit': o.keepEdit === false ? null : '' });
     if (o.width) { el.style.setProperty('--dt-pop-w', o.width + 'px'); }
     var api = {
       el: el,
@@ -308,7 +308,7 @@
       return new Promise(function (resolve) {
         var id = D.uid('dt-dlg');
         var dlg = D.el('dialog', { class: 'mat-dialog' + (o.size ? ' mat-dialog--' + o.size : ' mat-dialog--sm') + (o.className ? ' ' + o.className : ''), 'data-static': '', 'aria-labelledby': id + '-t' });
-        var close = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': 'Schließen', 'data-dialog-close': '' }, D.icon('x'));
+        var close = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': say('Schließen'), 'data-dialog-close': '' }, D.icon('x'));
         var head = D.el('div', { class: 'mat-dialog__head' }, [o.icon ? D.icon(o.icon) : null, D.el('h2', { class: 'mat-dialog__title', id: id + '-t', text: o.title || '' }), close]);
         var body = D.el('div', { class: 'mat-dialog__body' });
         var foot = D.el('div', { class: 'mat-btn-row mat-btn-row--plain' });

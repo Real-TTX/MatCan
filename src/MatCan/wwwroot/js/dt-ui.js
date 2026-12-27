@@ -66,10 +66,10 @@
   function problem(result) {
     if (result && result.data && result.data.error) { return result.data.error; }
     var s = result ? result.status : 0;
-    if (s === 0) { return 'Keine Verbindung. Versuche es gleich noch einmal.'; }
-    if (s === 403) { return 'Dafür fehlt dir die Berechtigung.'; }
-    if (s === 404) { return 'Das gibt es nicht (mehr).'; }
-    return 'Das hat nicht geklappt (Fehler ' + s + ').';
+    if (s === 0) { return say('Keine Verbindung. Versuche es gleich noch einmal.'); }
+    if (s === 403) { return say('Dafür fehlt dir die Berechtigung.'); }
+    if (s === 404) { return say('Das gibt es nicht (mehr).'); }
+    return say('Das hat nicht geklappt (Fehler {0}).', s);
   }
 
   function read(response) {
@@ -106,11 +106,11 @@
         var data = null;
         try { data = xhr.responseText ? JSON.parse(xhr.responseText) : null; } catch (e) { data = null; }
         data = data || {};
-        if (xhr.status === 403) { resolve({ uploaded: [], errors: [{ fileName: '', error: 'Du darfst hier nichts hochladen.' }] }); return; }
-        if (xhr.status === 404) { resolve({ uploaded: [], errors: [{ fileName: '', error: 'Dieser Ordner ist nicht mehr da.' }] }); return; }
-        resolve({ uploaded: data.uploaded || [], errors: data.errors && data.errors.length ? data.errors : (data.uploaded && data.uploaded.length ? [] : [{ fileName: '', error: data.error || 'Der Upload ist fehlgeschlagen.' }]) });
+        if (xhr.status === 403) { resolve({ uploaded: [], errors: [{ fileName: '', error: say('Du darfst hier nichts hochladen.') }] }); return; }
+        if (xhr.status === 404) { resolve({ uploaded: [], errors: [{ fileName: '', error: say('Dieser Ordner ist nicht mehr da.') }] }); return; }
+        resolve({ uploaded: data.uploaded || [], errors: data.errors && data.errors.length ? data.errors : (data.uploaded && data.uploaded.length ? [] : [{ fileName: '', error: data.error || say('Der Upload ist fehlgeschlagen.') }]) });
       });
-      xhr.addEventListener('error', function () { resolve({ uploaded: [], errors: [{ fileName: '', error: 'Keine Verbindung: Die Dateien konnten nicht hochgeladen werden.' }] }); });
+      xhr.addEventListener('error', function () { resolve({ uploaded: [], errors: [{ fileName: '', error: say('Keine Verbindung: Die Dateien konnten nicht hochgeladen werden.') }] }); });
       xhr.send(form);
     });
   }
@@ -118,8 +118,8 @@
   /** The images among chosen or dropped files; says what was left out. */
   function imagesOf(files) {
     var images = files.filter(function (f) { return /^image\//.test(f.type) || /\.(png|jpe?g|gif|webp|svg)$/i.test(f.name || ''); });
-    if (!images.length) { toast('Das sind keine Bilder (PNG, JPG, GIF, WebP oder SVG).', 'warning'); }
-    else if (images.length < files.length) { toast((files.length - images.length) + ' Datei(en) übersprungen: Es sind keine Bilder.', 'warning'); }
+    if (!images.length) { toast(say('Das sind keine Bilder (PNG, JPG, GIF, WebP oder SVG).'), 'warning'); }
+    else if (images.length < files.length) { toast(say('{0} Datei(en) übersprungen: Es sind keine Bilder.', files.length - images.length), 'warning'); }
     return images;
   }
 

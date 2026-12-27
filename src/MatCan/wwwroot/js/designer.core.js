@@ -23,7 +23,7 @@
   D.KEY_PATTERN = KEY_PATTERN;
   D.TOKEN_PATTERN = TOKEN_PATTERN;
   D.CATEGORIES = ['Uploads', 'Flaggen', 'Siegel', 'Icons', 'Logos', 'Fotos', 'Hintergründe', 'Sonstiges'];
-  D.FIELD_TYPES = [['text', 'Text'], ['multiline', 'Mehrzeiliger Text'], ['number', 'Zahl'], ['price', 'Preis'], ['image', 'Bild']];
+  D.FIELD_TYPES = [['text', say('Text')], ['multiline', say('Mehrzeiliger Text')], ['number', say('Zahl')], ['price', say('Preis')], ['image', say('Bild')]];
   D.MAX_PAGES = MAX_PAGES;
 
   // ================================================================================================ small helpers
@@ -93,6 +93,7 @@
 
   /** An icon from the page sprite: the designer's own (dt-i-*) when it has the name, else the toolkit's (mat-i-*). */
   D.icon = function (name, cls) {
+    name = DtText.icon(name);
     var svg = document.createElementNS(SVG_NS, 'svg');
     svg.setAttribute('class', 'mat-icon' + (cls ? ' ' + cls : ''));
     svg.setAttribute('aria-hidden', 'true');
@@ -104,7 +105,7 @@
   };
 
   /** Why the editor does not change: the person may only look, or the AI is working on the design right now. */
-  D.roText = function () { return D.app && D.app.busy ? 'Die KI arbeitet gerade an diesem Design.' : 'Du darfst dieses Design nur ansehen.'; };
+  D.roText = function () { return D.app && D.app.busy ? say('Die KI arbeitet gerade an diesem Design.') : say('Du darfst dieses Design nur ansehen.'); };
 
   /** A message at the edge. One that is still there is not shown again: five presses on "+" at the largest size would leave a pile of the same sentence. */
   D.toast = function (message, tone) {
@@ -120,7 +121,7 @@
   D.nudgeStep = function (doc) { return doc.unit === 'px' ? 1 : 0.5; };
   D.ptToUnit = function (pt, unit) { return global.DtEngine.ptToUnit(pt, unit); };
   D.isMac = /Mac|iPhone|iPad/.test(navigator.platform || '');
-  D.modKey = D.isMac ? '⌘' : 'Strg';
+  D.modKey = D.isMac ? '⌘' : say('Strg');
 
   function normAngle(deg) {
     var a = deg % 360;
@@ -134,7 +135,7 @@
   D.fileSize = function (bytes) {
     if (bytes < 1024) { return bytes + ' B'; }
     if (bytes < 1024 * 1024) { return D.round(bytes / 1024, 0) + ' KB'; }
-    return D.round(bytes / 1024 / 1024, 1).toString().replace('.', ',') + ' MB';
+    return D.round(bytes / 1024 / 1024, 1).toString().replace('.', DtText.point) + ' MB';
   };
 
   // ================================================================================================ geometry
@@ -260,6 +261,7 @@
       return r.text().then(function (text) {
         var data = null;
         try { data = text ? JSON.parse(text) : null; } catch (e) { data = null; }
+        if (data && typeof data.error === 'string') { data.error = say(data.error); }
         return { status: r.status, ok: r.ok, data: data };
       });
     }, function () { var err = new Error('offline'); err.offline = true; throw err; });
@@ -529,15 +531,15 @@
   };
 
   D.typeLabel = function (e) {
-    if (e.type === 'text') { return 'Text'; }
-    if (e.type === 'image') { return e.source ? 'Bild' : 'Rahmen'; }
-    if (e.type === 'imageStrip') { return 'Bildleiste'; }
-    if (e.type === 'icon') { return 'Icon'; }
-    if (e.type === 'qr') { return 'QR-Code'; }
-    if (e.type === 'barcode') { return 'Barcode'; }
-    if (e.type === 'group') { return 'Gruppe'; }
-    var shapes = { rect: 'Rechteck', ellipse: 'Kreis', line: 'Linie', triangle: 'Dreieck', diamond: 'Raute', pentagon: 'Fünfeck', hexagon: 'Sechseck', star: 'Stern', heart: 'Herz', arrow: 'Pfeil', speech: 'Sprechblase' };
-    return shapes[e.shape] || 'Form';
+    if (e.type === 'text') { return say('Text'); }
+    if (e.type === 'image') { return e.source ? say('Bild') : say('Rahmen'); }
+    if (e.type === 'imageStrip') { return say('Bildleiste'); }
+    if (e.type === 'icon') { return say('Icon'); }
+    if (e.type === 'qr') { return say('QR-Code'); }
+    if (e.type === 'barcode') { return say('Barcode'); }
+    if (e.type === 'group') { return say('Gruppe'); }
+    var shapes = { rect: say('Rechteck'), ellipse: say('Kreis'), line: say('Linie'), triangle: say('Dreieck'), diamond: say('Raute'), pentagon: say('Fünfeck'), hexagon: say('Sechseck'), star: say('Stern'), heart: say('Herz'), arrow: say('Pfeil'), speech: say('Sprechblase') };
+    return shapes[e.shape] || say('Form');
   };
 
   /** How a person calls a field: its label, for a placeholder without a field its key. */
@@ -557,11 +559,11 @@
     };
     if (e.type === 'text') {
       var line = shown(e.text).split(/\r?\n/)[0].trim();
-      return line ? (line.length > 28 ? line.slice(0, 27) + '…' : line) : 'Text';
+      return line ? (line.length > 28 ? line.slice(0, 27) + '…' : line) : say('Text');
     }
-    if (e.type === 'image' && e.source) { return 'Bild: ' + (e.source.field ? 'Feld „' + D.fieldLabel(e.source.field) + '“' : e.source.asset); }
+    if (e.type === 'image' && e.source) { return say('Bild: {0}', e.source.field ? say('Feld „{0}“', D.fieldLabel(e.source.field)) : e.source.asset); }
     if (e.type === 'icon') { return 'Icon: ' + e.icon; }
-    if (e.type === 'qr') { return 'QR-Code'; }
+    if (e.type === 'qr') { return say('QR-Code'); }
     if (e.type === 'barcode') { return 'Barcode ' + shown(e.value); }
     return D.typeLabel(e);
   };
@@ -1021,7 +1023,7 @@
 
     app.addPage = function (afterIndex) {
       if (!app.editable()) { return false; }
-      if (app.doc.pages.length >= MAX_PAGES) { D.toast('Ein Design kann höchstens ' + MAX_PAGES + ' Seiten haben.', 'warning'); return false; }
+      if (app.doc.pages.length >= MAX_PAGES) { D.toast(say('Ein Design kann höchstens {0} Seiten haben.', MAX_PAGES), 'warning'); return false; }
       app.settle();
       var at = D.isNum(afterIndex) ? afterIndex + 1 : app.doc.pages.length;
       var current = app.page();
@@ -1039,7 +1041,7 @@
 
     app.duplicatePage = function (index) {
       if (!app.editable()) { return false; }
-      if (app.doc.pages.length >= MAX_PAGES) { D.toast('Ein Design kann höchstens ' + MAX_PAGES + ' Seiten haben.', 'warning'); return false; }
+      if (app.doc.pages.length >= MAX_PAGES) { D.toast(say('Ein Design kann höchstens {0} Seiten haben.', MAX_PAGES), 'warning'); return false; }
       app.settle();
       var i = D.isNum(index) ? index : app.pageIndex;
       var source = app.doc.pages[i];
@@ -1059,7 +1061,7 @@
     app.deletePage = function (index) {
       if (!app.editable()) { return false; }
       var i = D.isNum(index) ? index : app.pageIndex;
-      if (app.doc.pages.length < 2) { D.toast('Das Design braucht mindestens eine Seite.', 'warning'); return false; }
+      if (app.doc.pages.length < 2) { D.toast(say('Das Design braucht mindestens eine Seite.'), 'warning'); return false; }
       app.settle();
       app.edit(function (doc) {
         doc.pages.splice(i, 1);
@@ -1197,13 +1199,13 @@
         var tw = w * (kind === 'heading' ? 0.8 : (kind === 'subheading' ? 0.7 : 0.55));
         var th = D.ptToUnit(size, doc.unit) * 1.2 * 1.25;
         // short: they fit on one line of their box, and they say what the person replaces
-        var label = { text: 'Text', heading: 'Überschrift', subheading: 'Zwischenüberschrift', body: 'Dein Text', placeholder: 'Text' }[kind];
+        var label = { text: say('Text'), heading: say('Überschrift'), subheading: say('Zwischenüberschrift'), body: say('Dein Text'), placeholder: say('Text') }[kind];
         e = Object.assign(common, {
           type: 'text', x: (w - tw) / 2, y: (h - th) / 2, w: tw, h: th, text: label,
           fontFamily: app.familyFor(role), fontSize: size, fontWeight: kind === 'heading' ? 700 : (kind === 'subheading' ? 600 : 400), color: DARK_INK,
           align: kind === 'body' ? 'left' : 'center',
         });
-        if (kind === 'text') { e.align = 'left'; e.text = 'Text'; }
+        if (kind === 'text') { e.align = 'left'; e.text = say('Text'); }
       } else if (SHAPE_KINDS.indexOf(kind) >= 0) {
         var sw = Math.min(w, h) * 0.3;
         var sh = kind === 'rect' || kind === 'rounded' ? Math.min(h * 0.25, sw * 1.2) : sw;
@@ -1274,14 +1276,14 @@
     /** Adds an element on top of the current page, selects it. opts.at = where its centre goes (a drop). Returns its id (null when the page is full). */
     app.addElement = function (kind, extra, opts) {
       if (!app.editable()) { return null; }
-      if (D.countNodes(app.elements()) >= MAX_PAGE_ELEMENTS) { D.toast('Eine Seite kann höchstens ' + MAX_PAGE_ELEMENTS + ' Elemente haben.', 'warning'); return null; }
+      if (D.countNodes(app.elements()) >= MAX_PAGE_ELEMENTS) { D.toast(say('Eine Seite kann höchstens {0} Elemente haben.', MAX_PAGE_ELEMENTS), 'warning'); return null; }
       var o = opts || {};
       var e = app.newElement(kind, extra, o.at);
       if (!e) { return null; }
       app.edit(function (doc) {
         if (kind === 'placeholder' && !o.noField) {
-          var key = app.freeKey('Feld');
-          doc.fields.push({ key: key, label: 'Feld ' + key.replace(/^Feld/, ''), type: 'text', sample: 'Beispieltext', decimals: null, category: null, required: false });
+          var key = app.freeKey(say('Feld'));
+          doc.fields.push({ key: key, label: say('Feld {0}', key.replace(/^Feld/, '')), type: 'text', sample: say('Beispieltext'), decimals: null, category: null, required: false });
           e.text = '{{' + key + '}}';
         }
         doc.pages[app.pageIndex].elements.push(e);
@@ -1295,7 +1297,7 @@
     /** Adds ready elements (a template, pasted elements): new ids are the caller's business. Selects them. */
     app.addNodes = function (nodes, fields, reason) {
       if (!app.editable() || !nodes.length) { return false; }
-      if (D.countNodes(app.elements()) + nodes.reduce(function (n, x) { return n + D.countNodes([x]); }, 0) > MAX_PAGE_ELEMENTS) { D.toast('Eine Seite kann höchstens ' + MAX_PAGE_ELEMENTS + ' Elemente haben.', 'warning'); return false; }
+      if (D.countNodes(app.elements()) + nodes.reduce(function (n, x) { return n + D.countNodes([x]); }, 0) > MAX_PAGE_ELEMENTS) { D.toast(say('Eine Seite kann höchstens {0} Elemente haben.', MAX_PAGE_ELEMENTS), 'warning'); return false; }
       app.edit(function (doc) {
         (fields || []).forEach(function (f) { if (!D.fieldByKey(doc, f.key)) { doc.fields.push(D.clone(f)); } });
         nodes.forEach(function (n) { doc.pages[app.pageIndex].elements.push(n); });
@@ -1353,7 +1355,7 @@
       if (!app.editable() || !app.sel.length) { return; }
       app.settle();       // so that "Rückgängig" brings the text back with what was typed last
       var ids = app.sel.filter(function (id) { var r = app.locate(id, false); return r && !r.el.locked; });
-      if (!ids.length) { D.toast('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.'); return; }
+      if (!ids.length) { D.toast(say('Gesperrt. Klicke auf das Schloss, um das Element zu ändern.')); return; }
       app.deleteIds(ids);
     };
 
@@ -1449,7 +1451,7 @@
       var style = {};
       keys.forEach(function (k) { style[k] = D.clone(e[k] === undefined ? null : e[k]); });
       app.styleClip = { type: e.type, style: style };
-      D.toast('Stil kopiert.');
+      D.toast(say('Stil kopiert.'));
       return true;
     };
     app.canPasteStyle = function () {
@@ -1513,7 +1515,7 @@
         var g = app.locate(parentId, false);
         if (!g || g.el.type !== 'group' || g.el === from.el) { return false; }
         if (D.walk(from.el.type === 'group' ? from.el.children : [], function (n) { return n.id !== parentId; }) === false) { return false; }
-        if (D.groupDepth(from.el) + g.chain.length + 1 > 3) { D.toast('Gruppen lassen sich nur bis zu drei Ebenen tief schachteln.', 'warning'); return false; }
+        if (D.groupDepth(from.el) + g.chain.length + 1 > 3) { D.toast(say('Gruppen lassen sich nur bis zu drei Ebenen tief schachteln.'), 'warning'); return false; }
         targetList = g.el.children;
         targetChain = g.chain.concat([g.el]);
       } else { targetList = app.elements(); }
@@ -1558,7 +1560,7 @@
       var list = first.list;
       var nodes = list.filter(function (e) { return app.sel.indexOf(e.id) >= 0; });
       var depth = nodes.reduce(function (m, n) { return Math.max(m, D.groupDepth(n)); }, 0) + first.chain.length + 1;
-      if (depth > 3) { D.toast('Gruppen lassen sich nur bis zu drei Ebenen tief schachteln.', 'warning'); return false; }
+      if (depth > 3) { D.toast(say('Gruppen lassen sich nur bis zu drei Ebenen tief schachteln.'), 'warning'); return false; }
       var id = D.idMaker(app.doc)();
       var group = D.withDefaults({ id: id, type: 'group', children: [] }, app.doc.unit);
       app.edit(function () {
@@ -1686,9 +1688,9 @@
     // ---------------------------------------------------------------------------------------- fields
     app.addField = function (field) {
       var f = field || {};
-      if (!KEY_PATTERN.test(f.key || '')) { return 'Der Schlüssel beginnt mit einem Buchstaben und hat nur Buchstaben, Ziffern und _ (höchstens 40 Zeichen).'; }
-      if (D.fieldByKey(app.doc, f.key)) { return 'Ein Feld mit diesem Schlüssel gibt es schon.'; }
-      if (app.doc.fields.length >= 100) { return 'Ein Design kann höchstens 100 Felder haben.'; }
+      if (!KEY_PATTERN.test(f.key || '')) { return say('Der Schlüssel beginnt mit einem Buchstaben und hat nur Buchstaben, Ziffern und _ (höchstens 40 Zeichen).'); }
+      if (D.fieldByKey(app.doc, f.key)) { return say('Ein Feld mit diesem Schlüssel gibt es schon.'); }
+      if (app.doc.fields.length >= 100) { return say('Ein Design kann höchstens 100 Felder haben.'); }
       app.edit(function (doc) {
         doc.fields.push({
           key: f.key, label: (f.label || f.key).slice(0, 80), type: f.type || 'text', sample: String(f.sample || '').slice(0, 2000),
@@ -1702,11 +1704,11 @@
     /** Changes a field; a new key renames the placeholders and bindings that used the old one. Returns an error text or null. */
     app.updateField = function (oldKey, patch, mergeKey, structural) {
       var current = D.fieldByKey(app.doc, oldKey);
-      if (!current) { return 'Das Feld gibt es nicht mehr.'; }
+      if (!current) { return say('Das Feld gibt es nicht mehr.'); }
       var newKey = patch.key !== undefined ? patch.key : current.key;
-      if (!KEY_PATTERN.test(newKey)) { return 'Der Schlüssel beginnt mit einem Buchstaben und hat nur Buchstaben, Ziffern und _ (höchstens 40 Zeichen).'; }
+      if (!KEY_PATTERN.test(newKey)) { return say('Der Schlüssel beginnt mit einem Buchstaben und hat nur Buchstaben, Ziffern und _ (höchstens 40 Zeichen).'); }
       var clash = D.fieldByKey(app.doc, newKey);
-      if (clash && clash !== current) { return 'Ein Feld mit diesem Schlüssel gibt es schon.'; }
+      if (clash && clash !== current) { return say('Ein Feld mit diesem Schlüssel gibt es schon.'); }
       var renamed = newKey !== oldKey;
       app.edit(function (doc) {
         var f = D.fieldByKey(doc, oldKey);
@@ -1743,7 +1745,7 @@
         app.setProps([e.id], { value: ((e.value || '') + token).slice(0, e.type === 'qr' ? 1000 : 80) }, { merge: false });
         return true;
       }
-      if (!e || e.type !== 'text' || e.locked) { D.toast('Wähle zuerst ein Textelement aus.', 'warning'); return false; }
+      if (!e || e.type !== 'text' || e.locked) { D.toast(say('Wähle zuerst ein Textelement aus.'), 'warning'); return false; }
       var text = e.text;
       var glue = text === '' || /\s$/.test(text) ? '' : ' ';
       app.setProps([e.id], D.canvas.textPatch(e, { text: (text + glue + token).slice(0, 5000), spans: e.spans }), { merge: false });

@@ -7,24 +7,24 @@
   var D = window.DtDesigner;
 
   D.panels.register({
-    id: 'uploads', title: 'Uploads', label: 'Uploads', icon: 'cloud-upload', order: 40,
+    id: 'uploads', title: say('Uploads'), label: say('Uploads'), icon: 'cloud-upload', order: 40,
     build: function (host, api) {
       var app = api.app;
       var state = { q: '', token: 0, items: [], loaded: false, failed: false };
       var canUpload = app.editable();
 
-      var upload = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary dt-upload__btn', disabled: !canUpload }, [D.icon('upload'), D.el('span', { text: 'Dateien hochladen' })]);
+      var upload = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary dt-upload__btn', disabled: !canUpload }, [D.icon('upload'), D.el('span', { text: say('Dateien hochladen') })]);
       upload.addEventListener('click', function () { D.io.pickImageFiles(false); });
       var zone = D.el('div', { class: 'dt-dropbox', 'data-dropzone': '' }, [
         D.icon('image-plus', 'dt-dropbox__icon'),
-        D.el('strong', { text: 'Bilder hierher ziehen' }),
-        D.el('span', { text: 'oder mit ' + D.modKey + '+V aus der Zwischenablage einfügen' }),
+        D.el('strong', { text: say('Bilder hierher ziehen') }),
+        D.el('span', { text: say('oder mit {0}+V aus der Zwischenablage einfügen', D.modKey) }),
       ]);
-      var search = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: 'Uploads durchsuchen', 'aria-label': 'Uploads durchsuchen', autocomplete: 'off' });
-      var browse = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm' }, [D.icon('images'), D.el('span', { text: 'Alle Medien (Flaggen, Siegel, Logos)' })]);
+      var search = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: say('Uploads durchsuchen'), 'aria-label': say('Uploads durchsuchen'), autocomplete: 'off' });
+      var browse = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm' }, [D.icon('images'), D.el('span', { text: say('Alle Medien (Flaggen, Siegel, Logos)') })]);
       browse.addEventListener('click', function () {
         if (!window.DtMedia) { return; }
-        window.DtMedia.pick({ title: 'Bild einfügen', tab: 'all' }, function (key, asset) { if (asset) { app.addAssets([asset]); D.io.useAsset(asset); } });
+        window.DtMedia.pick({ title: say('Bild einfügen'), tab: 'all' }, function (key, asset) { if (asset) { app.addAssets([asset]); D.io.useAsset(asset); } });
       });
       var info = D.el('p', { class: 'dt-empty', hidden: true });
       var grid = D.el('div', { class: 'dt-assetgrid', role: 'list' });
@@ -32,12 +32,12 @@
       host.appendChild(info);
       host.appendChild(grid);
       host.appendChild(D.el('div', { class: 'dt-pbar' }, browse));
-      host.appendChild(D.el('p', { class: 'dt-pnote', text: 'Klicke auf ein Bild oder ziehe es auf die Seite. Auf ein anderes Bild gezogen, ersetzt es dieses.' }));
+      host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Klicke auf ein Bild oder ziehe es auf die Seite. Auf ein anderes Bild gezogen, ersetzt es dieses.') }));
 
       var draw = function () {
         D.empty(grid);
         info.hidden = state.items.length > 0 || !state.loaded;
-        info.textContent = state.failed ? 'Die Uploads konnten nicht geladen werden.' : (state.q ? 'Nichts gefunden.' : 'Noch keine Uploads. Ziehe Bilder hierher oder wähle „Dateien hochladen“.');
+        info.textContent = state.failed ? say('Die Uploads konnten nicht geladen werden.') : (state.q ? say('Nichts gefunden.') : say('Noch keine Uploads. Ziehe Bilder hierher oder wähle „Dateien hochladen“.'));
         state.items.forEach(function (a) {
           var tile = D.el('button', { type: 'button', class: 'dt-asset', title: a.name + ' (' + a.key + ')', 'data-key': a.key, disabled: !app.editable(), role: 'listitem' }, [
             D.el('span', { class: 'dt-asset__thumb' }, D.el('img', { src: a.url, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' })),

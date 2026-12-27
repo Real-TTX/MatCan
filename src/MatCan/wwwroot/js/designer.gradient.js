@@ -8,16 +8,16 @@
   var MAX_STOPS = 5;
 
   var PRESETS = [
-    ['Sonnenuntergang', 90, [[0, '#ff7e5f'], [1, '#feb47b']]],
-    ['Ozean', 180, [[0, '#1fb3d6'], [1, '#1e3a8a']]],
-    ['Wald', 160, [[0, '#2e9d5b'], [1, '#14532d']]],
-    ['Himbeere', 135, [[0, '#f472b6'], [1, '#db2777']]],
-    ['Nacht', 180, [[0, '#1e3a8a'], [1, '#111827']]],
-    ['Minze', 90, [[0, '#bbf7d0'], [1, '#bae6fd']]],
-    ['Gold', 135, [[0, '#fde68a'], [0.5, '#f5a524'], [1, '#a16207']]],
-    ['Regenbogen', 90, [[0, '#e5484d'], [0.25, '#facc15'], [0.5, '#2e9d5b'], [0.75, '#2f86f6'], [1, '#a855f7']]],
-    ['Pfirsich', 160, [[0, '#fff7ed'], [1, '#f97316']]],
-    ['Schiefer', 180, [[0, '#9ca3af'], [1, '#374151']]],
+    [say('Sonnenuntergang'), 90, [[0, '#ff7e5f'], [1, '#feb47b']]],
+    [say('Ozean'), 180, [[0, '#1fb3d6'], [1, '#1e3a8a']]],
+    [say('Wald'), 160, [[0, '#2e9d5b'], [1, '#14532d']]],
+    [say('Himbeere'), 135, [[0, '#f472b6'], [1, '#db2777']]],
+    [say('Nacht'), 180, [[0, '#1e3a8a'], [1, '#111827']]],
+    [say('Minze'), 90, [[0, '#bbf7d0'], [1, '#bae6fd']]],
+    [say('Gold'), 135, [[0, '#fde68a'], [0.5, '#f5a524'], [1, '#a16207']]],
+    [say('Regenbogen'), 90, [[0, '#e5484d'], [0.25, '#facc15'], [0.5, '#2e9d5b'], [0.75, '#2f86f6'], [1, '#a855f7']]],
+    [say('Pfirsich'), 160, [[0, '#fff7ed'], [1, '#f97316']]],
+    [say('Schiefer'), 180, [[0, '#9ca3af'], [1, '#374151']]],
   ];
 
   function css(angle, stops) {
@@ -59,23 +59,23 @@
     var selected = 0;
     host.classList.add('dt-grad');
 
-    var bar = D.el('div', { class: 'dt-grad__bar', role: 'group', 'aria-label': 'Verlauf: Farbstopps' });
+    var bar = D.el('div', { class: 'dt-grad__bar', role: 'group', 'aria-label': say('Verlauf: Farbstopps') });
     var track = D.el('div', { class: 'dt-grad__track', 'aria-hidden': 'true' });
     var handles = D.el('div', { class: 'dt-grad__handles' });
     bar.appendChild(track);
     bar.appendChild(handles);
-    var preview = D.el('div', { class: 'dt-grad__preview', 'aria-hidden': 'true', title: 'So sieht der Verlauf aus' });
+    var preview = D.el('div', { class: 'dt-grad__preview', 'aria-hidden': 'true', title: say('So sieht der Verlauf aus') });
 
-    var angle = D.ui.slider({ min: 0, max: 360, step: 1, value: g.angle, suffix: '°', label: 'Winkel', onInput: function (v) { g.angle = Math.round(v); paint(); emit(false); } });
-    var native = D.el('input', { type: 'color', class: 'dt-colour__native', 'aria-label': 'Farbe des Stopps' });
-    var hex = D.el('input', { type: 'text', class: 'mat-input mat-input--sm dt-colour__hex', maxlength: 7, spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Farbe des Stopps als Hex-Wert', placeholder: '#000000' });
-    var position = D.ui.number({ value: 0, min: 0, max: 100, step: 1, digits: 0, suffix: '%', label: 'Position des Stopps', onInput: function (v) { g.stops[selected].offset = D.round(v / 100, 3); paint(); emit(false); } });
-    var remove = D.ui.textButton('trash', 'Stopp löschen', function () { removeStop(selected); }, { cls: 'dt-grad__remove' });
+    var angle = D.ui.slider({ min: 0, max: 360, step: 1, value: g.angle, suffix: '°', label: say('Winkel'), onInput: function (v) { g.angle = Math.round(v); paint(); emit(false); } });
+    var native = D.el('input', { type: 'color', class: 'dt-colour__native', 'aria-label': say('Farbe des Stopps') });
+    var hex = D.el('input', { type: 'text', class: 'mat-input mat-input--sm dt-colour__hex', maxlength: 7, spellcheck: 'false', autocomplete: 'off', 'aria-label': say('Farbe des Stopps als Hex-Wert'), placeholder: '#000000' });
+    var position = D.ui.number({ value: 0, min: 0, max: 100, step: 1, digits: 0, suffix: '%', label: say('Position des Stopps'), onInput: function (v) { g.stops[selected].offset = D.round(v / 100, 3); paint(); emit(false); } });
+    var remove = D.ui.textButton('trash', say('Stopp löschen'), function () { removeStop(selected); }, { cls: 'dt-grad__remove' });
     var stopRow = D.el('div', { class: 'dt-grad__stop' }, [native, hex, position.el, remove]);
 
-    var presets = D.el('div', { class: 'dt-grad__presets', role: 'group', 'aria-label': 'Vorgaben' });
+    var presets = D.el('div', { class: 'dt-grad__presets', role: 'group', 'aria-label': say('Vorgaben') });
     PRESETS.forEach(function (p) {
-      var b = D.el('button', { type: 'button', class: 'dt-grad__preset', title: p[0], 'aria-label': 'Verlauf ' + p[0], 'data-preset': p[0] });
+      var b = D.el('button', { type: 'button', class: 'dt-grad__preset', title: p[0], 'aria-label': say('Verlauf {0}', p[0]), 'data-preset': p[0] });
       b.style.setProperty('background-image', css(p[1], p[2].map(function (s) { return { offset: s[0], color: s[1] }; })));
       b.addEventListener('click', function () {
         g = { type: 'linear', angle: p[1], stops: p[2].map(function (s) { return { offset: s[0], color: s[1] }; }) };
@@ -121,7 +121,7 @@
     function draw() {
       D.empty(handles);
       g.stops.forEach(function (s, i) {
-        var h = D.el('button', { type: 'button', class: 'dt-grad__handle', 'aria-label': 'Farbstopp ' + (i + 1) + ' von ' + g.stops.length, 'data-stop': i });
+        var h = D.el('button', { type: 'button', class: 'dt-grad__handle', 'aria-label': say('Farbstopp {0} von {1}', i + 1, g.stops.length), 'data-stop': i });
         h.addEventListener('pointerdown', function (ev) {
           if (ev.button !== 0) { return; }
           ev.preventDefault();
@@ -170,7 +170,7 @@
     // a click on the bar (not on a stop) adds a stop there, with the colour the gradient has at that place
     bar.addEventListener('pointerdown', function (ev) {
       if (ev.target.closest('.dt-grad__handle') || ev.button !== 0) { return; }
-      if (g.stops.length >= MAX_STOPS) { D.toast('Ein Verlauf hat höchstens ' + MAX_STOPS + ' Farben.', 'warning'); return; }
+      if (g.stops.length >= MAX_STOPS) { D.toast(say('Ein Verlauf hat höchstens {0} Farben.', MAX_STOPS), 'warning'); return; }
       var rect = track.getBoundingClientRect();
       var offset = D.round(D.clamp((ev.clientX - rect.left) / rect.width, 0, 1), 3);
       g.stops.push({ offset: offset, color: colourAt(g.stops, offset) });
@@ -198,14 +198,14 @@
 
     host.appendChild(D.el('div', { class: 'dt-grad__top' }, [D.el('div', { class: 'dt-grad__barwrap' }, bar), preview]));
     host.appendChild(stopRow);
-    host.appendChild(D.ui.field('Winkel', angle.el));
-    host.appendChild(D.el('p', { class: 'dt-hint', text: 'Klicke auf den Balken, um eine Farbe hinzuzufügen. Ziehe die Punkte, um sie zu verschieben.' }));
-    host.appendChild(D.el('h4', { class: 'dt-colorpop__title', text: 'Vorgaben' }));
+    host.appendChild(D.ui.field(say('Winkel'), angle.el));
+    host.appendChild(D.el('p', { class: 'dt-hint', text: say('Klicke auf den Balken, um eine Farbe hinzuzufügen. Ziehe die Punkte, um sie zu verschieben.') }));
+    host.appendChild(D.el('h4', { class: 'dt-colorpop__title', text: say('Vorgaben') }));
     host.appendChild(presets);
     draw();
     // the picker shows the gradient only when the person chooses one: opening the tab does not change the fill
   }
 
-  D.colors.tabs.push({ id: 'gradient', title: 'Verlauf', build: build });
+  D.colors.tabs.push({ id: 'gradient', title: say('Verlauf'), build: build });
   D.gradient = { css: css, fromColour: fromColour, PRESETS: PRESETS };
 })();

@@ -51,17 +51,17 @@
 
   // ================================================================================================ masks, borders, corners (images and strips)
 
-  var MASKS = [['none', 'Keine'], ['rounded', 'Abgerundet'], ['circle', 'Kreis'], ['heart', 'Herz'], ['star', 'Stern'], ['hexagon', 'Sechseck'], ['triangle', 'Dreieck']];
+  var MASKS = [['none', say('Keine')], ['rounded', say('Abgerundet')], ['circle', say('Kreis')], ['heart', say('Herz')], ['star', say('Stern')], ['hexagon', say('Sechseck')], ['triangle', say('Dreieck')]];
   P.MASKS = MASKS;
 
   P.mask = function (c) {
     return c.popoverButton({
-      icon: 'frame', text: 'Form', label: 'Form', title: 'Form des Bildes', width: 300,
+      icon: 'frame', text: say('Form'), label: say('Form'), title: say('Form des Bildes'), width: 300,
       build: function (el) {
         var read = function () { var e = c.first(); return e ? e.mask : 'none'; };
-        var grid = D.el('div', { class: 'dt-masks', role: 'group', 'aria-label': 'Masken' });
+        var grid = D.el('div', { class: 'dt-masks', role: 'group', 'aria-label': say('Masken') });
         var buttons = MASKS.map(function (m) {
-          var b = D.el('button', { type: 'button', class: 'dt-mask', 'data-mask': m[0], title: m[1], 'aria-label': 'Maske ' + m[1] }, [D.glyph(m[0]), D.el('span', { text: m[1] })]);
+          var b = D.el('button', { type: 'button', class: 'dt-mask', 'data-mask': m[0], title: m[1], 'aria-label': say('Maske {0}', m[1]) }, [D.glyph(m[0]), D.el('span', { text: m[1] })]);
           b.addEventListener('click', function () {
             app().setProps(c.ids, function (e) {
               var p = { mask: m[0] };
@@ -75,19 +75,19 @@
         });
         var sync = function () { var v = read(); buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mask') === v)); }); };
         sync();
-        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Form' }), grid]));
+        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: say('Form') }), grid]));
       },
     });
   };
 
   P.corners = function (c) {
     return c.popoverButton({
-      icon: 'square-round-corner', text: 'Ecken', label: 'Ecken', title: 'Eckenradius', width: 260,
+      icon: 'square-round-corner', text: say('Ecken'), label: say('Ecken'), title: say('Eckenradius'), width: 260,
       build: function (el) {
         var e0 = c.first();
         var max = Math.max(1, D.round(Math.min(e0.w, e0.h) / 2, 2));
-        var slider = D.ui.slider({ min: 0, max: max, step: app().unit() === 'px' ? 1 : 0.5, digits: 1, value: e0.radius, suffix: D.unitLabel(app().unit()), label: 'Eckenradius', onInput: function (v) { ap(c.ids, { radius: D.round(v, 2), mask: v > 0 ? 'rounded' : 'none' }, 'radius'); } });
-        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Ecken' }), slider.el]));
+        var slider = D.ui.slider({ min: 0, max: max, step: app().unit() === 'px' ? 1 : 0.5, digits: 1, value: e0.radius, suffix: D.unitLabel(app().unit()), label: say('Eckenradius'), onInput: function (v) { ap(c.ids, { radius: D.round(v, 2), mask: v > 0 ? 'rounded' : 'none' }, 'radius'); } });
+        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: say('Ecken') }), slider.el]));
       },
     });
   };
@@ -95,7 +95,7 @@
   /** "Rand" of an image or a strip: the colour and the width in one popover. */
   P.border = function (c) {
     return c.borderButton({
-      text: 'Rand', label: 'Rand', colourLabel: 'Randfarbe', allowNone: true, noneLabel: 'Kein Rand',
+      text: say('Rand'), label: say('Rand'), colourLabel: say('Randfarbe'), allowNone: true, noneLabel: say('Kein Rand'),
       get: function () { var e = c.first(); return e && e.border ? e.border.color : null; },
       apply: function (v, final) {
         if (v !== null && typeof v !== 'string') { return; }
@@ -103,37 +103,37 @@
       },
       kids: function (colour) {
         var e0 = c.first();
-        var slider = D.ui.slider({ min: 0, max: 24, step: 0.5, digits: 1, value: e0.border ? e0.border.width : 0, suffix: 'pt', label: 'Randstärke', onInput: function (v) {
+        var slider = D.ui.slider({ min: 0, max: 24, step: 0.5, digits: 1, value: e0.border ? e0.border.width : 0, suffix: 'pt', label: say('Randstärke'), onInput: function (v) {
           ap(c.ids, function (e) { return v <= 0 ? { border: null } : { border: { color: e.border ? e.border.color : '#000000', width: D.round(v, 2) } }; }, 'borderwidth');
           colour.set();   // the first stroke gets a colour, 0 takes it away
         } });
-        return [D.ui.field('Stärke', slider.el)];
+        return [D.ui.field(say('Stärke'), slider.el)];
       },
     });
   };
 
   P.flip = function (c) {
-    return c.button({ icon: 'arrow-left-right', text: 'Spiegeln', label: 'Spiegeln', chevron: true, onClick: function (b) {
+    return c.button({ icon: 'arrow-left-right', text: say('Spiegeln'), label: say('Spiegeln'), chevron: true, onClick: function (b) {
       D.menu.open([
-        { label: 'Horizontal spiegeln', icon: 'arrow-left-right', run: function () { app().flip('x'); } },
-        { label: 'Vertikal spiegeln', icon: 'arrow-up-down', run: function () { app().flip('y'); } },
+        { label: say('Horizontal spiegeln'), icon: 'arrow-left-right', run: function () { app().flip('x'); } },
+        { label: say('Vertikal spiegeln'), icon: 'arrow-up-down', run: function () { app().flip('y'); } },
       ], { anchor: b });
     } });
   };
 
   // ================================================================================================ shapes and lines
 
-  var SHAPE_KINDS = [['rect', 'Rechteck'], ['rounded', 'Abgerundet'], ['ellipse', 'Kreis'], ['triangle', 'Dreieck'], ['diamond', 'Raute'], ['pentagon', 'Fünfeck'], ['hexagon', 'Sechseck'], ['star', 'Stern'], ['heart', 'Herz'], ['arrow', 'Pfeil'], ['speech', 'Sprechblase']];
+  var SHAPE_KINDS = [['rect', say('Rechteck')], ['rounded', say('Abgerundet')], ['ellipse', say('Kreis')], ['triangle', say('Dreieck')], ['diamond', say('Raute')], ['pentagon', say('Fünfeck')], ['hexagon', say('Sechseck')], ['star', say('Stern')], ['heart', say('Herz')], ['arrow', say('Pfeil')], ['speech', say('Sprechblase')]];
 
   function kindOf(e) { return e.shape === 'rect' && e.radius > 0 ? 'rounded' : e.shape; }
 
   P.shapeKind = function (c) {
     return c.popoverButton({
-      icon: 'shapes', text: 'Form', label: 'Form', title: 'Form ändern (Größe bleibt)', width: 300,
+      icon: 'shapes', text: say('Form'), label: say('Form'), title: say('Form ändern (Größe bleibt)'), width: 300,
       build: function (el) {
-        var grid = D.el('div', { class: 'dt-masks dt-masks--shapes', role: 'group', 'aria-label': 'Formen' });
+        var grid = D.el('div', { class: 'dt-masks dt-masks--shapes', role: 'group', 'aria-label': say('Formen') });
         var buttons = SHAPE_KINDS.map(function (k) {
-          var b = D.el('button', { type: 'button', class: 'dt-mask', 'data-shape': k[0], title: k[1], 'aria-label': 'Form ' + k[1] }, [D.glyph(k[0]), D.el('span', { text: k[1] })]);
+          var b = D.el('button', { type: 'button', class: 'dt-mask', 'data-shape': k[0], title: k[1], 'aria-label': say('Form {0}', k[1]) }, [D.glyph(k[0]), D.el('span', { text: k[1] })]);
           b.addEventListener('click', function () {
             app().setProps(c.ids, function (e) {
               if (k[0] === 'rounded') { return { shape: 'rect', radius: e.radius > 0 ? e.radius : D.round(Math.min(e.w, e.h) * 0.2, 2) }; }
@@ -146,27 +146,27 @@
           return b;
         });
         var e0 = c.first();
-        var points = D.ui.slider({ min: 5, max: 12, step: 1, value: e0.points, label: 'Zacken', onInput: function (v) { ap(c.ids, { points: Math.round(v) }, 'points'); } });
-        var inner = D.ui.slider({ min: 20, max: 90, step: 1, value: Math.round(e0.innerRadius * 100), suffix: '%', label: 'Innenradius', onInput: function (v) { ap(c.ids, { innerRadius: D.round(v / 100, 2) }, 'inner'); } });
-        var starBox = D.el('div', { class: 'dt-pop' }, [D.ui.field('Zacken', points.el), D.ui.field('Innenradius', inner.el)]);
+        var points = D.ui.slider({ min: 5, max: 12, step: 1, value: e0.points, label: say('Zacken'), onInput: function (v) { ap(c.ids, { points: Math.round(v) }, 'points'); } });
+        var inner = D.ui.slider({ min: 20, max: 90, step: 1, value: Math.round(e0.innerRadius * 100), suffix: '%', label: say('Innenradius'), onInput: function (v) { ap(c.ids, { innerRadius: D.round(v / 100, 2) }, 'inner'); } });
+        var starBox = D.el('div', { class: 'dt-pop' }, [D.ui.field(say('Zacken'), points.el), D.ui.field(say('Innenradius'), inner.el)]);
         starBox.hidden = !c.els.every(function (e) { return e.shape === 'star'; });
         var sync = function () { var k = kindOf(c.first()); buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-shape') === k)); }); };
         sync();
-        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Form' }), grid, starBox]));
+        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: say('Form') }), grid, starBox]));
       },
     });
   };
 
-  var CAPS = [{ value: 'none', label: 'Keine' }, { value: 'arrow', label: 'Pfeil' }, { value: 'circle', label: 'Kreis' }, { value: 'square', label: 'Quadrat' }];
+  var CAPS = [{ value: 'none', label: say('Keine') }, { value: 'arrow', label: say('Pfeil') }, { value: 'circle', label: say('Kreis') }, { value: 'square', label: say('Quadrat') }];
 
   P.lineEnds = function (c) {
     return c.popoverButton({
-      icon: 'arrow-right', text: 'Enden', label: 'Linienenden', title: 'Anfang und Ende der Linie', width: 320,
+      icon: 'arrow-right', text: say('Enden'), label: say('Linienenden'), title: say('Anfang und Ende der Linie'), width: 320,
       build: function (el) {
         var e0 = c.first();
-        var start = D.ui.segmented({ label: 'Anfang der Linie', value: e0.startCap, options: CAPS, onChange: function (v) { ap(c.ids, { startCap: v }, false); start.set(v); } });
-        var end = D.ui.segmented({ label: 'Ende der Linie', value: e0.endCap, options: CAPS, onChange: function (v) { ap(c.ids, { endCap: v }, false); end.set(v); } });
-        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: 'Linienenden' }), D.ui.field('Anfang', start.el), D.ui.field('Ende', end.el),
+        var start = D.ui.segmented({ label: say('Anfang der Linie'), value: e0.startCap, options: CAPS, onChange: function (v) { ap(c.ids, { startCap: v }, false); start.set(v); } });
+        var end = D.ui.segmented({ label: say('Ende der Linie'), value: e0.endCap, options: CAPS, onChange: function (v) { ap(c.ids, { endCap: v }, false); end.set(v); } });
+        el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: say('Linienenden') }), D.ui.field(say('Anfang'), start.el), D.ui.field(say('Ende'), end.el),
         ]));
       },
     });
@@ -175,8 +175,8 @@
   // ================================================================================================ text
 
   P.list = function (c) {
-    var names = { none: 'Keine Liste', bullet: 'Aufzählung', number: 'Nummerierung' };
-    var b = c.button({ icon: 'list', label: 'Liste', title: 'Liste: Aufzählung oder Nummerierung', chevron: true, pressed: function () { var e = c.first(); return e && e.list !== 'none'; }, onClick: function (btn) {
+    var names = { none: say('Keine Liste'), bullet: say('Aufzählung'), number: say('Nummerierung') };
+    var b = c.button({ icon: 'list', label: say('Liste'), title: say('Liste: Aufzählung oder Nummerierung'), chevron: true, pressed: function () { var e = c.first(); return e && e.list !== 'none'; }, onClick: function (btn) {
       var cur = c.first().list;
       D.menu.open(['none', 'bullet', 'number'].map(function (k) {
         return { label: names[k], icon: k === 'number' ? 'list-ordered' : (k === 'bullet' ? 'list' : 'minus'), checked: cur === k, run: function () { app().setProps(c.ids, function (e) { return D.canvas.textPatch(e, { list: k }); }, { merge: false }); } };
@@ -186,17 +186,17 @@
   };
 
   P.effects = function (c) {
-    return c.button({ icon: 'wand-sparkles', text: 'Effekte', label: 'Effekte', title: 'Schatten, Kontur, Hintergrund, Krümmung', onClick: function () { D.panels.openPage('effects'); } });
+    return c.button({ icon: 'wand-sparkles', text: say('Effekte'), label: say('Effekte'), title: say('Schatten, Kontur, Hintergrund, Krümmung'), onClick: function () { D.panels.openPage('effects'); } });
   };
 
   P.adjust = function (c) {
-    return c.button({ icon: 'sliders-horizontal', text: 'Anpassen', label: 'Anpassen', title: 'Helligkeit, Kontrast, Sättigung, Unschärfe', onClick: function () { D.panels.openPage('adjust'); } });
+    return c.button({ icon: 'sliders-horizontal', text: say('Anpassen'), label: say('Anpassen'), title: say('Helligkeit, Kontrast, Sättigung, Unschärfe'), onClick: function () { D.panels.openPage('adjust'); } });
   };
 
   // ================================================================================================ icon
 
   P.iconReplace = function (c) {
-    return c.button({ icon: 'replace', text: 'Ersetzen', label: 'Icon ersetzen', title: 'Ein anderes Icon wählen', onClick: function (b) {
+    return c.button({ icon: 'replace', text: say('Ersetzen'), label: say('Icon ersetzen'), title: say('Ein anderes Icon wählen'), onClick: function (b) {
       D.iconPicker.open(b, { current: c.first().icon, onPick: function (name) { ap(c.ids, { icon: name }, false); } });
     } });
   };

@@ -51,7 +51,7 @@
       full = full || sizeOf(applied(e, p)) < size - 0.01;
       if (Object.keys(p).some(function (k) { return p[k] !== e[k]; })) { changes[e.id] = p; }
     });
-    if (full) { D.toast('Größer geht es nicht: Die Seite ist voll.'); }
+    if (full) { D.toast(say('Größer geht es nicht: Die Seite ist voll.')); }
     var some = Object.keys(changes);
     return some.length > 0 && app.setProps(some, function (e) { return changes[e.id]; }, { merge: mergeKey || false, mergeMs: 1000 });
   }
@@ -275,7 +275,7 @@
   /** The value of a field has one style: whoever marked a part of it is told that the whole of it changes. */
   function tellWhole(ids) {
     var edit = D.app.editing;
-    if (edit && edit.sample && ids[0] === edit.id && edit.field.part()) { D.toast('Der Stil gilt für das ganze Feld.'); }
+    if (edit && edit.sample && ids[0] === edit.id && edit.field.part()) { D.toast(say('Der Stil gilt für das ganze Feld.')); }
   }
 
   /** The looks of the letters [from, to) of a text: one entry per piece. Spaces do not count (nobody sees that the space between two bold words is not bold), unless there is nothing else. */

@@ -99,9 +99,9 @@
       app.emit('pages');
       app.emit('page');
       app.emit('selection');
-      if (!keep) { D.toast('Dein Design hat jetzt das Format der Vorlage: ' + (t.formatName || t.size) + '.', 'success'); }
+      if (!keep) { D.toast(say('Dein Design hat jetzt das Format der Vorlage: {0}.', say(t.formatName || t.size)), 'success'); }
       return true;
-    }, function () { taking = false; D.toast('Die Vorlage konnte nicht geladen werden (Verbindung prüfen).', 'warning'); return false; });
+    }, function () { taking = false; D.toast(say('Die Vorlage konnte nicht geladen werden (Verbindung prüfen).'), 'warning'); return false; });
   }
 
   // ---------------------------------------------------------------------------------------- a design that begins
@@ -135,7 +135,7 @@
     if (mode === 'whole') { return takeWhole(t); }
     return loadDocument(t).then(function (src) {
       var pages = mode === 'replace' ? [src.pages[0]] : src.pages;
-      if (mode === 'add' && app.doc.pages.length + pages.length > D.MAX_PAGES) { D.toast('Es passen höchstens ' + D.MAX_PAGES + ' Seiten in ein Design.', 'warning'); return false; }
+      if (mode === 'add' && app.doc.pages.length + pages.length > D.MAX_PAGES) { D.toast(say('Es passen höchstens {0} Seiten in ein Design.', D.MAX_PAGES), 'warning'); return false; }
       var sc = templateScale(src, app.doc);
       var makePageId = D.pageIdMaker(app.doc);
       var made = [];
@@ -165,9 +165,9 @@
       app.emit('pages');
       app.emit('page');
       app.emit('selection');
-      D.toast(mode === 'replace' ? 'Die Vorlage ersetzt diese Seite.' : (made.length > 1 ? 'Die Vorlage ist als ' + made.length + ' neue Seiten da.' : 'Die Vorlage ist als neue Seite da.'), 'success');
+      D.toast(mode === 'replace' ? say('Die Vorlage ersetzt diese Seite.') : (made.length > 1 ? say('Die Vorlage ist als {0} neue Seiten da.', made.length) : say('Die Vorlage ist als neue Seite da.')), 'success');
       return true;
-    }, function () { D.toast('Die Vorlage konnte nicht geladen werden (Verbindung prüfen).', 'warning'); return false; });
+    }, function () { D.toast(say('Die Vorlage konnte nicht geladen werden (Verbindung prüfen).'), 'warning'); return false; });
   }
 
   // ---------------------------------------------------------------------------------------- previews
@@ -201,29 +201,29 @@
 
   function templateDialog(t) {
     return loadDocument(t).then(function (src) { return src; }, function () { return null; }).then(function (src) {
-      if (!src) { D.toast('Die Vorlage konnte nicht geladen werden (Verbindung prüfen).', 'warning'); return false; }
+      if (!src) { D.toast(say('Die Vorlage konnte nicht geladen werden (Verbindung prüfen).'), 'warning'); return false; }
       var hasContent = app.elements().length > 0;
       var sc = templateScale(src, app.doc);
-      var sizeNote = sc.G === 1 && sc.dx === 0 && sc.dy === 0 ? null : 'Die Vorlage ist ' + t.size + ', deine Seite ' + D.round(app.doc.width, 1) + ' × ' + D.round(app.doc.height, 1) + ' ' + D.unitLabel(app.doc.unit) + ': sie wird passend skaliert und mittig platziert.';
-      var pageNote = src.pages.length > 1 ? 'Die Vorlage hat ' + src.pages.length + ' Seiten. „Als neue Seite hinzufügen“ fügt alle ein, „Aktuelle Seite ersetzen“ nimmt nur die erste.' : null;
+      var sizeNote = sc.G === 1 && sc.dx === 0 && sc.dy === 0 ? null : say('Die Vorlage ist {0}, deine Seite {1} × {2} {3}: sie wird passend skaliert und mittig platziert.', t.size, D.round(app.doc.width, 1), D.round(app.doc.height, 1), D.unitLabel(app.doc.unit));
+      var pageNote = src.pages.length > 1 ? say('Die Vorlage hat {0} Seiten. „Als neue Seite hinzufügen“ fügt alle ein, „Aktuelle Seite ersetzen“ nimmt nur die erste.', src.pages.length) : null;
       return D.dialog.show({
-        title: 'Vorlage „' + t.name + '“', icon: 'layout-template', size: 'lg', className: 'dt-tpldlg',
+        title: say('Vorlage „{0}“', t.name), icon: 'layout-template', size: 'lg', className: 'dt-tpldlg',
         body: function (body) {
           var box = D.el('div', { class: 'dt-tpldlg__preview' });
           body.appendChild(box);
           drawPreview(box, t, 'page');
           var text = D.el('div', { class: 'dt-tpldlg__text' });
-          text.appendChild(D.el('p', { text: 'Wie möchtest du die Vorlage verwenden?' }));
+          text.appendChild(D.el('p', { text: say('Wie möchtest du die Vorlage verwenden?') }));
           if (sizeNote) { text.appendChild(D.el('p', { class: 'mat-muted', text: sizeNote })); }
           if (pageNote) { text.appendChild(D.el('p', { class: 'mat-muted', text: pageNote })); }
-          if (hasContent) { text.appendChild(D.el('p', { class: 'mat-muted', text: '„Aktuelle Seite ersetzen“ löscht den Inhalt dieser Seite (mit Rückgängig holst du ihn zurück).' })); }
+          if (hasContent) { text.appendChild(D.el('p', { class: 'mat-muted', text: say('„Aktuelle Seite ersetzen“ löscht den Inhalt dieser Seite (mit Rückgängig holst du ihn zurück).') })); }
           body.appendChild(text);
           body.classList.add('dt-tpldlg__body');
         },
         buttons: [
-          { label: 'Als neue Seite hinzufügen', kind: 'primary', value: 'add' },
-          { label: 'Aktuelle Seite ersetzen', kind: 'secondary', value: 'replace' },
-          { label: 'Abbrechen', kind: 'secondary', value: 'cancel', spacer: true },
+          { label: say('Als neue Seite hinzufügen'), kind: 'primary', value: 'add' },
+          { label: say('Aktuelle Seite ersetzen'), kind: 'secondary', value: 'replace' },
+          { label: say('Abbrechen'), kind: 'secondary', value: 'cancel', spacer: true },
         ],
       }).then(function (v) { if (v === 'add' || v === 'replace') { return applyTemplate(t, v); } return false; });
     });
@@ -232,15 +232,15 @@
   // ---------------------------------------------------------------------------------------- the panel
 
   D.panels.register({
-    id: 'templates', title: 'Vorlagen', label: 'Vorlagen', icon: 'layout-template', order: 10,
+    id: 'templates', title: say('Vorlagen'), label: say('Vorlagen'), icon: 'layout-template', order: 10,
     build: function (host, api) {
       app = api.app;
       var state = { q: '', occasion: '' };
-      var search = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: 'Vorlagen suchen', 'aria-label': 'Vorlagen suchen', autocomplete: 'off' });
-      var occasionSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': 'Anlass', 'data-filter': 'occasion' });
-      var formatSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': 'Format', 'data-filter': 'format' });
+      var search = D.el('input', { type: 'search', class: 'mat-input dt-psearch', placeholder: say('Vorlagen suchen'), 'aria-label': say('Vorlagen suchen'), autocomplete: 'off' });
+      var occasionSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': say('Anlass'), 'data-filter': 'occasion' });
+      var formatSelect = D.el('select', { class: 'mat-select dt-tplfilter', 'aria-label': say('Format'), 'data-filter': 'format' });
       var filters = D.el('div', { class: 'dt-tplfilters' }, [occasionSelect, formatSelect]);
-      var empty = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-tplstart', 'data-start-empty': '', hidden: true }, [D.icon('file-plus'), D.el('span', { text: 'Leer beginnen' })]);
+      var empty = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary dt-tplstart', 'data-start-empty': '', hidden: true }, [D.icon('file-plus'), D.el('span', { text: say('Leer beginnen') })]);
       empty.addEventListener('click', beginEmpty);
       host.appendChild(empty);
       host.appendChild(D.el('div', { class: 'dt-pbar' }, [search, filters]));
@@ -259,13 +259,13 @@
         });
         filters.hidden = !occasions.length && !formats.length;
         D.empty(occasionSelect);
-        occasionSelect.appendChild(D.el('option', { value: '', text: 'Alle Anlässe' }));
-        occasions.forEach(function (o) { occasionSelect.appendChild(D.el('option', { value: o, text: o })); });
+        occasionSelect.appendChild(D.el('option', { value: '', text: say('Alle Anlässe') }));
+        occasions.forEach(function (o) { occasionSelect.appendChild(D.el('option', { value: o, text: say(o) })); });
         occasionSelect.value = state.occasion;
         D.empty(formatSelect);
-        formatSelect.appendChild(D.el('option', { value: '', text: 'Alle Formate' }));
-        formatSelect.appendChild(D.el('option', { value: '@page', text: 'Passend zur Seite' }));
-        formats.forEach(function (f) { formatSelect.appendChild(D.el('option', { value: f.key, text: f.name })); });
+        formatSelect.appendChild(D.el('option', { value: '', text: say('Alle Formate') }));
+        formatSelect.appendChild(D.el('option', { value: '@page', text: say('Passend zur Seite') }));
+        formats.forEach(function (f) { formatSelect.appendChild(D.el('option', { value: f.key, text: say(f.name) })); });
       };
 
       var pageKey = function () { return [app.doc.unit, app.doc.width, app.doc.height, app.doc.fold || 'none'].join('|'); };
@@ -288,7 +288,7 @@
         var meta = D.el('span', { class: 'dt-tpl__meta' });
         var thumbHost = D.el('span', { class: 'dt-tpl__frame' });
         var item = D.el('button', { type: 'button', class: 'dt-tpl__item', disabled: !app.editable() }, [thumbHost, name, meta]);
-        var dots = variants.length > 1 ? D.el('span', { class: 'dt-tpl__dots', role: 'group', 'aria-label': 'Varianten' }) : null;
+        var dots = variants.length > 1 ? D.el('span', { class: 'dt-tpl__dots', role: 'group', 'aria-label': say('Varianten') }) : null;
         var wrap = D.el('div', { class: 'dt-tpl__cell', 'data-family': variants[0].family || '' }, dots ? [item, dots] : [item]);
         var makeBox = function (t) {
           var box = D.el('span', { class: 'dt-tpl__thumb', 'data-dt-preview': String(t.id) });
@@ -303,15 +303,15 @@
           if (!boxes[t.id]) { boxes[t.id] = makeBox(t); thumbHost.appendChild(boxes[t.id]); }
           Object.keys(boxes).forEach(function (k) { boxes[k].hidden = Number(k) !== t.id; });
           item.setAttribute('data-template', String(t.id));
-          item.setAttribute('title', t.name + ' (' + t.size + ')' + (variants.length > 1 ? ', ' + variants.length + ' Varianten' : ''));
+          item.setAttribute('title', t.name + ' (' + t.size + ')' + (variants.length > 1 ? say(', {0} Varianten', variants.length) : ''));
           var single = style === 'variant' && t.variant;
           name.textContent = single ? t.variant : t.familyName || t.name;
-          meta.textContent = [single ? t.familyName : t.variant, sameFormat ? '' : t.formatName || t.size].filter(Boolean).join(' · ') || t.size;
+          meta.textContent = [single ? t.familyName : t.variant, sameFormat ? '' : say(t.formatName || t.size)].filter(Boolean).join(' · ') || t.size;
           if (dots) { Array.prototype.forEach.call(dots.children, function (d, k) { d.classList.toggle('is-active', k === i); d.setAttribute('aria-pressed', String(k === i)); }); }
         };
         if (dots) {
           variants.forEach(function (t, i) {
-            var d = D.el('button', { type: 'button', class: 'dt-tpl__dot', 'aria-label': t.variant || ('Variante ' + (i + 1)), title: t.variant || ('Variante ' + (i + 1)), 'aria-pressed': 'false', 'data-variant-id': String(t.id) });
+            var d = D.el('button', { type: 'button', class: 'dt-tpl__dot', 'aria-label': t.variant || (say('Variante {0}', i + 1)), title: t.variant || (say('Variante {0}', i + 1)), 'aria-pressed': 'false', 'data-variant-id': String(t.id) });
             d.addEventListener('click', function () { show(i); });
             d.addEventListener('mouseenter', function () { show(i); });
             dots.appendChild(d);
@@ -336,14 +336,14 @@
         waiting = [];
         D.empty(grid);
         var list = templates.list;
-        if (!list) { grid.appendChild(D.el('p', { class: 'dt-empty', text: 'Vorlagen werden geladen …' })); return; }
+        if (!list) { grid.appendChild(D.el('p', { class: 'dt-empty', text: say('Vorlagen werden geladen …') })); return; }
         var words = D.fold(state.q).split(/[ \t]+/).filter(Boolean);
         // nothing chosen: "Passend zur Seite", and all formats when none of the hits fits (the select always says which one it is)
         var format = chosenFormat === null ? '@page' : chosenFormat;
         var items = (format === '@page' ? fitting(list, app.doc) : list).filter(function (t) { return matches(t, words, format); });
         if (!items.length && chosenFormat === null) { format = ''; items = list.filter(function (t) { return matches(t, words, format); }); }
         formatSelect.value = format;
-        if (!items.length) { grid.appendChild(D.el('p', { class: 'dt-empty', text: templates.failed ? 'Die Vorlagen konnten nicht geladen werden.' : (words.length || state.occasion || format ? 'Nichts gefunden.' : 'Es gibt noch keine Vorlagen. Markiere ein Design in den Eigenschaften als Vorlage.') })); return; }
+        if (!items.length) { grid.appendChild(D.el('p', { class: 'dt-empty', text: templates.failed ? say('Die Vorlagen konnten nicht geladen werden.') : (words.length || state.occasion || format ? say('Nichts gefunden.') : say('Es gibt noch keine Vorlagen. Markiere ein Design in den Eigenschaften als Vorlage.')) })); return; }
         if ('IntersectionObserver' in window) {
           observer = new IntersectionObserver(function (entries) {
             entries.forEach(function (entry) { if (entry.isIntersecting) { observer.unobserve(entry.target); var t = entry.target._template; if (t) { queuePreview(entry.target, t); } } });
@@ -362,7 +362,7 @@
         var sameFormat = format === '@page' && items.every(function (t) { return sameSize(t, app.doc); });
         families.forEach(function (variants) { grid.appendChild(cell(variants, handful ? 'variant' : '', sameFormat)); });
         if (format === '@page' && chosenFormat === null) {
-          var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-tpl__all', 'data-all-formats': '' }, D.el('span', { text: 'Alle Formate zeigen' }));
+          var more = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-tpl__all', 'data-all-formats': '' }, D.el('span', { text: say('Alle Formate zeigen') }));
           more.addEventListener('click', function () { chosenFormat = ''; draw(); formatSelect.focus(); });
           grid.appendChild(more);
         }
