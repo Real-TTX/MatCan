@@ -101,6 +101,7 @@
   function openPage(id) {
     var d = def(id);
     if (!d) { return; }
+    if (D.native && D.native.page(d)) { return; }
     if (!state.stack.length) { state.stack = [state.id && !def(state.id).page ? state.id : 'elements']; }
     show(id);
     setOpen(true);

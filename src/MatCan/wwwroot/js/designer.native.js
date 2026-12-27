@@ -1,5 +1,5 @@
 /* MatCan editor, the last part: what the window of a program draws itself (docs/HOST.md). The program names those parts in DtHost.native; the page describes them and takes the orders.
-   In a browser there is no DtHost and nothing happens here. So far one part: the head (menu Datei, undo and redo, name, saving, the buttons at the right). */
+   In a browser there is no DtHost and nothing happens here. This file has the head (menu Datei, undo and redo, name, saving, the buttons at the right); the row of options is in designer.options.js. */
 (function () {
   'use strict';
 

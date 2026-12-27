@@ -6,10 +6,28 @@
   var D = window.DtDesigner;
   var ui = D.ui = {};
 
+  /**
+   * What a control is, said by the control itself: where the window of a program draws the toolbar, designer.options.js reads it from the elements (docs/HOST.md). { kind, ... as a field of a form in
+   * the contract, value() what stands in it, fill(value, moving) somebody has changed it }. In a browser nobody asks.
+   */
+  ui.tell = function (el, what) { el._ui = what; return el; };
+
+  /** Numbers and sliders: the end of a movement says the last value once more, which would be a step of the undo of its own. */
+  function filler(apply, commit) {
+    var seen = null;
+    return function (v, moving) {
+      if (v !== seen) { apply(v); }
+      seen = moving ? v : null;
+      if (!moving && commit) { commit(v); }
+    };
+  }
+
   /** A labelled control: <div class="dt-f"><label>…</label>control</div>. */
   ui.field = function (label, control, cls, forId) {
     if (label && control && !forId && !control.id && /^(INPUT|SELECT|TEXTAREA)$/.test(control.tagName)) { control.id = D.uid('dt-c'); }
-    return D.el('div', { class: 'dt-f' + (cls ? ' ' + cls : '') }, [label ? D.el('label', { class: 'dt-f__label', for: forId || (control && control.id) || null, text: label }) : null, control]);
+    var el = D.el('div', { class: 'dt-f' + (cls ? ' ' + cls : '') }, [label ? D.el('label', { class: 'dt-f__label', for: forId || (control && control.id) || null, text: label }) : null, control]);
+    el._label = label;
+    return el;
   };
 
   /** An icon button. options: cls, disabled, pressed (initial), keepEdit. */
@@ -68,6 +86,8 @@
     });
     input.addEventListener('blur', function () { var v = parse(); if (v !== null && o.onCommit) { o.onCommit(v); } if (v === null && o.value !== undefined) { show(o.get ? o.get() : o.value); } });
     var wrap = D.el('div', { class: 'dt-numwrap' }, [input, o.suffix ? D.el('span', { class: 'dt-numwrap__suffix', text: o.suffix }) : null]);
+    ui.tell(wrap, { kind: 'number', title: o.label, min: o.min, max: o.max, step: o.step || 1, digits: digits, unit: o.suffix || '', off: function () { return input.disabled; }, value: parse,
+      fill: filler(function (v) { show(v); if (o.onInput) { o.onInput(v); } }, o.onCommit) });
     return { el: wrap, input: input, set: function (v) { if (document.activeElement !== input) { show(v); } } };
   };
 
@@ -83,6 +103,8 @@
     };
     set(o.value);
     select.addEventListener('change', function () { o.onChange(select.value); });
+    ui.tell(select, { kind: 'list', title: o.label, options: o.items.map(function (it) { return { value: String(it[0]), text: it[1] }; }), off: function () { return select.disabled; }, value: function () { return select.value; },
+      fill: function (v) { set(v); o.onChange(select.value); } });
     return { el: select, select: select, set: function (v) { if (document.activeElement !== select) { set(v); } } };
   };
 
@@ -134,8 +156,10 @@
       group.appendChild(b);
       return b;
     });
-    var set = function (v) { buttons.forEach(function (b, i) { b.setAttribute('aria-pressed', String(o.options[i].value === v)); }); };
+    var now = o.value;
+    var set = function (v) { now = v; buttons.forEach(function (b, i) { b.setAttribute('aria-pressed', String(o.options[i].value === v)); }); };
     set(o.value);
+    ui.tell(group, { kind: 'choice', title: o.label, options: o.options.map(function (opt) { return { value: opt.value, text: opt.icon ? opt.title : opt.label, icon: opt.icon }; }), off: function () { return !!o.disabled; }, value: function () { return now; }, fill: o.onChange });
     return { el: group, set: set };
   };
 
@@ -145,6 +169,7 @@
     var lab = D.el('label', { class: 'mat-switch dt-switch' }, [input, D.el('span', { class: 'mat-switch__track' }), D.el('span', { text: o.label })]);
     input.checked = !!o.value;
     input.addEventListener('change', function () { o.onChange(input.checked); });
+    ui.tell(lab, { kind: 'toggle', label: o.label, off: function () { return input.disabled; }, value: function () { return input.checked; }, fill: function (v) { input.checked = !!v; o.onChange(input.checked); } });
     return { el: lab, set: function (v) { input.checked = !!v; } };
   };
 
@@ -192,6 +217,8 @@
       onInput: function (v) { range.value = String(v); o.onInput(v); }, onCommit: function (v) { range.value = String(v); o.onInput(v); } });
     range.addEventListener('input', function () { var v = Number(range.value); number.set(v); number.input.value = String(D.round(v, o.digits === undefined ? 0 : o.digits)).replace('.', DtText.point); o.onInput(v); });
     var el = D.el('div', { class: 'dt-slider' }, [range, D.el('div', { class: 'dt-slider__num' }, number.el)]);
+    ui.tell(el, { kind: 'slider', title: o.label, min: o.min, max: o.max, step: o.step || 1, digits: o.digits === undefined ? 0 : o.digits, unit: o.suffix || '', exact: true, off: function () { return range.disabled; }, value: function () { return Number(range.value); },
+      fill: filler(function (v) { range.value = String(v); number.set(v); o.onInput(v); }) });
     return { el: el, set: function (v) { if (document.activeElement !== range) { range.value = String(v); } number.set(v); } };
   };
 
@@ -218,6 +245,7 @@
       if (o.open) { o.open(); return; }
       D.colors.open(b, { title: o.label, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, allowGradient: o.allowGradient, onChange: function (v, final) { o.apply(v, final); set(); } });
     });
+    ui.tell(b, { kind: 'colour', title: o.label, colours: o, off: function () { return b.disabled; }, value: o.get, fill: function (v, moving) { o.apply(v, !moving); set(); } });
     return { el: b, set: set };
   };
 

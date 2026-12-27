@@ -222,10 +222,11 @@
   function toolbar(c) {
     var s = session;
     var out = [];
-    out.push(D.el('span', { class: 'dt-tb__title' }, [D.icon('crop'), D.el('span', { text: say('Zuschneiden') })]));
+    out.push(D.ui.tell(D.el('span', { class: 'dt-tb__title', 'data-tool': 'title' }, [D.icon('crop'), D.el('span', { text: say('Zuschneiden') })]), { kind: 'title' }));
     out.push('sep');
     var slider = D.ui.slider({ min: 100, max: MAX_ZOOM * 100, step: 1, value: zoomPercent(s), suffix: '%', label: say('Bild vergrößern'), onInput: function (v) { zoomTo(v / 100); } });
     var zoomBox = D.el('div', { class: 'dt-tb__zoom', role: 'group', 'aria-label': say('Bildausschnitt vergrößern') }, [D.icon('zoom-out'), slider.el, D.icon('zoom-in')]);
+    D.ui.tell(zoomBox, slider.el._ui);
     s.onChange = function () { slider.set(zoomPercent(s)); };
     out.push(zoomBox);
     out.push('sep');

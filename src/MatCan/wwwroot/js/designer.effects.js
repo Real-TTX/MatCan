@@ -45,6 +45,15 @@
 
   function pageColourOf(app) { var bg = app.page().background; return bg.color || '#ffffff'; }
 
+  /** "Aa" in the style of a preset on a plain ground: a little document for the engine. */
+  function sampleOf(app, key, family, weight) {
+    var sample = { id: 'p', type: 'text', text: 'Aa', x: 0, y: 4, w: 60, h: 26, fontFamily: family, fontSize: 40, fontWeight: Math.max(600, weight), color: '#111827', align: 'center', valign: 'middle', fit: 'none' };
+    Object.assign(sample, presetPatch({ unit: function () { return 'mm'; }, brand: app.brand }, key, Object.assign({}, sample), '#eef2f6'));
+    if (key === 'outline') { sample.outline.color = '#ffffff'; sample.color = '#111827'; sample.outline.width = 2; }
+    if (key === 'curved') { sample.text = 'Abc'; sample.fontSize = 36; sample.curve = 25; sample.y = 3; sample.h = 30; }
+    return { schema: 2, unit: 'mm', width: 60, height: 34, pages: [{ background: { color: '#eef2f6' }, elements: [sample] }] };
+  }
+
   // ================================================================================================ Effekte
 
   D.panels.register({
@@ -73,20 +82,15 @@
 
         // ---- presets
         var grid = D.el('div', { class: 'dt-fxpresets', role: 'group', 'aria-label': say('Voreinstellungen') });
+        D.ui.tell(grid, { kind: 'tiles', title: say('Voreinstellungen'), columns: 3, options: PRESETS.map(function (pr) { return { value: pr[0], text: pr[1], picture: 'effect:' + pr[0] + '|' + e.fontWeight + '|' + e.fontFamily }; }),
+          off: function () { return off; }, value: function () { return which(first() || e, pageColour); }, fill: function (v) { var b = D.$('[data-fx="' + v + '"]', grid); if (b) { b.click(); } } });
         PRESETS.forEach(function (pr) {
           var thumb = D.el('span', { class: 'dt-fxpreset__thumb' });
           var b = D.el('button', { type: 'button', class: 'dt-fxpreset', 'data-fx': pr[0], 'aria-pressed': String(current === pr[0]), title: pr[1], 'aria-label': say('Effekt {0}', pr[1]), disabled: off }, [thumb, D.el('span', { class: 'dt-fxpreset__label', text: pr[1] })]);
           b.addEventListener('click', function () { set(function (el) { return presetPatch(app, pr[0], el, pageColour); }); draw(); });
           grid.appendChild(b);
-          // the preview: "Aa" in the style of the preset on a plain ground, drawn by the engine
-          var sample = Object.assign({ id: 'p', type: 'text', text: 'Aa', x: 0, y: 4, w: 60, h: 26, fontFamily: e.fontFamily, fontSize: 40, fontWeight: Math.max(600, e.fontWeight), color: '#111827', align: 'center', valign: 'middle', fit: 'none' });
-          var fake = Object.assign({}, sample, { fontSize: 40 });
-          var patch = presetPatch({ unit: function () { return 'mm'; }, brand: app.brand }, pr[0], fake, '#eef2f6');
-          Object.assign(sample, patch);
-          if (pr[0] === 'outline') { sample.outline.color = '#ffffff'; sample.color = '#111827'; sample.outline.width = 2; }
-          if (pr[0] === 'curved') { sample.text = 'Abc'; sample.fontSize = 36; sample.curve = 25; sample.y = 3; sample.h = 30; }
-          var doc = { schema: 2, unit: 'mm', width: 60, height: 34, pages: [{ background: { color: '#eef2f6' }, elements: [sample] }] };
-          window.DtEngine.render(doc, null, { mode: 'output', fonts: app.fonts, idPrefix: 'fx' + pr[0] }).then(function (svg) { svg.removeAttribute('width'); svg.removeAttribute('height'); thumb.appendChild(svg); }, function () { thumb.textContent = 'Aa'; });
+          if (D.native) { return; }     // the window asks for the picture it needs
+          window.DtEngine.render(sampleOf(app, pr[0], e.fontFamily, e.fontWeight), null, { mode: 'output', fonts: app.fonts, idPrefix: 'fx' + pr[0] }).then(function (svg) { svg.removeAttribute('width'); svg.removeAttribute('height'); thumb.appendChild(svg); }, function () { thumb.textContent = 'Aa'; });
         });
         body.appendChild(D.ui.section(say('Voreinstellungen'), [grid]));
 
@@ -215,5 +219,5 @@
     },
   });
 
-  D.effects = { presetPatch: presetPatch, which: which };
+  D.effects = { presetPatch: presetPatch, which: which, sample: sampleOf };
 })();

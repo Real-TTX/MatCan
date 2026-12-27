@@ -252,6 +252,7 @@ html.dt-designer-page, .dt-designer-body { height: 100%; margin: 0; overflow: hi
 .dt-colorpop__body .dt-colorpop__title:first-child { margin-top: 0; }
 
 /* ---- Contextual toolbar ---- */
+.dt-ds.is-row-away .dt-ctx { display: none; }     /* the window of a program draws it: designer.options.js */
 .dt-ctx { flex: none; position: relative; height: var(--dt-ctx-h); background: var(--mat-surface); border-bottom: 1px solid var(--mat-border); z-index: 8; }
 /* the row holds what fits (the script moves the rest behind "Mehr"), so nothing is cut and nothing scrolls sideways; only a phone swipes the row */
 .dt-ctx__inner { display: flex; align-items: center; gap: 2px; height: 100%; padding: 0 var(--mat-space-3); overflow: hidden; }

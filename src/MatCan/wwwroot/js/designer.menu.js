@@ -36,6 +36,7 @@
   }
 
   function closeMenu(restoreFocus) {
+    if (D.native) { D.native.closeMenu(); }
     if (!openMenus.length) { return; }
     closeFrom(0);
     var s = menuState;
@@ -172,6 +173,7 @@
     var o = options || {};
     closeMenu(false);
     D.popover.close();
+    if (D.native && D.native.draws(o.anchor)) { return D.native.menu(items, o.anchor); }
     var root = buildMenu(items, 0, null);
     document.body.appendChild(root);
     openMenus.push({ el: root, parentItem: null });
@@ -230,11 +232,13 @@
       if (edit && edit.focus && !openPopover && (!at || at === document.body || at === p.anchor)) { edit.focus(); }
     }, 0);
     if (p.onClose) { p.onClose(); }
+    if (D.native) { D.native.closed(p.el); }
   }
 
   /**
    * A panel next to `anchor`. build(el, api) fills it (api.close(), api.reposition()). options: title (aria label), width (px), align ('start' | 'center' | 'end'), onClose, keepEdit (a text
-   * that is being edited keeps its focus: no focus change when the panel is clicked). A second open on the same anchor closes it (toggle). On phones CSS makes it a bottom sheet.
+   * that is being edited keeps its focus: no focus change when the panel is clicked), inPage (the window of a program does not draw it). A second open on the same anchor closes it (toggle). On phones
+   * CSS makes it a bottom sheet. What hangs on a toolbar the window draws is built all the same and only not shown: the window reads it from the elements (designer.options.js).
    */
   function popoverOpen(anchor, build, options) {
     var o = options || {};
@@ -243,13 +247,16 @@
     D.menu.close();
     var el = D.el('div', { class: 'dt-popover' + (o.className ? ' ' + o.className : ''), role: 'dialog', 'aria-label': o.title || say('Optionen'), 'data-keep-edit': o.keepEdit === false ? null : '' });
     if (o.width) { el.style.setProperty('--dt-pop-w', o.width + 'px'); }
+    var isAway = !!D.native && !o.inPage && D.native.draws(anchor);
+    el.hidden = isAway;
     var api = {
       el: el,
       close: function (restore) { if (openPopover && openPopover.el === el) { closePopover(restore !== false); } },
       reposition: function () { position(); },
     };
     var position = function () {
-      var r = anchor.getBoundingClientRect();
+      if (isAway) { return; }
+      var r = (D.native && D.native.placeOf(anchor)) || anchor.getBoundingClientRect();
       el.style.setProperty('left', '0px');
       el.style.setProperty('top', '0px');
       var w = el.offsetWidth;
@@ -290,10 +297,11 @@
     if (touch && o.keepEdit !== false && D.app.editing && D.app.editing.pause) { D.app.editing.pause(); }     // the keyboard would lie over the panel
     var first = D.$('input:not([type=hidden]), [data-autofocus]', el);
     if (first && o.focus !== false && !touch) { first.focus({ preventScroll: true }); }
+    if (isAway) { D.native.popover(el, anchor, o); }
     return api;
   }
 
-  D.popover = { open: popoverOpen, close: function (restore) { closePopover(!!restore); }, isOpen: function () { return !!openPopover; }, element: function () { return openPopover ? openPopover.el : null; } };
+  D.popover = { open: popoverOpen, close: function (restore) { closePopover(!!restore); }, isOpen: function () { return !!openPopover; }, anchor: function () { return openPopover ? openPopover.anchor : null; }, element: function () { return openPopover ? openPopover.el : null; } };
 
   // ================================================================================================ dialogs
 

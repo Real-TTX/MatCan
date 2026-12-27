@@ -56,7 +56,8 @@ a 44 px hit area. A person with View only (`canEdit=false`) gets the same page w
 | `designer.share.js` | `D.share` (P3): the top bar's **Teilen** button (`DtShare.open`) or **Kopie erstellen** for read-only people (`DtMove.pick`, else a plain area select, `POST /api/items/copy`), the avatars of the people with access (max 4 + "+N") and **presence**: `POST /api/designs/{id}/presence` every 15 s while visible, `{ leave: true }` on `pagehide`; a dot on the avatar of everybody who has the design open, the toast "Anna bearbeitet dieses Design gerade.". `D.share.beat()` for the checks. |
 | `designer.shortcuts.js` | Keyboard, clipboard events (copy/cut), the Tastenkürzel dialog. **K** opens the composer of the comments (C adds a circle). |
 | `designer.js` | Boot: loads design, fonts, assets, brand, formats; starts the modules in order; top bar; phone tab bar. |
-| `designer.native.js` | Only in the window of a program: describes the parts the program draws itself (so far the head) and takes its orders (`docs/HOST.md`). |
+| `designer.native.js` | Only in the window of a program: describes the head, which the program draws itself, and takes its orders (`docs/HOST.md`). |
+| `designer.options.js` | The same for the toolbar with its popovers and menus (`D.native`): they are built as always, only hidden, and read from the elements. A control made by hand says what it is with `D.ui.tell(el, …)`. |
 | `dt-media.js` + `css/dt-media.css` | The media browser `window.DtMedia.pick(options, callback(key, asset))`, standalone (also used by `/Brand`, the data list grid and the single print). Five library tabs (Uploads, Flaggen, Siegel, Logos, Alle) and one tab per catalogue (plan 5, see below). |
 
 ## State and commands (`D.createApp`, `D.app`)

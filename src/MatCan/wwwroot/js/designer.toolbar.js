@@ -130,6 +130,7 @@
       };
       sync();
       c.refresh(sync);
+      D.ui.tell(b, { kind: 'colour', value: o.get, glyph: o.glyph || null });
       b.addEventListener('click', function () {
         var anchor = leaveMore(b, false);
         if (o.open) { o.open(anchor); return; }
@@ -148,7 +149,7 @@
         if (picker && D.popover.element() === picker) { D.popover.close(); }   // from the colour a press on "Rand" leads back to the width, it does not just close
         picker = null;
         D.popover.open(anchor, function (el) {
-          var colour = D.ui.colour({ label: o.colourLabel, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, open: function () {
+          var colour = D.ui.colour({ label: o.colourLabel, get: o.get, apply: o.apply, allowNone: o.allowNone, noneLabel: o.noneLabel, open: function () {
             D.popover.close();
             D.colors.open(anchor, { title: o.colourLabel, get: o.get, allowNone: o.allowNone, noneLabel: o.noneLabel, onChange: o.apply });
             picker = D.popover.element();
@@ -309,6 +310,17 @@
         });
       }
       draw();
+      // the window has a search of its own
+      D.ui.tell(search, { kind: 'none' });
+      D.ui.tell(list, { kind: 'pick', title: say('Schriften'), placeholder: say('Schrift suchen'), value: current, fill: applyFamily, options: function () {
+        var group = '';
+        return D.$$('.dt-fontlist__head, .dt-fontlist__item', list).reduce(function (all, el) {
+          var family = el.getAttribute('data-family');
+          var note = D.$('.dt-fontlist__note', el);
+          if (family) { all.push({ value: family, text: family, group: group, detail: note ? note.textContent : null, picture: 'font:' + family }); } else { group = el.textContent; }
+          return all;
+        }, []);
+      } });
     }, { title: say('Schrift'), width: 300, keepEdit: false });
     if (opened) { showCurrent(); }
   }
@@ -360,6 +372,7 @@
     famBtn.insertBefore(famLabel, famBtn.firstChild);
     famBtn.setAttribute('aria-haspopup', 'dialog');
     var syncFam = function () { var e = c.first(); if (!e) { return; } famLabel.textContent = e.fontFamily; famLabel.className = 'dt-tb__fontname ' + D.fontClass(e.fontFamily); };
+    D.ui.tell(famBtn, { kind: 'font', value: function () { return c.first().fontFamily; }, picture: function () { return 'font:' + c.first().fontFamily; } });
     syncFam();
     c.refresh(syncFam);
     out.push(famBtn);
@@ -388,6 +401,7 @@
     var plus = D.ui.iconButton('plus', say('Schrift vergrößern'), function () { step(1); }, { cls: 'dt-tb dt-tb--sq', disabled: c.disabled });
     var sizeGroup = D.el('div', { class: 'dt-tb__size', role: 'group', 'aria-label': say('Schriftgröße') }, [minus, size.el, plus]);
     c.refresh(seenSize);
+    D.ui.tell(sizeGroup, Object.assign({}, size.el._ui, { kind: 'size', less: minus.title, more: plus.title, options: SIZES, value: function () { return parseFloat(size.input.value.replace(',', '.')) || 0; }, mixed: function () { return /\+$/.test(size.input.value); }, press: function (part) { step(part === 'less' ? -1 : 1); } }));
     out.push(sizeGroup);
 
     out.push(c.colourButton({ label: say('Textfarbe'), glyph: 'A', get: function () { return D.text.state(c.ids).color; }, apply: function (v, final) { D.text.setColour(c.ids, v, final); } }));
@@ -501,6 +515,14 @@
       thumb.addEventListener('click', function () { if (more.offsetWidth) { D.cmd.replaceImage(index); } else { menu(thumb); } });
       chips.appendChild(D.el('span', { class: 'dt-slot' }, [thumb, more]));
     });
+    D.ui.tell(chips, {
+      kind: 'slots', off: function () { return c.ro; },
+      slots: e0.items.map(function (item, index) {
+        var at = chips.children[index];
+        return { title: at.children[0].title, more: at.children[1].title, icon: item && item.asset ? null : item ? 'braces' : 'plus', picture: item && item.asset ? 'asset:' + item.asset : null, off: c.disabled };
+      }),
+      press: function (part) { var at = /^(\d+)(:menu)?$/.exec(part); if (!at || (c.disabled && !at[2])) { return; } if (at[2]) { D.menu.open(slotMenu(c, app.element(e0.id), Number(at[1])), { anchor: chips }); } else { D.cmd.replaceImage(Number(at[1])); } },
+    });
     out.push(chips);
     out.push(c.button({ icon: 'plus', label: say('Platz hinzufügen'), disabled: e0.items.length >= 12, onClick: function () { var list = app.element(e0.id).items.slice(); list.push(null); app.setProps([e0.id], { items: list }, { merge: false }); } }));
     out.push(c.popoverButton({
@@ -589,9 +611,11 @@
     input.addEventListener('input', function () { applyProps(c.ids, { value: input.value }, 'codevalue'); });
     input.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { input.blur(); } });
     c.refresh(function () { var e = c.first(); if (e && document.activeElement !== input && input.value !== e.value) { input.value = e.value; } });
+    D.ui.tell(input, { kind: 'input', placeholder: input.placeholder, most: input.maxLength, value: function () { return input.value; }, fill: function (v) { input.value = v; input.dispatchEvent(new Event('input')); } });
     out.push(input);
     var status = D.el('span', { class: 'dt-tb__status', role: 'status', 'data-tool': say('Meldung') });
     var sync = function () { var e = c.first(); var msg = e ? codeStatus(e) : ''; if (msg !== status.textContent) { status.textContent = msg; status.hidden = !msg; refit = true; } input.classList.toggle('is-invalid', !!msg); input.title = msg || ''; };
+    D.ui.tell(status, { kind: 'status' });
     status.hidden = true;
     sync();
     c.refresh(sync);
@@ -665,7 +689,7 @@
 
   builders.page = function (c) {
     var out = [];
-    if (c.ro) { out.push(D.el('span', { class: 'dt-tb__note', text: D.roText() })); return out; }
+    if (c.ro) { out.push(D.ui.tell(D.el('span', { class: 'dt-tb__note', 'data-tool': 'note', text: D.roText() }), { kind: 'note' })); return out; }
     pageBgButton = c.colourButton({ icon: 'palette', text: say('Hintergrund'), label: say('Hintergrundfarbe'), allowGradient: true, get: function () { var bg = app.page().background; return bg.gradient || bg.color; }, apply: function (v, final) {
       if (typeof v === 'string') { app.setBackground({ color: v, gradient: null }, { merge: final ? false : 'bgcolor' }); }
       else if (v && typeof v === 'object') { app.setBackground({ gradient: v }, { merge: final ? false : 'bggradient' }); }
@@ -841,6 +865,7 @@
 
   /** A button of "Mehr" was pressed. A switch (underlined) leaves the panel open: often a second one follows. Everything else closes it, and what opens now belongs to the button "Mehr". */
   function leaveMore(button, stay) {
+    if (D.native) { return button; }     // "Mehr" of the window closes by itself
     if (!more || !more.contains(button)) { return button; }
     if (stay) { return button; }
     closeMore(false);
@@ -945,6 +970,10 @@
     setOverride: function (fn) { override = fn || null; if (app && app.doc) { build(); } },
     openBackgroundColour: function () { if (pageBgButton && document.contains(pageBgButton)) { pageBgButton.click(); } else { app.select([]); setTimeout(function () { if (pageBgButton) { pageBgButton.click(); } }, 30); } },
     kindOf: kindOf,
+    keyOf: keyOf,
+    /** What stands where, for a window that draws the toolbar itself (designer.options.js). */
+    parts: function () { return parts && { kind: ctx.kind, mode: !!override, bar: parts.bar, leave: parts.leave, fixed: parts.fixed }; },
+    control: function (key) { return (parts ? parts.bar.concat(parts.fixed) : []).find(function (el) { return keyOf(el) === key; }) || null; },
     helpers: { applyProps: applyProps, textPatch: textPatch, opacityPopover: opacityPopover },
   };
 })();

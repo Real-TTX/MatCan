@@ -350,7 +350,7 @@
         search.addEventListener('input', function () { clearTimeout(timer); timer = setTimeout(function () { if (grid) { grid.setQuery(search.value); } scroll.scrollTop = 0; }, 120); });
         search.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { var first = D.$('.dt-icontile', scroll); if (first) { first.click(); } } });
         el._cleanup = function () { clearTimeout(timer); if (grid) { grid.destroy(); } };
-      }, { title: say('Icon wählen'), width: 340, keepEdit: false });
+      }, { title: say('Icon wählen'), width: 340, keepEdit: false, inPage: true });
     },
   };
 

@@ -64,6 +64,7 @@
     return D.popover.open(anchor, function (el, api) {
       el.classList.add('dt-colorpop');
       var current = o.value;
+      D.ui.tell(el, { kind: 'paint', title: o.title || say('Farbe'), colours: o, value: function () { return o.get ? o.get() : current; }, fill: function (v, moving) { current = v; if (o.onChange) { o.onChange(v, !moving); } } });
       var ctx = {
         app: app, allowNone: !!o.allowNone, close: api.close,
         value: function () { return o.get ? o.get() : current; },
@@ -147,5 +148,11 @@
 
   var tabs = [];
 
-  D.colors = { open: open, sections: sections, tabs: tabs, PALETTE: PALETTE, normHex: normHex };
+  /** The colours to choose from, by where they come from: [{ text, colors }]. */
+  function choices(app) {
+    return [{ text: say('Dokumentfarben'), colors: D.documentColours(app.doc).slice(0, 24) }, { text: say('Markenfarben'), colors: (app.brand && app.brand.colors) || [] }, { text: say('Standardfarben'), colors: PALETTE }]
+      .filter(function (set) { return set.colors.length; });
+  }
+
+  D.colors = { open: open, choices: choices, sections: sections, tabs: tabs, PALETTE: PALETTE, normHex: normHex };
 })();

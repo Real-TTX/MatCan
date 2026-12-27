@@ -13,8 +13,8 @@ window.DtHost = {
   version: 1,
   language: 'en',          // of the program; the page has 'de' and 'en', any other stays German
   locale: 'en-GB',         // for dates and numbers of the surface
-  native: ['head'],        // the parts the program draws itself
-  send(name, value) { },   // the page says something; of two under one name only the last one counts
+  native: ['head', 'options'],   // the parts the program draws itself
+  send(name, value) { },   // the page says something; of two under one name only the last one counts, but for pictures
   on(name, handler) { },   // the program says something
 };
 ```
@@ -55,6 +55,62 @@ Ids of the menu: `new`, `copy`, `size`, `download`, `print`, `pass` (the design 
 | --- | --- | --- |
 | `press` | `undo`, `redo`, `print`, `download`, `series`, `share`, `copy`, `people`, `file:<id>` | does it; the words of an open text field go into the document first |
 | `rename` | the new name | checks and saves it, then sends `head` |
+
+## The row of options
+
+`native` has `options`: the program draws the row between its title bar and the design (Position, Effekte, colours, fonts, cropping …), with everything that opens from it. The page hides its own row and sends `options` whenever something of it has changed, all of it at once:
+
+```js
+{
+  n: 17,                   // the last order that was carried out (below)
+  kind: 'text',            // page, text, image, strip, shape, line, icon, qr, barcode, group, multi
+  mode: false,             // true: only this counts now (cropping), nothing goes into "Mehr"
+  row: [control, null, …], // from left to right; null is a line between two groups
+  leave: ['Abstand', …],   // the keys of those that go into "Mehr" when the row is too narrow, the first one first; who is not named stays
+  rest: [control, …],      // always in "Mehr"
+  form: null,              // the flyout that is open
+  menu: null,              // the menu that is open
+}
+```
+
+A control: `{ key, kind, label, title, icon, word, text, opens, chevron, on, off, hidden, main, value … }`. `text` stands beside the icon on the row, `word` in "Mehr". `on` is `'true'`, `'false'`, `'mixed'` or null for one that cannot be on. A `key` is the name in the language of the page; it means something only to the page.
+
+| `kind` | What it is |
+| --- | --- |
+| `button` | an icon, or words |
+| `colour` | `value`: `'#1fb3d6'`, a gradient `{ angle, stops: [{ offset, color }] }` or null; `glyph`: a letter instead of the icon |
+| `font` | `value`: the family, `picture`: its name in its own letters |
+| `size` | the size of letters: `value`, `mixed` ("31+"), `options` (the usual ones), `less` and `more` (what the two buttons beside it are called) |
+| `slider` | `value`, `min`, `max`, `step`, `unit` |
+| `input` | a line of text: `value`, `placeholder`, `most` |
+| `slots` | the places of a strip of pictures: `slots: [{ title, more, icon, picture, off }]` |
+| `title`, `note`, `status` | `text`; a status is a warning |
+
+A form: `{ id, key, title, width, fields, values, hidden, off }`. It belongs to the control `key`; the same `id` with other fields is the same flyout. The fields are those of `MatField` in MatDesktop (repository `MatDesign`): `slider`, `number`, `choice`, `list`, `toggle`, `switch`, `colour`, `paint` (the same, open), `buttons`, `tiles`, `pick` (a long list with a search), `heading`, `hint`. `values` has what stands in them, `hidden` and `off` the keys of those that are not there or cannot be used.
+
+A menu: `{ id, key, items: [{ label, header, icon, checked, disabled, reason, danger, items }, null, …] }`.
+
+A kind the program does not know is left out by it. The page never leaves something out: what is new comes with a `label` and an `icon`, so a button can always be made of it.
+
+The program says `option` with one JSON object. Every order has a number `n` that grows by one; the page answers each with the next `options`. What it says with a smaller `n` is older than what somebody has done since, and the program does not show it.
+
+| `do` | With | The page |
+| --- | --- | --- |
+| `press` | `key`, `part` (of a size `less` or `more`, of a strip `2` or `2:menu`), `x` and `width` of the button | presses the control; a form or a menu may follow. What the page draws itself (the icons to choose from) opens at `x` |
+| `fill` | `form` (none for a control of the row), `key`, `value`, `moving` | sets the value; as long as it is `moving` it is one step of undo |
+| `choose` | `id` of the menu, `at`: `[2, 0]` is the first entry of the menu in the third | does it, the menu is gone |
+| `close` | `id` of a form or a menu | forgets it: the flyout was closed |
+| `take` | `form`, `key` of a colour with `takes` | takes the colour from the screen. It needs a press in the page, or a program that runs it as one |
+
+A form can also come without a press ("Hintergrundfarbe …" in the menu of the page), and it goes when somebody presses the page.
+
+### Pictures
+
+Options and slots may have a `picture`: a name such as `font:Inter`, `effect:shadow|700|Inter` or `asset:…`. The program says `picture` with the name when it needs it; the page answers with `picture`: `{ name, blob, scale, mask }`, a PNG with `scale` points for each px. Of a `mask` only the shape counts, the program gives it the colour of its text. Until it is there, and when it never comes, the words of the option stand there.
+
+### Adding a control
+
+Nothing has to be done for the program: a button made with `c.button`, a popover of `D.ui.*` and a menu of `D.menu.open` describe themselves (`js/designer.options.js` reads the elements). Something made by hand says what it is with `D.ui.tell(element, { kind, title, value(), fill(value, moving), … })`. `tests/e2e/options-check.js` presses every control of every kind and fails for one that is not in the description.
 
 ## What the program does with the page besides
 

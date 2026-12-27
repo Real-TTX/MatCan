@@ -49,6 +49,25 @@
     return svg;
   };
 
+  /** The same outline as the data of one path, for a window that draws it itself. */
+  D.glyphPath = function (kind) {
+    return (GLYPHS[kind] || GLYPHS.rect)().map(function (part) {
+      var a = part[1];
+      if (part[0] === 'path') { return a.d; }
+      if (part[0] === 'polygon') { return 'M' + a.points.split(' ').join('L') + 'Z'; }
+      if (part[0] === 'circle') { return 'M' + (a.cx - a.r) + ',' + a.cy + 'a' + a.r + ',' + a.r + ' 0 1 1 ' + 2 * a.r + ',0a' + a.r + ',' + a.r + ' 0 1 1 ' + -2 * a.r + ',0Z'; }
+      var r = a.rx || 0;
+      var corner = function (x, y) { return r ? 'a' + r + ',' + r + ' 0 0 1 ' + x * r + ',' + y * r : ''; };
+      return 'M' + (a.x + r) + ',' + a.y + 'h' + (a.width - 2 * r) + corner(1, 1) + 'v' + (a.height - 2 * r) + corner(-1, 1) + 'h' + (2 * r - a.width) + corner(-1, -1) + 'v' + (2 * r - a.height) + corner(1, -1) + 'Z';
+    }).join('');
+  };
+
+  /** A grid of outlines to choose from; `attribute` holds the name of each. */
+  function tellGrid(grid, buttons, kinds, attribute, value) {
+    D.ui.tell(grid, { kind: 'tiles', title: grid.getAttribute('aria-label'), columns: 4, options: kinds.map(function (k) { return { value: k[0], text: k[1], outline: D.glyphPath(k[0]) }; }), value: value,
+      fill: function (v) { var b = buttons.find(function (x) { return x.getAttribute(attribute) === v; }); if (b) { b.click(); } } });
+  }
+
   // ================================================================================================ masks, borders, corners (images and strips)
 
   var MASKS = [['none', say('Keine')], ['rounded', say('Abgerundet')], ['circle', say('Kreis')], ['heart', say('Herz')], ['star', say('Stern')], ['hexagon', say('Sechseck')], ['triangle', say('Dreieck')]];
@@ -75,6 +94,7 @@
         });
         var sync = function () { var v = read(); buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mask') === v)); }); };
         sync();
+        tellGrid(grid, buttons, MASKS, 'data-mask', read);
         el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: say('Form') }), grid]));
       },
     });
@@ -152,6 +172,7 @@
         starBox.hidden = !c.els.every(function (e) { return e.shape === 'star'; });
         var sync = function () { var k = kindOf(c.first()); buttons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-shape') === k)); }); };
         sync();
+        tellGrid(grid, buttons, SHAPE_KINDS, 'data-shape', function () { return kindOf(c.first()); });
         el.appendChild(D.el('div', { class: 'dt-pop' }, [D.el('h4', { class: 'dt-pop__title', text: say('Form') }), grid, starBox]));
       },
     });

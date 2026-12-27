@@ -194,9 +194,10 @@ The file browser is ONE control (`Pages/Shared/_Browser.cshtml` + `js/browser.js
 - `src/MatCan/MatPlatform` is a copy from MatDesign (version and hashes in `matplatform.version`), **only the sign-in of devices**: never edited there. `DeviceStore` keeps the devices (`UserDevice`), `/Account/Devices` shows them.
 - The window of a program has a session of its own (`UserSession.UserDeviceId`, `AppClaims.Device`; `Context.IsAppWindow()`): it opens the editor and nothing of the account or the administration (`AppWindow.IsClosed`). **A new page about the account or the administration belongs below `/Account`, `/Admin` or `/api/admin`, or into that list.**
 - `_Designer.cshtml` and `_Print.cshtml` load `/app/desktop.js` in such a window; this server has no such file, the program answers it. What the editor opens elsewhere (a page in a new tab, a download, `window.location`) has to keep working there: look at `MatCanDesktop` when the way out of the editor, saving or printing changes.
-- **The contract between the editor and such a program is `docs/HOST.md`** (language, words, the parts of the surface the program draws itself; `js/designer.native.js`): a change of it begins there, both sides only ever add.
+- **The contract between the editor and such a program is `docs/HOST.md`** (language, words, the parts of the surface the program draws itself; `js/designer.native.js`, `js/designer.options.js`): a change of it begins there, both sides only ever add.
 - **Texts of the editor**: `say('Deutscher Text {0}', wert)` (`js/dt-text.js`), the German text is the key, the English one belongs into `js/dt-text.en.js` in the same commit; a word of the web (upload, download) also into `js/dt-text.program.js`. Never compare with a translated text. `node tools/texts.js` and `EditorTextTests` find what is missing.
-- Tests: `Integration/DeviceTests`, `Web/EditorTextTests`.
+- **The toolbar, its popovers and its menus are described to the program** (`js/designer.options.js` reads them from the elements): what is not a plain button, a `D.ui.*` control or a `D.menu` says what it is with `D.ui.tell`. `options-check.js` fails for a control that is missing.
+- Tests: `Integration/DeviceTests`, `Web/EditorTextTests`, `tests/e2e/options-check.js`.
 
 ## Security review (P6): rules that hold
 
