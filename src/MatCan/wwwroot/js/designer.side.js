@@ -303,7 +303,7 @@
   }, true);
 
   /** Files dropped on the column: like those dropped on the box of the panel. */
-  host.on('files', function (files) { if (app.editable() && files.length) { D.io.takeFiles(files); } });
+  host.on('files', function (files) { if (D.dialogs && D.dialogs.takeFiles(files)) { return; } if (app.editable() && files.length) { D.io.takeFiles(files); } });
 
   // ================================================================================================ pictures of the tiles
 
@@ -320,6 +320,21 @@
     g.drawImage(img, 0, 0, c.width, c.height);
     return D.native.blobOf(c);
   }
+
+  D.native.boxed = boxed;
+
+  /** The picture at an address, once it is here. Not img.decode(): that waits for the next frame, and a page behind a window has few. */
+  function loaded(address, prepare) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image();
+      if (prepare) { prepare(img); }
+      img.onload = function () { resolve(img); };
+      img.onerror = function () { reject(new Error(address)); };
+      img.src = address;
+    });
+  }
+
+  D.native.loaded = loaded;
 
   function drawn(doc, options) {
     return window.DtEngine.rasterize(doc, null, Object.assign({ fonts: app.fonts, assetUrl: app.assetUrl, icon: D.icons.body, background: false, dpi: 300 }, options)).then(function (blob) { return { blob: blob, mask: false }; });
@@ -344,10 +359,8 @@
     var at = rest.indexOf(':');
     var key = rest.slice(at + 1);
     return queued(function () {
-      var img = new Image();
-      img.src = D.mediaUrls[key] || '/media/' + encodeURIComponent(key);
       // a drawing without a size of its own has none here either
-      return img.decode().then(function () { return boxed(img, img.naturalWidth || 100, img.naturalHeight || 100, Number(rest.slice(0, at))); }).then(function (blob) { return { blob: blob, mask: false }; });
+      return loaded(D.mediaUrls[key] || '/media/' + encodeURIComponent(key)).then(function (img) { return boxed(img, img.naturalWidth || 100, img.naturalHeight || 100, Number(rest.slice(0, at))); }).then(function (blob) { return { blob: blob, mask: false }; });
     });
   };
   PICTURES.kind = function (kind) {

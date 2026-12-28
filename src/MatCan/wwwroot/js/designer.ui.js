@@ -18,6 +18,9 @@
    */
   ui.tile = function (el, of, o) { return ui.tell(el, Object.assign({ kind: 'tile', of: of }, o)); };
 
+  /** Words that change while a dialog is open: a line of its own, whatever stands in it. key: what it is called in the window of a program. */
+  ui.note = function (el, key) { return ui.tell(el, { kind: 'note', title: key, value: function () { return el.textContent; } }); };
+
   /** The grid around them: o = { columns, look, turns }. */
   ui.tiles = function (el, o) { return ui.tell(el, Object.assign({ kind: 'tiles' }, o)); };
 

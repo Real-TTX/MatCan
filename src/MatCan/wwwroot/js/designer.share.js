@@ -115,7 +115,7 @@
       var select = D.el('select', { class: 'mat-select', id: 'dt-copy-space', 'aria-label': say('Wohin soll die Kopie?') });
       spaces.forEach(function (s) { select.appendChild(D.el('option', { value: String(s.id), text: s.name })); });
       return D.dialog.show({
-        title: say('Kopie erstellen'), icon: 'copy-plus', size: 'sm',
+        title: say('Kopie erstellen'), icon: 'copy-plus', size: 'sm', page: true,
         body: function (body) {
           body.appendChild(D.el('p', { class: 'mat-muted', text: say('Du darfst dieses Design nur ansehen. Die Kopie gehört dir und lässt sich bearbeiten. Wohin soll sie?') }));
           body.appendChild(D.ui.field(say('Bereich'), select));

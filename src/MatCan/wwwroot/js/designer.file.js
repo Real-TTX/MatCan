@@ -65,6 +65,11 @@
       });
       listbox.appendChild(row);
     });
+    D.ui.tell(listbox, {
+      kind: 'pick', title: say('Format'), label: say('Format'), placeholder: say('Format suchen'), options: list.filter(function (f) { return !f.custom; }).map(function (f) { return { value: f.key, text: say(f.title || f.name), detail: sizeText(f.width, f.height, f.unit), group: say(f.group || say('Weitere')), icon: String(f.icon || 'square').replace(/^dt:/, '') }; }),
+      value: function () { return state.key; }, fill: function (key) { var b = buttons.find(function (x) { return x.getAttribute('data-key') === key; }); if (b) { b.click(); } },
+    });
+    width.el._ui.pair = height.el._ui.pair = true;
     host.appendChild(listbox);
     host.appendChild(D.el('h4', { class: 'dt-fmtlist__group', text: say('Eigene Größe') }));
     host.appendChild(D.el('div', { class: 'dt-grid3' }, [D.ui.field(say('Breite'), width.el), D.ui.field(say('Höhe'), height.el), D.ui.field(say('Einheit'), unit.el)]));
@@ -91,7 +96,7 @@
           body.appendChild(D.el('p', { class: 'mat-muted', text: say('Jetzt: {0}. Wähle ein Format oder gib eine eigene Größe ein.', sizeText(doc.width, doc.height, doc.unit)) }));
           chooser = formatChooser(body, { key: match ? match.key : 'custom', width: doc.width, height: doc.height, unit: doc.unit }, list);
           scale = D.ui.switchBox({ label: say('Inhalt mitskalieren'), value: true, onChange: function () { } });
-          summary = D.el('p', { class: 'dt-hint' });
+          summary = D.ui.note(D.el('p', { class: 'dt-hint' }), 'summary');
           body.appendChild(D.el('div', { class: 'dt-resize__opts' }, [scale.el, summary]));
           var sync = function () {
             var v = chooser.value();
@@ -274,7 +279,8 @@
           refs.formats.appendChild(b);
         });
         preload();
-        refs.hint = D.el('p', { class: 'dt-hint dt-dl__hint' });
+        D.ui.tell(refs.formats, { kind: 'choice', title: say('Dateityp'), options: ['png', 'jpeg', 'pdf', 'svg'].map(function (f) { return { value: f, text: FORMAT_INFO[f].label, icon: f === 'pdf' ? 'file-text' : (f === 'svg' ? 'shapes' : 'file-image') }; }), value: function () { return opts.format; }, fill: function (v) { opts.format = v; preload(); sync(); } });
+        refs.hint = D.ui.note(D.el('p', { class: 'dt-hint dt-dl__hint' }), 'hint');
         body.appendChild(D.ui.field(say('Dateityp'), refs.formats));
         body.appendChild(refs.hint);
 
@@ -287,6 +293,7 @@
           b.addEventListener('click', function () { opts.pages = p[0]; sync(); });
           seg.appendChild(b);
         });
+        D.ui.tell(seg, { kind: 'choice', title: say('Seiten'), label: say('Seiten'), options: [['all', say('Alle Seiten ({0})', pages.length)], ['current', say('Diese Seite')], ['choice', say('Auswahl')]].map(function (p) { return { value: p[0], text: p[1] }; }), value: function () { return opts.pages; }, fill: function (v) { opts.pages = v; sync(); } });
         refs.pagesBox.appendChild(seg);
         body.appendChild(refs.pagesBox);
         refs.choiceBox = D.el('div', { class: 'dt-dl__choice', role: 'group', 'aria-label': say('Seiten auswählen') });
@@ -294,7 +301,8 @@
           var cb = D.el('input', { type: 'checkbox', 'data-page': i });
           cb.checked = opts.chosen[i];
           cb.addEventListener('change', function () { opts.chosen[i] = cb.checked; sync(); });
-          refs.choiceBox.appendChild(D.el('label', { class: 'dt-dl__page' }, [cb, D.el('span', { text: say('Seite {0}{1}', i + 1, p.name ? ' · ' + p.name : '') })]));
+          var name = say('Seite {0}{1}', i + 1, p.name ? ' · ' + p.name : '');
+          refs.choiceBox.appendChild(D.ui.tell(D.el('label', { class: 'dt-dl__page' }, [cb, D.el('span', { text: name })]), { kind: 'toggle', label: name, pair: true, value: function () { return cb.checked; }, fill: function (v) { cb.checked = opts.chosen[i] = !!v; sync(); } }));
         });
         body.appendChild(refs.choiceBox);
 
@@ -307,6 +315,7 @@
           b.addEventListener('click', function () { opts.sizeMode = m[0]; sync(); });
           sizeSeg.appendChild(b);
         });
+        D.ui.tell(sizeSeg, { kind: 'choice', title: say('Größe'), label: say('Größe'), options: [['scale', say('Faktor')], ['dpi', say('Auflösung (dpi)')]].map(function (m) { return { value: m[0], text: m[1] }; }), value: function () { return opts.sizeMode; }, fill: function (v) { opts.sizeMode = v; sync(); } });
         refs.sizeBox.appendChild(sizeSeg);
         refs.scaleRow = D.el('div', { class: 'mat-seg dt-seg dt-dl__scale', role: 'group', 'aria-label': say('Faktor') });
         [1, 2, 3, 4].forEach(function (s) {
@@ -314,9 +323,10 @@
           b.addEventListener('click', function () { opts.scale = s; sync(); });
           refs.scaleRow.appendChild(b);
         });
+        D.ui.tell(refs.scaleRow, { kind: 'choice', title: say('Faktor'), options: [1, 2, 3, 4].map(function (s) { return { value: String(s), text: '×' + s }; }), value: function () { return String(opts.scale); }, fill: function (v) { opts.scale = Number(v); sync(); } });
         var dpiNumber = D.ui.number({ value: opts.dpi, min: 72, max: 1200, step: 10, digits: 0, suffix: 'dpi', label: say('Auflösung in dpi'), onInput: function (v) { opts.dpi = Math.round(v); sync(); } });
         refs.dpiRow = D.el('div', { class: 'dt-dl__dpi' }, dpiNumber.el);
-        refs.pixels = D.el('p', { class: 'dt-hint dt-dl__pixels', role: 'status' });
+        refs.pixels = D.ui.note(D.el('p', { class: 'dt-hint dt-dl__pixels', role: 'status' }), 'pixels');
         refs.sizeBox.appendChild(refs.scaleRow);
         refs.sizeBox.appendChild(refs.dpiRow);
         refs.sizeBox.appendChild(refs.pixels);
@@ -327,7 +337,7 @@
         body.appendChild(refs.transparentBox);
         refs.bleedBox = D.ui.switchBox({ label: say('{0} mm Beschnitt mit Schnittmarken', BLEED_MM), value: false, onChange: function (v) { opts.bleed = v; } }).el;
         body.appendChild(refs.bleedBox);
-        refs.status = D.el('p', { class: 'dt-hint dt-dl__status', role: 'status', 'aria-live': 'polite', hidden: true });
+        refs.status = D.ui.note(D.el('p', { class: 'dt-hint dt-dl__status', role: 'status', 'aria-live': 'polite', hidden: true }), 'status');
         body.appendChild(refs.status);
         sync();
       },

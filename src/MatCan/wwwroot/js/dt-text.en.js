@@ -452,6 +452,7 @@ DtText.add('en', {
   'Hintergrundbild': 'Background picture',
   'Einpassen': 'Fit',
   'Falz (Klappkarte)': 'Fold (folded card)',
+  'Format suchen': 'Search formats',
   'Größe ändern': 'Change size',
   'Schrift': 'Font',
   'Schriftgröße': 'Font size',
@@ -1462,6 +1463,7 @@ DtText.add('en', {
 /* What the server writes into the page (Designer.cshtml, _RunBody.cshtml, the layouts). */
 DtText.add('en', {
   'OK': 'OK',
+  'Sicher?': 'Are you sure?',
   'Bitte bestätigen': 'Please confirm',
   'Eingabe': 'Input',
   'Bitte fülle dieses Feld aus.': 'Please fill in this field.',

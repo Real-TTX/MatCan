@@ -101,7 +101,7 @@
     kids.forEach(function (k) { read(k, out, at, root); });
   }
 
-  var FIELD = ['min', 'max', 'step', 'digits', 'unit', 'placeholder', 'most', 'columns', 'exact', 'options'];
+  var FIELD = ['groups', 'min', 'max', 'step', 'digits', 'unit', 'placeholder', 'most', 'columns', 'exact', 'options'];
 
   /** [{ ui, field, hidden }]: the field as the contract has it, and who does what is asked of it. A key is the name of the field, so it stays the same when others come and go. */
   function fields(root, title) {
@@ -113,7 +113,7 @@
       var name = ui.title || it.label || ui.kind;
       seen[name] = (seen[name] || 0) + 1;
       var field = { kind: ui.kind, key: name + (seen[name] > 1 ? ' ' + seen[name] : ''), label: it.label === title && list.length === 1 ? '' : it.label, title: name };
-      if (it.pair) { field.pair = true; }
+      if (it.pair || ui.pair) { field.pair = true; }
       FIELD.forEach(function (p) { if (ui[p] !== undefined) { field[p] = call(ui[p]); } });
       if (field.min === undefined && ui.kind === 'number') { field.min = -100000; }
       if (field.max === undefined && ui.kind === 'number') { field.max = 100000; }
@@ -161,7 +161,7 @@
     return items.map(function (it) {
       if (it.type === 'separator') { return null; }
       return {
-        label: it.label, header: it.type === 'header', icon: it.icon || null, checked: !!it.checked, disabled: !!it.disabled, reason: typeof it.disabled === 'string' ? it.disabled : it.title || null, danger: !!it.danger,
+        label: it.label, header: it.type === 'header', icon: it.icon || null, checked: !!it.checked, disabled: !!it.disabled, reason: typeof it.disabled === 'string' ? it.disabled : it.title || null, danger: !!it.danger, shortcut: it.shortcut || null,
         items: it.submenu ? entries(shown(it.submenu)) : null,
       };
     });
@@ -364,7 +364,7 @@
     return new Promise(function (resolve, reject) {
       if (!waiting.length || performance.now() - askedAt > 60) { waiting.push([]); }
       askedAt = performance.now();
-      waiting[waiting.length - 1].push(function () { return make().then(resolve, reject); });
+      waiting[waiting.length - 1].push(function () { return Promise.resolve().then(make).then(resolve, reject); });
       pump();
     });
   }

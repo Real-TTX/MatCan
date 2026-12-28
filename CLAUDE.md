@@ -199,7 +199,8 @@ The file browser is ONE control (`Pages/Shared/_Browser.cshtml` + `js/browser.js
 - **The toolbar, its popovers and its menus are described to the program** (`js/designer.options.js` reads them from the elements): what is not a plain button, a `D.ui.*` control or a `D.menu` says what it is with `D.ui.tell`. `options-check.js` fails for a control that is missing.
 - **So are the areas at the left and their panels** (`js/designer.side.js`): a tile says what it shows with `D.ui.tile`, its grid with `D.ui.tiles`, a long one ends with `D.ui.pager`; headings, hints and buttons are read as they are. A panel nobody can draw from that stands in `PAGES` there. `side-check.js` compares both.
 - **The bottom bar is described by `js/designer.foot.js`.** What changes there without an event of `pages`, `page` or `zoom` calls `D.foot.tell()`.
-- Tests: `Integration/DeviceTests`, `Web/EditorTextTests`, `tests/e2e/options-check.js`, `side-check.js` and `foot-check.js`.
+- **Dialogs, questions, the context menu and the browser of the pictures are described by `js/designer.dialogs.js`**, the bar above a print by `js/output.native.js`. A dialog made with `D.dialog.show` out of `D.ui.*` needs nothing more, words that change are a `D.ui.note`; one nobody can draw from that says `page: true`. A script of the editor's list goes into the lists of the program too when a page of the program loads it (`EditorPages` in `MatCanDesktop`).
+- Tests: `Integration/DeviceTests`, `Web/EditorTextTests`, `tests/e2e/options-check.js`, `side-check.js`, `foot-check.js` and `dialogs-check.js`.
 
 ## Security review (P6): rules that hold
 

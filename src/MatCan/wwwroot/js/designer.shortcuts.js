@@ -36,6 +36,7 @@
     return D.dialog.show({
       title: say('Tastenkürzel'), icon: 'keyboard', size: 'lg', className: 'dt-keysdlg',
       body: function (body) {
+        D.ui.tell(body, { kind: 'keys', title: say('Tastenkürzel'), groups: LIST.map(function (g) { return { text: g[0], rows: g[1].map(function (r) { return { text: r[1], keys: r[0].replace('  oder  ', '  ' + say('oder') + '  ') }; }) }; }) });
         LIST.forEach(function (group) {
           var dl = D.el('dl', { class: 'dt-keys' });
           group[1].forEach(function (row) {

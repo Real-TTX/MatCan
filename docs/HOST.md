@@ -13,7 +13,7 @@ window.DtHost = {
   version: 1,
   language: 'en',          // of the program; the page has 'de' and 'en', any other stays German
   locale: 'en-GB',         // for dates and numbers of the surface
-  native: ['head', 'options', 'side', 'foot'],   // the parts the program draws itself
+  native: ['head', 'options', 'side', 'foot', 'dialogs', 'print'],   // the parts the program draws itself
   send(name, value) { },   // the page says something; of two under one name only the last one counts, but for pictures
   on(name, handler) { },   // the program says something
 };
@@ -88,7 +88,7 @@ A control: `{ key, kind, label, title, icon, word, text, opens, chevron, on, off
 
 A form: `{ id, key, title, width, fields, values, hidden, off }`. It belongs to the control `key`; the same `id` with other fields is the same flyout. The fields are those of `MatField` in MatDesktop (repository `MatDesign`): `slider`, `number`, `choice`, `list`, `toggle`, `switch`, `colour`, `paint` (the same, open), `buttons`, `tiles`, `pick` (a long list with a search), `heading`, `hint`. `values` has what stands in them, `hidden` and `off` the keys of those that are not there or cannot be used.
 
-A menu: `{ id, key, items: [{ label, header, icon, checked, disabled, reason, danger, items }, null, …] }`.
+A menu: `{ id, key, items: [{ label, header, icon, checked, disabled, reason, danger, shortcut, items }, null, …] }`.
 
 A kind the program does not know is left out by it. The page never leaves something out: what is new comes with a `label` and an `icon`, so a button can always be made of it.
 
@@ -160,7 +160,7 @@ A block: `{ kind, key … }`. A `key` stays the same as long as it is the same t
 
 `centred` stands with what is in the middle of an empty area.
 
-A tile: `{ key, title, label, detail, picture, mask, icon, dark, ratio, height, off, busy, variants, current }`. `label` and `detail` stand below the picture. The `look` of the grid says how it is drawn: `paper` (a drawing on the light paper, `dark` on a dark one), `icon`, `media` (a file of the library), `template` (4 : 3), `combo` (as wide and high as `ratio` says), `row` (one below the other, the picture is a line of text `height` px large). `variants: [{ key, title, picture, dark, colours }]` are the same thing in other colours or shapes: with `turns` the dots below turn the tile, else they open all of them, each can be pressed and dragged.
+A tile: `{ key, title, label, detail, picture, mask, icon, dark, ratio, height, off, busy, variants, links, current, chosen }`. `chosen` is the one that stands there now. `label` and `detail` stand below the picture. The `look` of the grid says how it is drawn: `paper` (a drawing on the light paper, `dark` on a dark one), `icon`, `media` (a file of the library), `template` (4 : 3), `combo` (as wide and high as `ratio` says), `row` (one below the other, the picture is a line of text `height` px large). `variants: [{ key, title, picture, dark, colours }]` are the same thing in other colours or shapes: with `turns` the dots below turn the tile, else they open all of them, each can be pressed and dragged.
 
 A layer: `{ id, title, icon, depth, open, hidden, dim, locked, selected }`. `open` is null for one that is no group; what is in a group that is closed is not among the rows. `dim`: it is not seen, because it or a group around it is hidden.
 
@@ -223,6 +223,67 @@ The program says `foot` with one JSON object, with `n` as in the row:
 | `fit`, `snap`, `fold` | | fits the page into the view; turns the snapping, the strip on or off |
 
 `tests/e2e/foot-check.js` carries out all of them.
+
+## Dialogs, questions and menus
+
+`native` has `dialogs` (only together with `options`): what the page asks is a window of the program, and a menu that opens in the page (a right click on the design, "⋯" at an element) is a menu of the program. The page builds its dialogs as in a browser and does not show them. It sends `dialogs` whenever something of them has changed, all of it at once:
+
+```js
+{
+  n: 17,                   // the last order that was carried out, counted for itself
+  dialogs: [               // the first one is asked first, each one above the one before
+    {
+      id: 'd3', title: 'Größe ändern', icon: 'scaling',
+      form: { fields, values, hidden, off },   // as in the row
+      head: null, blocks: null,     // instead of a form: blocks as in the column; those of the head stay when the others scroll
+      status: null,                 // a line at its foot
+      problem: null,                // why something could not be done; gone with the next order
+      drops: false,                 // files can be dropped on it and pasted
+      buttons: [{ key, text, icon, look, off, aside }, …],   // look: main, danger or null; aside: at the other end
+    }, …
+  ],
+  menu: { id, x, y, items },        // x and y in px of the page; items as in the row; null: none is open
+}
+```
+
+When nothing but the number has changed it sends `{ n, same: true }`.
+
+The first button is the one that is meant; the program puts it where it has it. Every dialog can be left with Escape: `close`. An entry of a menu may have a `shortcut`, the keys as somebody reads them.
+
+Besides those of the row a form has the fields `note` (words that change: they are its value), `keys` (`groups: [{ text, rows: [{ text, keys }] }]`) and `picture` (its value is the name of a picture). An option of a `pick` may have a `group`, a `detail` and an `icon`. The tiles of the browser of the pictures may have `links: [{ key, text }]` below them instead of a `detail` (what a provider asks for): `press` with the key as `part`.
+
+The program says `dialog` with one JSON object, with `n` as in the row:
+
+| `do` | With | The page |
+| --- | --- | --- |
+| `press` | `id`, `key` of a button; of a block also `part` and `item` | does what a press does; the dialog may stay |
+| `fill` | `id`, `key`, `value`, `moving` | sets a field, or a block |
+| `more` | `id`, `key` | gets more tiles |
+| `close` | `id` of a dialog or the menu | the dialog is answered with no; the menu is gone |
+| `choose` | `id` of the menu, `at` | as in the row |
+
+`files` comes with a list of `File` while a dialog with `drops` is open: they were dropped or pasted there.
+
+While something is open here `off` is true in the column and the foot. What nobody can draw from a description stays a dialog of the page: `D.dialog.show({ page: true })`, sharing, the font catalogue, the pictures and instructions of the KI. It is not in the list, and it can lie below one that is.
+
+**Another dialog:** made with `D.dialog.show` out of `D.ui.*`, headings and hints it describes itself. Words that change are a `D.ui.note`. A question is `MatUi.confirm`. `tests/e2e/dialogs-check.js` compares what is described with what is there.
+
+## The view of a print
+
+`native` has `print`: the program draws the bar above the sheets (`_Print.cshtml`, `js/output.js`). The page hides its bar and its messages and sends `print`:
+
+```js
+{
+  n: 17, state: 'rendering',        // loading, rendering, ready, error
+  title: 'Sommerfest', meta: '2 Seiten · 210 × 148 mm',
+  status: 'Bereit', progress: 0.4,  // null: nothing is under way
+  warnings: null,                   // { title, lines }
+  error: null,                      // why there is nothing to see
+  buttons: [{ key, text, icon, main, off }, …],   // print, pdf, download
+}
+```
+
+The program says `print` with `{ n, do: 'press', key }`. The way back is the one of its title bar, as before.
 
 ## What the program does with the page besides
 

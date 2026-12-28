@@ -37,6 +37,7 @@
 
   function closeMenu(restoreFocus) {
     if (D.native) { D.native.closeMenu(); }
+    if (D.dialogs) { D.dialogs.closeMenu(); }
     if (!openMenus.length) { return; }
     closeFrom(0);
     var s = menuState;
@@ -174,6 +175,7 @@
     closeMenu(false);
     D.popover.close();
     if (D.native && D.native.draws(o.anchor)) { return D.native.menu(items, o.anchor); }
+    if (D.dialogs) { return D.dialogs.menu(items, o); }
     var root = buildMenu(items, 0, null);
     document.body.appendChild(root);
     openMenus.push({ el: root, parentItem: null });
@@ -307,7 +309,7 @@
 
   /**
    * A dialog. options: title, icon, size ('sm' | 'lg' | 'xl' | ''), className, body(bodyEl, api), buttons: [{ label, kind: 'primary'|'secondary'|'danger', value, keepOpen, onClick(api), disabled, icon }],
-   * spacer: put the first button after a spacer index (destructive actions last), onOpen(api). api: { dialog, body, foot, close(value), button(value) }.
+   * spacer: put the first button after a spacer index (destructive actions last), onOpen(api), page: the page draws it also in the window of a program (designer.dialogs.js). api: { dialog, body, foot, close(value), button(value) }.
    * Resolves with the value of the button (or 'cancel' for X, Escape, the backdrop).
    */
   D.dialog = {
@@ -350,6 +352,7 @@
           setTimeout(function () { dlg.remove(); }, 0);
         });
         if (o.body) { o.body(body, api); }
+        if (D.dialogs && !o.page) { D.dialogs.add(dlg, D.dialogs.shown(o, body, foot)); }
         if (o.onOpen) { o.onOpen(api); }
         form.addEventListener('submit', function (ev) { ev.preventDefault(); var primary = D.$('.mat-btn--primary:not(:disabled)', foot); if (primary) { primary.click(); } });
         window.MatUi.dialog.open(dlg);

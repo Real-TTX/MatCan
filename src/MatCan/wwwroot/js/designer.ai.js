@@ -201,7 +201,7 @@
 
   function openPicture(name) {
     D.dialog.show({
-      title: say('Das hat die KI gesehen'), icon: 'eye', size: 'lg',
+      title: say('Das hat die KI gesehen'), icon: 'eye', size: 'lg', page: true,
       body: function (body) { body.appendChild(D.el('img', { class: 'dt-ag-bigpic', src: pictureUrl(name), alt: say('Das Bild, das die KI gesehen hat') })); },
       buttons: [{ label: say('Schließen'), kind: 'primary', value: 'ok' }],
     });
@@ -932,7 +932,7 @@
     var scope = encodeURIComponent(JSON.stringify(currentScope()));
     request('GET', '/api/ai/designs/' + app.id + '/agent/prompt?scope=' + scope).then(function (res) {
       D.dialog.show({
-        title: say('Anweisung an die KI'), icon: 'sparkles', size: 'lg',
+        title: say('Anweisung an die KI'), icon: 'sparkles', size: 'lg', page: true,
         body: function (body) {
           body.appendChild(D.el('p', { class: 'mat-muted', text: say('Genau dieser Text geht an die KI. Die Nachrichten kommen danach.') }));
           body.appendChild(D.el('pre', { class: 'dt-ag-pre dt-ag-pre--tall', text: res.ok && res.data ? String(res.data.text || '') : errorText(res, say('Die Anweisung konnte nicht geladen werden.')) }));

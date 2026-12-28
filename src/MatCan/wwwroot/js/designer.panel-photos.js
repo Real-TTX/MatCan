@@ -282,7 +282,7 @@
       if (!res.ok) { D.toast(say('Die Bildnachweise konnten nicht geladen werden.'), 'danger'); return null; }
       var items = (res.data && res.data.items) || [];
       return D.dialog.show({
-        title: say('Bildnachweise'), icon: 'images', size: 'lg', className: 'dt-credits',
+        title: say('Bildnachweise'), icon: 'images', size: 'lg', className: 'dt-credits', page: true,
         body: function (body) {
           if (!items.length) {
             body.appendChild(D.el('p', { class: 'mat-muted', text: say('Dieses Design braucht keinen Nachweis: Es benutzt keine Bilder aus externen Katalogen.') }));

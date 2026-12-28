@@ -210,7 +210,7 @@
       return D.dialog.show({
         title: say('Vorlage „{0}“', t.name), icon: 'layout-template', size: 'lg', className: 'dt-tpldlg',
         body: function (body) {
-          var box = D.el('div', { class: 'dt-tpldlg__preview' });
+          var box = D.ui.tell(D.el('div', { class: 'dt-tpldlg__preview' }), { kind: 'picture', title: t.name, value: function () { return 'sheet:' + t.id; } });
           body.appendChild(box);
           drawPreview(box, t, 'page');
           var text = D.el('div', { class: 'dt-tpldlg__text' });
@@ -326,7 +326,7 @@
         show(0);
         return D.ui.tile(wrap, function () {
           var t = variants[shown];
-          var picture = function (v) { if (v.thumbnailUrl) { return D.mediaPicture({ key: 'template-' + v.id, url: v.thumbnailUrl }, 150); } known.set(v.id, v); return 'template:' + v.id; };
+          var picture = function (v) { known.set(v.id, v); if (v.thumbnailUrl) { return D.mediaPicture({ key: 'template-' + v.id, url: v.thumbnailUrl }, 150); } return 'template:' + v.id; };
           return {
             key: 'template:' + (t.family || t.id) + (style === 'variant' ? ':' + t.id : ''), title: item.title, label: name.textContent, detail: meta.textContent, picture: picture(t), busy: item.hasAttribute('aria-busy'), current: shown,
             variants: variants.length > 1 ? variants.map(function (v, i) { return { key: String(v.id), title: v.variant || say('Variante {0}', i + 1), picture: picture(v) }; }) : null,
