@@ -309,7 +309,7 @@
 
   /**
    * A dialog. options: title, icon, size ('sm' | 'lg' | 'xl' | ''), className, body(bodyEl, api), buttons: [{ label, kind: 'primary'|'secondary'|'danger', value, keepOpen, onClick(api), disabled, icon }],
-   * spacer: put the first button after a spacer index (destructive actions last), onOpen(api), page: the page draws it also in the window of a program (designer.dialogs.js). api: { dialog, body, foot, close(value), button(value) }.
+   * spacer: put the first button after a spacer index (destructive actions last), onOpen(api), page: the page draws it also in the window of a program (designer.dialogs.js). blocks() and pressed(key, part, item): what that window draws instead of a form; a button with copy() is one whose text the window copies itself, done: what to say then. api: { dialog, body, foot, close(value), button(value) }.
    * Resolves with the value of the button (or 'cancel' for X, Escape, the backdrop).
    */
   D.dialog = {

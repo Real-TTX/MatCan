@@ -114,8 +114,9 @@
       var spaces = (res.ok && Array.isArray(res.data) ? res.data : []).filter(function (s) { return s.myRole && s.myRole !== 'Viewer'; });
       var select = D.el('select', { class: 'mat-select', id: 'dt-copy-space', 'aria-label': say('Wohin soll die Kopie?') });
       spaces.forEach(function (s) { select.appendChild(D.el('option', { value: String(s.id), text: s.name })); });
+      D.ui.tell(select, { kind: 'list', title: say('Bereich'), options: spaces.map(function (s) { return { value: String(s.id), text: s.name }; }), value: function () { return select.value; }, fill: function (v) { select.value = v; } });
       return D.dialog.show({
-        title: say('Kopie erstellen'), icon: 'copy-plus', size: 'sm', page: true,
+        title: say('Kopie erstellen'), icon: 'copy-plus', size: 'sm',
         body: function (body) {
           body.appendChild(D.el('p', { class: 'mat-muted', text: say('Du darfst dieses Design nur ansehen. Die Kopie gehört dir und lässt sich bearbeiten. Wohin soll sie?') }));
           body.appendChild(D.ui.field(say('Bereich'), select));

@@ -1,10 +1,12 @@
 /* MatCan "Weitere Schriften" (plan 5, docs/PLAN-CATALOGS.md section 6): a dialog over the catalogue of fonts (Google Fonts).
      window.DtFontsMore.open({ designId, spaceId, onAdded(result), onClose(addedCount) })   result = { family, faces, reused, spaceId }
+     window.DtFontsMore.letters(id, address) -> Promise<name>: the name the font of a preview goes by in this page
      window.DtFontsMore.available()  -> Promise<boolean>: a usable catalogue with fonts exists (the button is only shown then)
    The dialog has a search field, the categories (serifenlos, Serif, Display, Handschrift, Monospace) and a text to try the fonts with. Every family is drawn in its OWN letters: the server hands out
    a preview address (the small Latin file of the regular weight, through the thumbnail proxy of the catalogues), the script loads it as a FontFace (same origin, so the CSP stays as it is) and
    sets the font on the sample through the CSSOM. "Hinzufügen" IMPORTS the family (POST /api/catalogs/{id}/import: its regular, bold and italic faces are stored as fonts of the area of the design,
-   or of the person), after which the font select and the style sheet of the page know it. Nothing here builds HTML from data: every text goes in through textContent. */
+   or of the person), after which the font select and the style sheet of the page know it. Nothing here builds HTML from data: every text goes in through textContent.
+   In the window of a program (docs/HOST.md, "Dialogs, questions and menus") the window draws the dialog; describe() says what is in it. */
 (function () {
   'use strict';
 
@@ -67,10 +69,22 @@
 
   function safeHref(url) { return /^https?:\/\//i.test(String(url || '')) ? String(url) : ''; }
 
+  /** The regular weight of a family comes through the proxy of this app. The name is made up, so nothing a provider says reaches a style. */
+  var faces = {};
+  function letters(id, address) {
+    if (!faces[id]) {
+      var name = 'dtfm-' + Object.keys(faces).length;
+      faces[id] = !address || !window.FontFace ? Promise.reject(new Error('no preview')) : new window.FontFace(name, 'url("' + address + '")').load().then(function (loaded) { document.fonts.add(loaded); return name; });
+      faces[id].catch(function () { delete faces[id]; });
+    }
+    return faces[id];
+  }
+
   function open(options) {
     var o = options || {};
     var id = 'dt-fm-' + (++counter);
-    var state = { q: '', collection: '', sample: SAMPLE, page: 1, hasMore: false, loading: false, token: 0, c: null, faces: 0 };
+    var dialogs = window.DtDesigner && window.DtDesigner.dialogs;
+    var state = { q: '', collection: '', sample: SAMPLE, page: 1, hasMore: false, loading: false, token: 0, c: null, collections: [], rows: [], failed: false };
     var dlg = el('dialog', { class: 'mat-dialog mat-dialog--xl dt-fm', 'data-static': '', 'aria-labelledby': id + '-t' });
     var close = el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-dialog__close', 'aria-label': say('Schließen'), 'data-dialog-close': '' }, icon('x'));
     var head = el('div', { class: 'mat-dialog__head' }, [icon('type'), el('h2', { class: 'mat-dialog__title', id: id + '-t', text: say('Weitere Schriften') }), close]);
@@ -91,7 +105,8 @@
 
     function drawChips(collections) {
       while (chips.firstChild) { chips.removeChild(chips.firstChild); }
-      [{ id: '', name: say('Alle') }].concat(collections).forEach(function (c) {
+      state.collections = [{ id: '', name: say('Alle') }].concat(collections);
+      state.collections.forEach(function (c) {
         var b = el('button', { type: 'button', class: 'dt-fm__chip', 'data-collection': c.id, 'aria-pressed': String(state.collection === c.id), text: c.name });
         b.addEventListener('click', function () {
           state.collection = c.id;
@@ -103,7 +118,6 @@
     }
 
     function row(item) {
-      var name = 'dtfm-' + id + '-' + (++state.faces);
       var preview = el('span', { class: 'dt-fm__preview', text: state.sample });
       var add = el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-fm__add', 'data-add-font': item.id }, [icon('plus'), el('span', { text: say('Hinzufügen') })]);
       var li = el('li', { class: 'dt-fm__row', 'data-family': item.title }, [
@@ -111,11 +125,10 @@
         preview,
         add,
       ]);
-      // the font file of the regular weight comes through the proxy of this app; once it is loaded the sample is drawn in it (the family name is made up, so nothing a provider says reaches a style)
-      if (item.thumb && window.FontFace) {
-        var face = new window.FontFace(name, 'url("' + item.thumb + '")');
-        face.load().then(function (loaded) {
-          document.fonts.add(loaded);
+      state.rows.push({ item: item, add: add });
+      // the window draws the sample itself (designer.dialogs.js) and asks for the font only when the row is seen
+      if (item.thumb && !dialogs) {
+        letters(item.id, item.thumb).then(function (name) {
           preview.style.setProperty('font-family', '"' + name + '", sans-serif');
           preview.classList.add('is-loaded');
         }, function () { preview.classList.add('is-failed'); });
@@ -168,6 +181,7 @@
       state.token++;
       state.page = 1;
       while (list.firstChild) { list.removeChild(list.firstChild); }
+      state.rows = [];
       return load(false);
     }
 
@@ -184,6 +198,53 @@
     var added = 0;
     dlg.addEventListener('close', function () { clearTimeout(timer); state.token++; setTimeout(function () { dlg.remove(); }, 0); if (typeof o.onClose === 'function') { o.onClose(added); } });
     dlg.querySelector('form, .mat-dialog__form').addEventListener('submit', function (ev) { ev.preventDefault(); });
+
+    // ---- in the window of a program: what is in here, and what is asked of it
+    var shownSample = SAMPLE;
+    var sampleTimer = 0;
+
+    function describe() {
+      var blocks = [];
+      if (state.c) {
+        blocks.push({ kind: 'form', key: 'sample', form: { fields: [{ kind: 'text', key: 'text', label: say('Vorschautext'), title: say('Vorschautext'), most: 80 }], values: { text: sample.value }, hidden: [], off: [] } });
+        if (state.collections.length > 1) { blocks.push({ kind: 'chips', key: 'collection', title: say('Arten von Schriften'), options: state.collections.map(function (c) { return { value: c.id, text: c.name }; }), value: state.collection }); }
+      }
+      if (state.rows.length) {
+        blocks.push({ kind: 'tiles', key: 'fonts', columns: 1, look: 'sample', more: state.hasMore && !state.loading, busy: state.loading, items: state.rows.map(function (r) {
+          var isAdded = r.add.disabled && !r.add.classList.contains('is-busy');
+          return { key: String(r.item.id), title: r.item.title, label: r.item.title, detail: r.add.textContent, icon: isAdded ? 'check' : 'plus', off: isAdded, busy: r.add.classList.contains('is-busy'), height: 26,
+            picture: r.item.thumb ? 'sample:' + r.item.id + '|' + encodeURIComponent(r.item.thumb) + '|' + shownSample : null };
+        }) });
+      }
+      if (state.c && notice.textContent.trim()) {
+        blocks.push({ kind: 'hint', key: 'notice', parts: [].map.call(notice.childNodes, function (n) { return { text: n.textContent.trim(), link: n.nodeType === 1 ? 'provider' : null }; }).filter(function (p) { return p.text; }).map(function (p, i) { return i ? { text: ' ' + p.text, link: p.link } : p; }) });
+      }
+      return { narrow: true, head: [{ kind: 'search', key: 'search', title: search.placeholder, value: search.value }], blocks: blocks, status: status.textContent || null, buttons: [{ key: 'done', text: done.textContent, look: 'main' }] };
+    }
+
+    if (dialogs) {
+      dialogs.add(dlg, {
+        title: say('Weitere Schriften'), icon: 'type', of: describe,
+        press: function (key, part, item) {
+          if (key === 'done') { window.MatUi.dialog.close(dlg, 'ok'); }
+          if (key === 'notice' && notice.querySelector('a')) { notice.querySelector('a').click(); }
+          var r = key === 'fonts' ? state.rows.find(function (x) { return String(x.item.id) === item; }) : null;
+          if (r) { r.add.click(); }
+        },
+        fill: function (key, value, moving, item) {
+          if (key === 'search') { search.value = value || ''; search.dispatchEvent(new Event('input')); }
+          if (key === 'collection') { var b = [].find.call(chips.children, function (x) { return x.getAttribute('data-collection') === String(value || ''); }); if (b) { b.click(); } }
+          if (key === 'sample') {
+            sample.value = value || '';
+            sample.dispatchEvent(new Event('input'));
+            // a picture of every font: not for every letter that is typed
+            clearTimeout(sampleTimer);
+            sampleTimer = setTimeout(function () { shownSample = state.sample; dialogs.tell(); }, moving ? 400 : 0);
+          }
+        },
+        more: function () { if (state.hasMore && !state.loading) { state.page += 1; load(true); } },
+      });
+    }
 
     window.MatUi.dialog.open(dlg);
     catalog().then(function (c) {
@@ -208,7 +269,7 @@
     return { close: function () { window.MatUi.dialog.close(dlg, 'cancel'); } };
   }
 
-  window.DtFontsMore = { open: open, available: function () { return catalog().then(function (c) { return !!c; }); } };
+  window.DtFontsMore = { open: open, letters: letters, available: function () { return catalog().then(function (c) { return !!c; }); } };
 
   // the page of the fonts (/Fonts) has a button: shown only when the catalogue is switched on, and the list is read again when families were added
   var button = document.querySelector('[data-fonts-more]');

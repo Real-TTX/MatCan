@@ -1,5 +1,5 @@
 // Checks what the editor tells a program that draws its dialogs and menus as windows of its own (docs/HOST.md, "Dialogs, questions and menus" and "The view of a print"), with a program that is made of a
-// few lines in the page: a new design, another size, the export, the shortcuts, a template, the questions, the browser of the pictures with a catalogue, the context menu, the bar of a print. The same in
+// few lines in the page: a new design, another size, the export, the shortcuts, a template, the questions, the browser of the pictures with a catalogue, sharing, the credits, the context menu, the bar of a print. The same in
 // English, where no German word may be left, and once without a program: then the dialogs are those of the page. Zero console errors are part of the result.
 //
 //   node dialogs-check.js [base url, default http://localhost:3043]
@@ -161,6 +161,56 @@ async function german(page) {
   check('and closed', now.menu === null);
 }
 
+/** What only a design of a server has: who may see it, who made its pictures; and a name that is asked. */
+async function shared(page, id) {
+  current = 'sharing: ';
+  const block = (d, key) => d.blocks.find(b => b.key === key);
+  await cmd(page, "window.DtShare.open({ kind: 'design', id: D.app.id, name: 'Test' });");
+  const ready = async (fits, name) => top(await until(page, now => now.dialogs.length && fits(top(now)), name));
+  let d = await ready(x => block(x, 'owners') && block(x, 'audience'), 'who has access');
+  check('the page does not draw it', (await seen(page)) === 0 && d.narrow === true);
+  check('the owner has a row without a choice', block(d, 'owners').people.length === 1 && block(d, 'owners').people[0].text && !block(d, 'owners').people[0].options, JSON.stringify(block(d, 'owners')));
+  await order(page, 'fill', { id: d.id, key: 'search', value: 'betrachter', moving: true });
+  d = await ready(x => block(x, 'found') && block(x, 'found').people.length, 'somebody is found');
+  const who = block(d, 'found').people[0];
+  check('with letters, a colour and an address', who.initials.length === 2 && /^#[0-9a-f]{6}$/.test(who.colour) && /viewer@/.test(who.detail), JSON.stringify(who));
+  d = top(await order(page, 'press', { id: d.id, key: 'search', part: 'enter' }));
+  check('Enter takes the first one', block(d, 'chosen').people[0].key === who.key && block(d, 'search').value === '' && !block(d, 'found'), JSON.stringify(block(d, 'chosen')));
+  await order(page, 'fill', { id: d.id, key: 'perm', value: 'edit' });
+  await order(page, 'press', { id: d.id, key: 'share' });
+  d = await ready(x => block(x, 'other'), 'it is shared');
+  const row = block(d, 'other').people[0];
+  check('and has a choice and a button in the row', row.value === 'edit' && row.options.length === 2 && row.buttons[0].key === 'remove', JSON.stringify(row));
+  await order(page, 'press', { id: d.id, key: 'other', item: row.key, part: 'remove' });
+  await ready(x => !block(x, 'other'), 'and is not any more');
+  await order(page, 'fill', { id: d.id, key: 'audience', value: 'signedin' });
+  d = await ready(x => block(x, 'url') && block(x, 'expires'), 'a link');
+  check('the link has an address and words for when it was copied', /\/s\//.test(block(d, 'url').value) && block(d, 'url').done, JSON.stringify(block(d, 'url')));
+  await order(page, 'fill', { id: d.id, key: 'expires', item: 'day', value: '2027-06-30' });
+  d = await ready(x => block(x, 'expires').form.values.day === '2027-06-30', 'its last day');
+  const there = await page.evaluate(async i => (await fetch('/api/share/design/' + i)).json(), id);
+  check('the server knows it', /2027-06-30|2027-07-01/.test(JSON.stringify(there.link)), JSON.stringify(there.link));
+  await order(page, 'fill', { id: d.id, key: 'audience', value: 'none' });
+  await ready(x => !block(x, 'url'), 'no link');
+  await order(page, 'press', { id: d.id, key: 'done' });
+  await gone(page, 'sharing');
+
+  await page.route(/\/credits$/, route => route.fulfill({ json: { items: [{ key: 'a', name: 'hafen', title: 'Hafen', author: 'Anna Muster', authorUrl: 'javascript:alert(1)', catalogName: 'Demo', catalogUrl: 'https://example.com/', licence: { name: 'CC0', url: null }, sourceUrl: null }] } }));
+  await cmd(page, 'D.credits.open();');
+  d = await open(page, 'the credits');
+  check('only a real address is a link', JSON.stringify(block(d, 'credits').people[0].parts.map(p => p.link)) === '[null,"catalog",null]', JSON.stringify(block(d, 'credits')));
+  check('the program has the words to copy', /Hafen/.test((d.buttons.find(b => b.copy) || {}).copy));
+  await order(page, 'close', { id: d.id });
+  await gone(page, 'the credits');
+
+  await cmd(page, "D.pages.renameDialog(0);");
+  d = await open(page, 'a name');
+  await order(page, 'fill', { id: d.id, key: field(d, 'text').key, value: 'Titelblatt' });
+  await order(page, 'press', { id: d.id, key: 'ok' });
+  await gone(page, 'a name');
+  check('a name that is asked arrives', (await page.evaluate(() => window.DtDesigner.app.doc.pages[0].name)) === 'Titelblatt');
+}
+
 async function printed(page, id) {
   current = 'a print: ';
   await page.goto(`${base}/Designs/${id}/Print`);
@@ -182,11 +232,12 @@ async function english(page) {
     words.push(d.title, d.status, ...d.buttons.map(b => b.text));
     ((d.form && d.form.fields) || []).forEach(f => { words.push(f.label, f.placeholder, ...(f.options || []).flatMap(o => [o.text, o.group]), ...(f.groups || []).flatMap(g => [g.text, ...g.rows.flatMap(r => [r.text, r.keys])])); });
     Object.values((d.form && d.form.values) || {}).forEach(v => { if (typeof v === 'string') { words.push(v); } });
-    [...(d.head || []), ...(d.blocks || [])].forEach(b => words.push(b.title, b.text, ...(b.options || []).map(o => o.text)));
+    [...(d.head || []), ...(d.blocks || [])].forEach(b => words.push(b.title, b.text, ...(b.options || []).map(o => o.text), ...(b.parts || []).map(p => p.text), ...(b.people || []).map(p => p.text)));
   };
-  for (const work of ['D.file.resizeDialog();', 'D.file.newDesignDialog();', 'D.file.downloadDialog();', 'D.shortcuts.dialog();', "window.DtMedia.pick({ allowNone: true }, function () {});"]) {
+  for (const work of ['D.file.resizeDialog();', 'D.file.newDesignDialog();', 'D.file.downloadDialog();', 'D.shortcuts.dialog();', "window.DtMedia.pick({ allowNone: true }, function () {});", "window.DtShare.open({ kind: 'design', id: D.app.id, name: 'Test' });", 'D.credits.open();', 'D.pages.renameDialog(0);']) {
     await cmd(page, work);
-    const d = await open(page, work);
+    let d = await open(page, work);
+    if (/DtShare/.test(work)) { d = top(await until(page, now => top(now).blocks.some(b => b.key === 'audience'), 'who has access')); }
     take(d);
     await order(page, 'close', { id: d.id });
     await gone(page, work);
@@ -258,6 +309,7 @@ async function catalogue(context) {
   await run(page, ids[0], browserOnly);
   const first = await windowOf('de');
   await run(first, ids[1], german);
+  try { await shared(first, ids[1]); } catch (err) { check('ran to the end', false, String(err && err.stack || err).slice(0, 600)); }
   try { await printed(first, ids[1]); } catch (err) { check('ran to the end', false, String(err && err.stack || err).slice(0, 600)); }
   await run(await windowOf('en'), ids[2], english);
   current = 'console: ';

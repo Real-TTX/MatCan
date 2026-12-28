@@ -276,19 +276,46 @@
     return ok;
   }
 
+  var NO_CREDITS = say('Dieses Design braucht keinen Nachweis: Es benutzt keine Bilder aus externen Katalogen.');
+  var WHEN = say('Wo die Lizenz es verlangt, gehört der Nachweis dazu, wenn du das Design veröffentlichst.');
+
+  function linksOf(c) { return { author: c.author && c.authorUrl, catalog: c.catalogUrl, licence: c.licence && c.licence.name && c.licence.url, source: c.sourceUrl }; }
+
+  /** The same list for the window of a program: words with an address are links there too. */
+  function creditBlocks(items) {
+    if (!items.length) { return [{ kind: 'hint', key: 'none', parts: [{ text: NO_CREDITS }] }]; }
+    return [{ kind: 'hint', key: 'when', parts: [{ text: WHEN }] }, { kind: 'people', key: 'credits', title: say('Bildnachweise'), people: items.map(function (c, i) {
+      var links = linksOf(c);
+      var parts = [['author', c.author], ['catalog', c.catalogName], ['licence', c.licence && c.licence.name], ['source', c.sourceUrl ? say('Quelle') : null]].filter(function (p) { return p[1]; });
+      return { key: String(i), title: c.title || c.name, icon: 'image', parts: parts.map(function (p) { return { text: p[1], link: links[p[0]] && safeHref(links[p[0]]) ? p[0] : null }; }) };
+    }) }];
+  }
+
   function openCredits() {
     var flush = D.save && D.save.flush ? D.save.flush() : Promise.resolve();
     return Promise.resolve(flush).catch(function () { }).then(function () { return D.request('GET', '/api/designs/' + app.id + '/credits'); }).then(function (res) {
       if (!res.ok) { D.toast(say('Die Bildnachweise konnten nicht geladen werden.'), 'danger'); return null; }
       var items = (res.data && res.data.items) || [];
       return D.dialog.show({
-        title: say('Bildnachweise'), icon: 'images', size: 'lg', className: 'dt-credits', page: true,
+        title: say('Bildnachweise'), icon: 'images', size: 'lg', className: 'dt-credits',
+        blocks: function () { return creditBlocks(items); },
+        pressed: function (key, part, item) {
+          var link = key === 'credits' && items[Number(item)] ? linksOf(items[Number(item)])[part] : null;
+          if (link && safeHref(link)) {
+            // in the page: a program hears of a link there
+            var a = D.el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', hidden: true });
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
+          return key === 'credits';
+        },
         body: function (body) {
           if (!items.length) {
-            body.appendChild(D.el('p', { class: 'mat-muted', text: say('Dieses Design braucht keinen Nachweis: Es benutzt keine Bilder aus externen Katalogen.') }));
+            body.appendChild(D.el('p', { class: 'mat-muted', text: NO_CREDITS }));
             return;
           }
-          body.appendChild(D.el('p', { class: 'mat-muted', text: say('Wo die Lizenz es verlangt, gehört der Nachweis dazu, wenn du das Design veröffentlichst.') }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: WHEN }));
           var list = D.el('ul', { class: 'dt-credits__list', 'data-credits': '' });
           items.forEach(function (c) {
             var meta = [];
@@ -303,7 +330,7 @@
           body.appendChild(list);
         },
         buttons: [
-          { label: say('Text kopieren'), kind: 'secondary', value: 'copy', keepOpen: true, disabled: !items.length, onClick: function () {
+          { label: say('Text kopieren'), kind: 'secondary', value: 'copy', keepOpen: true, disabled: !items.length, copy: function () { return creditText(items); }, done: say('Der Text ist kopiert.'), onClick: function () {
             copyText(creditText(items)).then(function (ok) { D.toast(ok ? say('Der Text ist kopiert.') : say('Das Kopieren hat nicht geklappt.'), ok ? 'success' : 'warning'); });
             return false;
           } },

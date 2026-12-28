@@ -1,6 +1,7 @@
 /* MatCan editor: dialogs, questions and menus in the window of a program (docs/HOST.md, "Dialogs, questions and menus"). A dialog is still built here, once, by D.dialog.show, and not shown: the window draws
-   it from a description, and what somebody does there comes back as an order. So is the browser of the pictures (dt-media.js), which says itself what is in it, and so are the questions of MatUi. A menu that
-   opens at a point of the page is a menu of the window. What nobody could draw from a description (D.dialog.show({ page: true }), sharing, more fonts) stays a dialog of the page.
+   it from a description, and what somebody does there comes back as an order. So are the browser of the pictures (dt-media.js), sharing (share.js), where a copy goes (movepicker.js) and more fonts
+   (dt-fonts-more.js), which say themselves what is in them, and so are the questions of MatUi. A menu that
+   opens at a point of the page is a menu of the window. What nobody could draw from a description (D.dialog.show({ page: true })) stays a dialog of the page.
    In a browser there is no DtHost and nothing happens here.
    D.dialogs = { add(dialog, what), menu(items, options), closeMenu(), takeFiles(files), tell(), describe() }. */
 (function () {
@@ -22,7 +23,7 @@
     return {
       dialogs: open.map(function (d) {
         var w = d.what;
-        return Object.assign({ id: d.id, title: w.title, icon: w.icon || null, form: null, head: null, blocks: null, status: null, drops: !!w.files, buttons: [], problem: d.problem }, w.of());
+        return Object.assign({ id: d.id, title: w.title, icon: w.icon || null, form: null, head: null, blocks: null, status: null, narrow: false, drops: !!w.files, buttons: [], problem: d.problem }, w.of());
       }),
       menu: menu ? { id: menu.id, x: menu.x, y: menu.y, items: D.native.entries(menu.items) } : null,
     };
@@ -62,14 +63,19 @@
       title: o.title || '', icon: o.icon,
       of: function () {
         return {
-          form: D.native.form(body, ''),
+          form: o.blocks ? null : D.native.form(body, ''), blocks: o.blocks ? o.blocks() : null, narrow: !!o.blocks,
           buttons: all().map(function (b) {
+            var own = (o.buttons || []).find(function (x) { return String(x.value) === b.getAttribute('data-value'); }) || {};
             var look = b.classList.contains('mat-btn--primary') ? 'main' : b.classList.contains('mat-btn--danger') ? 'danger' : null;
-            return { key: b.getAttribute('data-value'), text: D.native.words(b), icon: D.native.iconOf(b), look: look, off: b.disabled, aside: false };
+            return { key: b.getAttribute('data-value'), text: D.native.words(b), icon: D.native.iconOf(b), look: look, off: b.disabled, aside: !!own.copy, copy: own.copy && !b.disabled ? own.copy() : null, done: own.done || null };
           }),
         };
       },
-      press: function (key) { var b = all().find(function (x) { return x.getAttribute('data-value') === key; }); if (b) { b.click(); } },
+      press: function (key, part, item) {
+        if (o.pressed && o.pressed(key, part, item)) { return; }
+        var b = all().find(function (x) { return x.getAttribute('data-value') === key; });
+        if (b) { b.click(); }
+      },
       fill: function (key, value, moving) { D.native.fill(body, '', key, value, moving); },
     };
   }
@@ -143,6 +149,18 @@
     }).then(function (v) { return v === 'ok'; });
   };
 
+  /** Asks for a line of text; null when nobody gives one. */
+  MatUi.prompt = function (message, options) {
+    var o = options || {};
+    var input = D.el('input', { type: 'text', class: 'mat-input', value: o.value || '', placeholder: o.placeholder || null });
+    D.ui.tell(input, { kind: 'text', title: message, label: message, placeholder: o.placeholder || '', value: function () { return input.value; }, fill: function (v) { input.value = v || ''; } });
+    return D.dialog.show({
+      title: o.title || message, icon: 'edit', size: 'sm',
+      body: function (body) { body.appendChild(input); },
+      buttons: [{ label: o.ok || say('OK'), kind: 'primary', value: 'ok' }, { label: o.cancel || say('Abbrechen'), kind: 'secondary', value: 'cancel' }],
+    }).then(function (v) { return v === 'ok' ? input.value : null; });
+  };
+
   /** Why something could not be done stands in the dialog itself: it may lie above the message of the page. */
   function hear(message, tone) {
     var top = open[open.length - 1];
@@ -171,6 +189,26 @@
       var isOutside = /^https?:/i.test(address);
       // a drawing without a size of its own has none here either
       return D.native.loaded(address, function (img) { if (isOutside) { img.referrerPolicy = 'no-referrer'; img.crossOrigin = 'anonymous'; } }).then(function (img) { return D.native.boxed(img, img.naturalWidth || 100, img.naturalHeight || 100, Number(rest.slice(0, at))); }).then(function (blob) { return { blob: blob, mask: false }; });
+    });
+  };
+
+  /** id|address|text: a line in the letters of a font that is not here yet (dt-fonts-more.js). */
+  D.native.pictures.sample = function (rest) {
+    return D.native.queued(function () {
+      var at = rest.split('|');
+      return window.DtFontsMore.letters(at[0], decodeURIComponent(at[1])).then(function (family) {
+        var text = at.slice(2).join('|');
+        var css = '22px "' + family + '", sans-serif';
+        var probe = document.createElement('canvas').getContext('2d');
+        probe.font = css;
+        var c = D.native.canvasOf(Math.min(640, Math.ceil(probe.measureText(text).width) + 8), 36);
+        var g = c.getContext('2d');
+        g.scale(D.native.SCALE, D.native.SCALE);
+        g.font = css;
+        g.textBaseline = 'middle';
+        g.fillText(text, 2, 18);
+        return D.native.blobOf(c).then(function (blob) { return { blob: blob, mask: true }; });
+      });
     });
   };
 

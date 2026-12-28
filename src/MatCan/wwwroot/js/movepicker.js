@@ -161,6 +161,42 @@
     });
 
     dlg.addEventListener('close', function () { state.done = true; setTimeout(function () { dlg.remove(); }, 0); });
+
+    // ---- in the window of a program (docs/HOST.md, "Dialogs, questions and menus"): the same places, as a list that is searched
+    var dialogs = window.DtDesigner && window.DtDesigner.dialogs;
+
+    function describe() {
+      var ways = { form: { fields: [], values: {}, hidden: [], off: [] }, buttons: [
+        { key: 'ok', text: okBtn.textContent, look: 'main', off: okBtn.disabled }, { key: 'cancel', text: cancel.textContent }, { key: 'new', text: newFolder.textContent, icon: 'folder-plus', off: newFolder.disabled, aside: true }] };
+      if (state.loading || state.failed) { ways.form.fields.push({ kind: 'note', key: 'status', label: status.textContent }); ways.form.values.status = status.textContent; return ways; }
+      var options = [];
+      state.tree.forEach(function (space) {
+        var names = {};
+        space.folders.forEach(function (f) { names[f.id] = f.name; });
+        options.push({ value: 's' + space.spaceId, text: space.name, icon: space.kind === 'personal' ? 'home' : 'users', group: space.name });
+        // a folder follows the one it lies in: sorted by where they are
+        space.folders.filter(function (f) { return !isExcluded(f); }).map(function (f) { return { id: f.id, way: f.path.split('/').filter(Boolean).map(function (x) { return names[x] || ''; }) }; })
+          .sort(function (a, b) { return a.way.join('\u0000').localeCompare(b.way.join('\u0000')); })
+          .forEach(function (f) { options.push({ value: 'f' + f.id, text: f.way[f.way.length - 1], detail: f.way.slice(0, -1).join(' / ') || null, icon: 'folder', group: space.name }); });
+      });
+      ways.form.fields.push({ kind: 'pick', key: 'place', label: say('Wähle einen Bereich oder einen Ordner.'), title: say('Bereiche und Ordner'), placeholder: say('Ordner suchen'), options: options });
+      ways.form.values.place = state.selected ? key(state.selected) : null;
+      return ways;
+    }
+
+    if (dialogs) {
+      dialogs.add(dlg, {
+        title: o.title || say('Verschieben nach …'), icon: 'folder-input', of: describe,
+        press: function (k) { var b = { ok: okBtn, cancel: cancel, 'new': newFolder }[k]; if (b) { b.click(); } },
+        fill: function (k, value) {
+          state.tree.forEach(function (s) {
+            if ('s' + s.spaceId === value) { select({ spaceId: s.spaceId, folderId: null }); }
+            s.folders.forEach(function (f) { if ('f' + f.id === value && !isExcluded(f)) { select({ spaceId: s.spaceId, folderId: f.id }); } });
+          });
+        },
+      });
+    }
+
     window.MatUi.dialog.open(dlg);
     load(null);
     return { close: function () { if (!state.done) { state.done = true; window.MatUi.dialog.close(dlg, 'cancel'); } } };

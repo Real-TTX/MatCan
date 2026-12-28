@@ -139,7 +139,7 @@ A block: `{ kind, key … }`. A `key` stays the same as long as it is the same t
 
 | `kind` | What it is |
 | --- | --- |
-| `search` | `title` (what to look for), `value` |
+| `search` | `title` (what to look for), `value`; `first`: Enter takes the first one that was found (`press`, `part`: `enter`) |
 | `chips` | `title`, `options: [{ value, text }]`, `value` (null: they only lead somewhere) |
 | `list` | `title`, `options`, `value`, `off`, `label` (above it); `pair`: two of them beside each other |
 | `heading` | `title`, `small`, `detail` (how many); `action`: words at its end that can be pressed, `label` what they do |
@@ -157,12 +157,17 @@ A block: `{ kind, key … }`. A `key` stays the same as long as it is the same t
 | `picture` | `picture` (or null, then `icon`) with `text` beside it |
 | `card` | `title`, `tag`, `detail`, `label` (below the title), `open`; `action` what the button with the `icon` at its corner does; `blocks` inside |
 | `alert` | `title`, `lines: [{ text, action }]`: `action` are the words of a button at the end of the line |
+| `people` | `title`, `people`: people and teams, or places; `look`: `press` (each row is one button), `chips` (small ones beside each other, their button takes them away) or null |
+| `text` | `text`: a long one, to be read and marked, as it was written |
+| `copy` | `value` to be copied, with `text` and `icon` of the button; `done`: what to say when it was. The program copies it itself: the page has not the keys while a window lies above it |
 
 `centred` stands with what is in the middle of an empty area.
 
-A tile: `{ key, title, label, detail, picture, mask, icon, dark, ratio, height, off, busy, variants, links, current, chosen }`. `chosen` is the one that stands there now. `label` and `detail` stand below the picture. The `look` of the grid says how it is drawn: `paper` (a drawing on the light paper, `dark` on a dark one), `icon`, `media` (a file of the library), `template` (4 : 3), `combo` (as wide and high as `ratio` says), `row` (one below the other, the picture is a line of text `height` px large). `variants: [{ key, title, picture, dark, colours }]` are the same thing in other colours or shapes: with `turns` the dots below turn the tile, else they open all of them, each can be pressed and dragged.
+A tile: `{ key, title, label, detail, picture, mask, icon, dark, ratio, height, off, busy, variants, links, current, chosen }`. `chosen` is the one that stands there now. `label` and `detail` stand below the picture. The `look` of the grid says how it is drawn: `paper` (a drawing on the light paper, `dark` on a dark one), `icon`, `media` (a file of the library), `template` (4 : 3), `combo` (as wide and high as `ratio` says), `row` (one below the other, the picture is a line of text `height` px large), `sample` (the same with the `label` above it; `detail` and `icon` at its end say what a press does). `variants: [{ key, title, picture, dark, colours }]` are the same thing in other colours or shapes: with `turns` the dots below turn the tile, else they open all of them, each can be pressed and dragged.
 
 A layer: `{ id, title, icon, depth, open, hidden, dim, locked, selected }`. `open` is null for one that is no group; what is in a group that is closed is not among the rows. `dim`: it is not seen, because it or a group around it is hidden.
+
+One of `people`: `{ key, title, detail, note, initials, icon, colour, link, linkTitle, text, options, value, buttons }`. `initials` or an `icon` stand on a round ground of the `colour`; `detail` and the `link` (or `parts`: `[{ text, link }]` as in a `hint`) below the name, `note` below those; at the end `text` or a choice (`options`, `value`), then `buttons` as in the block `buttons`.
 
 The key of a block inside a card begins with the key of the card: `field:Preis/form`.
 
@@ -172,10 +177,10 @@ The program says `side` with one JSON object, with `n` as in the row:
 | --- | --- | --- |
 | `area` | `id` | opens the area, or closes it when it is the open one |
 | `close`, `back` | | closes the panel; goes back to the area |
-| `press` | `key`, `part` (the link of a hint, a colour, one of the buttons, a line of an alert, `back` or `on` of a step, `enter` in a form), `item` and `part` (a tile and its variant; a layer and `pick`, `more` to choose it too, `eye`, `lock`, `fold`, `up`, `down`) | does what a press does |
+| `press` | `key`, `part` (the link of a hint, a colour, one of the buttons, a line of an alert, `back` or `on` of a step, `enter` in a form or a search), `item` and `part` (a tile and its variant; a row of `people` and one of its buttons or `link`; a layer and `pick`, `more` to choose it too, `eye`, `lock`, `fold`, `up`, `down`) | does what a press does |
 | `move` | `key`, `item`, `to`, `where` (`above`, `below`, `into`) | the layer goes there; not into itself |
 | `turn` | `key`, `item`, `part` | the tile shows this variant from now on |
-| `fill` | `key`, `value`, for a field `form` (the id of the panel) and `moving`; for a form among the blocks `item` (the field) and `moving`; for the name of a layer `item` | sets it |
+| `fill` | `key`, `value`, for a field `form` (the id of the panel) and `moving`; for a form among the blocks `item` (the field) and `moving`; for a row of `people` `item`; for the name of a layer `item` | sets it |
 | `take` | `form`, `key` | a colour from the screen, as in the row |
 | `more` | `key` | gets more tiles |
 | `drag` | `key`, `item`, `part`, `phase` (`start`, `move`, `end`, `cancel`), `x`, `y` | something is dragged out of the column: the program says where the pointer is, in px of the page and also beside it; the page draws what hangs on it and drops it |
@@ -238,8 +243,9 @@ The program says `foot` with one JSON object, with `n` as in the row:
       head: null, blocks: null,     // instead of a form: blocks as in the column; those of the head stay when the others scroll
       status: null,                 // a line at its foot
       problem: null,                // why something could not be done; gone with the next order
+      narrow: false,                // true: its blocks are read from top to bottom, not looked through (sharing)
       drops: false,                 // files can be dropped on it and pasted
-      buttons: [{ key, text, icon, look, off, aside }, …],   // look: main, danger or null; aside: at the other end
+      buttons: [{ key, text, icon, look, off, aside, copy, done }, …],   // look: main, danger or null; aside: at the other end; copy: the program copies this, nothing is pressed; done: what to say then
     }, …
   ],
   menu: { id, x, y, items },        // x and y in px of the page; items as in the row; null: none is open
@@ -250,7 +256,7 @@ When nothing but the number has changed it sends `{ n, same: true }`.
 
 The first button is the one that is meant; the program puts it where it has it. Every dialog can be left with Escape: `close`. An entry of a menu may have a `shortcut`, the keys as somebody reads them.
 
-Besides those of the row a form has the fields `note` (words that change: they are its value), `keys` (`groups: [{ text, rows: [{ text, keys }] }]`) and `picture` (its value is the name of a picture). An option of a `pick` may have a `group`, a `detail` and an `icon`. The tiles of the browser of the pictures may have `links: [{ key, text }]` below them instead of a `detail` (what a provider asks for): `press` with the key as `part`.
+Besides those of the row a form has the fields `note` (words that change: they are its value), `keys` (`groups: [{ text, rows: [{ text, keys }] }]`) `picture` (its value is the name of a picture; `max`: how high it may be) and `date` (a day as `2027-01-31` or empty; `none`: what no day is called). An option of a `pick` may have a `group`, a `detail` and an `icon`. The tiles of the browser of the pictures may have `links: [{ key, text }]` below them instead of a `detail` (what a provider asks for): `press` with the key as `part`.
 
 The program says `dialog` with one JSON object, with `n` as in the row:
 
@@ -264,9 +270,9 @@ The program says `dialog` with one JSON object, with `n` as in the row:
 
 `files` comes with a list of `File` while a dialog with `drops` is open: they were dropped or pasted there.
 
-While something is open here `off` is true in the column and the foot. What nobody can draw from a description stays a dialog of the page: `D.dialog.show({ page: true })`, sharing, the font catalogue, the pictures and instructions of the KI. It is not in the list, and it can lie below one that is.
+While something is open here `off` is true in the column and the foot. What nobody can draw from a description stays a dialog of the page: `D.dialog.show({ page: true })`; the editor has none at the moment. It would not be in the list, and it can lie below one that is.
 
-**Another dialog:** made with `D.dialog.show` out of `D.ui.*`, headings and hints it describes itself. Words that change are a `D.ui.note`. A question is `MatUi.confirm`. `tests/e2e/dialogs-check.js` compares what is described with what is there.
+**Another dialog:** made with `D.dialog.show` out of `D.ui.*`, headings and hints it describes itself. Words that change are a `D.ui.note`. One made of blocks says so: `D.dialog.show({ blocks(), pressed(key, part, item) })`. A dialog with a script of its own (`js/dt-media.js`, `js/share.js`, `js/movepicker.js`, `js/dt-fonts-more.js`) describes itself with `D.dialogs.add`. A question is `MatUi.confirm` or `MatUi.prompt`. `tests/e2e/dialogs-check.js` compares what is described with what is there.
 
 ## The view of a print
 

@@ -4,7 +4,7 @@
    While a run works the editor is read-only (app.setBusy: is-ai-busy, a bar over the canvas "Die KI arbeitet … Stopp"); after the run the whole run is ONE undo step of the editor
    (app.replaceDocument(doc, { undoable: 'ai', before })). The model can LOOK at the page: a poll that carries a renderRequest is answered with a picture the engine draws.
    All text of the model and of the person goes to the page through textContent and DOM APIs (the tiny Markdown builds elements); no markup strings, no style attributes (flash places are custom properties).
-   D.ai = { init, open, send, entryVisible, state } - the module keeps its state itself, so the panel can be rebuilt at any time. Server: Endpoints/AiAgentEndpoints.cs, docs/EDITOR.md "The design assistant". */
+   D.ai = { init, open, send, entryVisible, state, showInstruction, openPicture } - the module keeps its state itself, so the panel can be rebuilt at any time. Server: Endpoints/AiAgentEndpoints.cs, docs/EDITOR.md "The design assistant". */
 (function () {
   'use strict';
 
@@ -201,8 +201,11 @@
 
   function openPicture(name) {
     D.dialog.show({
-      title: say('Das hat die KI gesehen'), icon: 'eye', size: 'lg', page: true,
-      body: function (body) { body.appendChild(D.el('img', { class: 'dt-ag-bigpic', src: pictureUrl(name), alt: say('Das Bild, das die KI gesehen hat') })); },
+      title: say('Das hat die KI gesehen'), icon: 'eye', size: 'lg',
+      body: function (body) {
+        var img = D.el('img', { class: 'dt-ag-bigpic', src: pictureUrl(name), alt: say('Das Bild, das die KI gesehen hat') });
+        body.appendChild(D.ui.tell(img, { kind: 'picture', title: img.alt, max: 560, value: function () { return 'thumb:780:' + pictureUrl(name); } }));
+      },
       buttons: [{ label: say('Schließen'), kind: 'primary', value: 'ok' }],
     });
   }
@@ -931,11 +934,14 @@
   function showInstruction() {
     var scope = encodeURIComponent(JSON.stringify(currentScope()));
     request('GET', '/api/ai/designs/' + app.id + '/agent/prompt?scope=' + scope).then(function (res) {
+      var lead = say('Genau dieser Text geht an die KI. Die Nachrichten kommen danach.');
+      var text = res.ok && res.data ? String(res.data.text || '') : errorText(res, say('Die Anweisung konnte nicht geladen werden.'));
       D.dialog.show({
-        title: say('Anweisung an die KI'), icon: 'sparkles', size: 'lg', page: true,
+        title: say('Anweisung an die KI'), icon: 'sparkles', size: 'lg',
+        blocks: function () { return [{ kind: 'hint', key: 'lead', parts: [{ text: lead }] }, { kind: 'text', key: 'text', text: text }]; },
         body: function (body) {
-          body.appendChild(D.el('p', { class: 'mat-muted', text: say('Genau dieser Text geht an die KI. Die Nachrichten kommen danach.') }));
-          body.appendChild(D.el('pre', { class: 'dt-ag-pre dt-ag-pre--tall', text: res.ok && res.data ? String(res.data.text || '') : errorText(res, say('Die Anweisung konnte nicht geladen werden.')) }));
+          body.appendChild(D.el('p', { class: 'mat-muted', text: lead }));
+          body.appendChild(D.el('pre', { class: 'dt-ag-pre dt-ag-pre--tall', text: text }));
         },
         buttons: [{ label: say('Schließen'), kind: 'primary', value: 'ok' }],
       });
@@ -1204,6 +1210,8 @@
   });
 
   D.ai = {
+    showInstruction: showInstruction,
+    openPicture: openPicture,
     init: init,
     open: open,
     send: send,
