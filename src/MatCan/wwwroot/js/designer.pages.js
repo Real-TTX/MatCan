@@ -21,6 +21,8 @@
     if (entry.signature === sig) { return; }
     entry.signature = sig;
     var token = ++entry.token;
+    // the window of a program shows the strip (designer.foot.js) and asks for the picture when it needs it
+    if (D.foot) { return; }
     window.DtEngine.render(app.doc, window.DtEngine.sampleValues(app.doc), { page: index, preview: 'page', assetUrl: app.assetUrl, fonts: app.fonts, icon: D.icons.body, mode: 'output', idPrefix: 'th' + p.id }).then(function (svg) {
       if (entry.token !== token) { return; }
       svg.removeAttribute('width');
@@ -68,6 +70,7 @@
     add.hidden = !editable;
     var count = D.$('#dt-pagecount');
     if (count) { count.textContent = (app.pageIndex + 1) + ' / ' + pages.length; }
+    if (D.foot) { D.foot.tell(); }
   }
 
   function wireThumb(entry) {
@@ -148,18 +151,19 @@
     zoomRefs.range.setAttribute('aria-valuetext', say('{0} Prozent', percent));
   }
 
+  function zoomItems() {
+    var items = [25, 50, 75, 100, 150, 200, 400].map(function (p) { return { label: p + ' %', checked: Math.round(app.zoom * 100) === p && !app.fitMode, run: function () { D.canvas.setZoom(p / 100, false); } }; });
+    items.unshift({ label: say('Einpassen'), icon: 'scan', shortcut: D.modKey + '+0', checked: app.fitMode, run: function () { D.canvas.fit(); } });
+    return items;
+  }
+
   function initZoom(root) {
     zoomRefs = { range: D.$('#dt-zoom', root), percent: D.$('#dt-zoom-percent', root), fit: D.$('#dt-zoom-fit', root), snap: D.$('#dt-snap', root), out: D.$('#dt-zoom-out', root), inn: D.$('#dt-zoom-in', root) };
     zoomRefs.range.addEventListener('input', function () { D.canvas.setZoom(Number(zoomRefs.range.value) / 100, false); });
     zoomRefs.out.addEventListener('click', function () { D.canvas.stepZoom(-1); });
     zoomRefs.inn.addEventListener('click', function () { D.canvas.stepZoom(1); });
     zoomRefs.fit.addEventListener('click', function () { D.canvas.fit(); });
-    zoomRefs.percent.addEventListener('click', function () {
-      var presets = [25, 50, 75, 100, 150, 200, 400];
-      var items = presets.map(function (p) { return { label: p + ' %', checked: Math.round(app.zoom * 100) === p && !app.fitMode, run: function () { D.canvas.setZoom(p / 100, false); } }; });
-      items.unshift({ label: say('Einpassen'), icon: 'scan', shortcut: D.modKey + '+0', checked: app.fitMode, run: function () { D.canvas.fit(); } });
-      D.menu.open(items, { anchor: zoomRefs.percent });
-    });
+    zoomRefs.percent.addEventListener('click', function () { D.menu.open(zoomItems(), { anchor: zoomRefs.percent }); });
     zoomRefs.snap.addEventListener('click', function () {
       app.snapping = !app.snapping;
       zoomRefs.snap.setAttribute('aria-pressed', String(app.snapping));
@@ -204,6 +208,9 @@
   D.pages = {
     init: init,
     rebuild: build,
+    zoomItems: zoomItems,
+    /** Grows by one whenever the page looks different. */
+    versionOf: function (id) { var entry = thumbs.get(id); return entry ? entry.token : 0; },
     renameDialog: function (index) {
       var p = app.doc.pages[index];
       return window.MatUi.prompt(say('Name der Seite'), { title: say('Seite umbenennen'), value: p.name || '', ok: say('Umbenennen') }).then(function (name) {

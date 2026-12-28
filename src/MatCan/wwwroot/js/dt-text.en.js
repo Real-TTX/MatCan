@@ -1027,6 +1027,7 @@ DtText.add('en', {
   'Bezeichnung': 'Label',
   'Nachkommastellen': 'Decimal places',
   'Kategorie': 'Category',
+  'Automatisch': 'Automatic',
   'Alle Kategorien': 'All categories',
   'Vorgeschlagene Kategorie im Bildbrowser': 'Suggested category in the picture browser',
   'Feld löschen': 'Delete the field',

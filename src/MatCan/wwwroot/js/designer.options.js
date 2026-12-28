@@ -2,7 +2,7 @@
    designer.toolbar.js and the popovers, only hidden. This file reads it from the elements: a control says itself what it is (D.ui.tell, el._ui), plain buttons, headings and hints need not.
    Whatever somebody does in the window comes back as an order, and the control does what it does in a browser. In a browser there is no DtHost and nothing happens here.
    D.native = { draws(anchor), placeOf(anchor), popover(el, anchor, options), menu(items, anchor), closeMenu(), page(def), tell(), describe(), and for the column (designer.side.js):
-   form(el, title), fill(el, title, key, value, moving), take(el, title, key), words(el), iconOf(el), pictures, SCALE, canvasOf(width, height), blobOf(canvas) }. */
+   form(el, title), fill(el, title, key, value, moving), take(el, title, key), words(el), iconOf(el), pictures, queued(make), SCALE, canvasOf(width, height), blobOf(canvas) }. */
 (function () {
   'use strict';
 
@@ -169,6 +169,13 @@
 
   function shown(items) { return items.filter(function (it) { return it && !it.hidden; }); }
 
+  /** Does what an entry of a menu does: at has its places from the outside in. */
+  function choose(items, at) {
+    var item = null;
+    (at || []).forEach(function (i) { item = items[i]; items = item && item.submenu ? shown(item.submenu) : []; });
+    if (item && !item.disabled && item.run) { item.run(); }
+  }
+
   // ---- all of it
 
   function describe() {
@@ -210,6 +217,9 @@
     take: function (root, title, key) { return takeColour(fieldOf(root, title, key)); },
     words: words,
     iconOf: iconOf,
+    entries: entries,
+    shown: shown,
+    choose: choose,
     /** Something the page draws itself (the icons to choose from) belongs to a button of the window: right below the row, where that button stands. */
     placeOf: function (anchor) {
       if (!draws(anchor)) { return null; }
@@ -284,9 +294,7 @@
       if (!menu || menu.id !== o.id) { return; }
       var items = menu.items;
       menu = null;
-      var item = null;
-      (o.at || []).forEach(function (i) { item = items[i]; items = item && item.submenu ? shown(item.submenu) : []; });
-      if (item && !item.disabled && item.run) { item.run(); }
+      choose(items, o.at);
     },
     /** A colour from the screen, for the field of the form. */
     take: function (o) {
@@ -347,7 +355,32 @@
     },
   };
 
+  var running = 0;
+  var waiting = [];      // what was asked for together, the newest at the end
+  var askedAt = 0;
+
+  /** What the engine draws takes a while: a few at a time, and first what the window has asked for last. That is what somebody sees now. */
+  function queued(make) {
+    return new Promise(function (resolve, reject) {
+      if (!waiting.length || performance.now() - askedAt > 60) { waiting.push([]); }
+      askedAt = performance.now();
+      waiting[waiting.length - 1].push(function () { return make().then(resolve, reject); });
+      pump();
+    });
+  }
+  function pump() {
+    while (running < 3 && waiting.length) {
+      var batch = waiting[waiting.length - 1];
+      var make = batch.shift();
+      if (!batch.length) { waiting.pop(); }
+      running++;
+      make().then(next, next);
+    }
+  }
+  function next() { running--; pump(); }
+
   D.native.pictures = PICTURES;
+  D.native.queued = queued;
   D.native.SCALE = SCALE;
   D.native.canvasOf = canvasOf;
   D.native.blobOf = blobOf;

@@ -58,7 +58,8 @@ a 44 px hit area. A person with View only (`canEdit=false`) gets the same page w
 | `designer.js` | Boot: loads design, fonts, assets, brand, formats; starts the modules in order; top bar; phone tab bar. |
 | `designer.native.js` | Only in the window of a program: describes the head, which the program draws itself, and takes its orders (`docs/HOST.md`). |
 | `designer.options.js` | The same for the toolbar with its popovers and menus (`D.native`): they are built as always, only hidden, and read from the elements. A control made by hand says what it is with `D.ui.tell(el, …)`. |
-| `designer.side.js` | The same for the rail and the panel (`D.side`): search, chips, headings, hints and buttons are read from the elements, tiles say what they show (`D.ui.tile`, `D.ui.tiles`, `D.ui.pager`). A tile can be dragged out of the window of the program (`D.dnd.carry`). |
+| `designer.side.js` | The same for the rail and the panel (`D.side`): search, chips, headings, hints and buttons are read from the elements, tiles say what they show (`D.ui.tile`, `D.ui.tiles`, `D.ui.pager`). The layers and the fields say what they are with `D.ui.tell`. A tile can be dragged out of the window of the program (`D.dnd.carry`). |
+| `designer.foot.js` | The same for the bottom bar (`D.foot`): the pages with their pictures and menus, the zoom, the snapping. |
 | `dt-media.js` + `css/dt-media.css` | The media browser `window.DtMedia.pick(options, callback(key, asset))`, standalone (also used by `/Brand`, the data list grid and the single print). Five library tabs (Uploads, Flaggen, Siegel, Logos, Alle) and one tab per catalogue (plan 5, see below). |
 
 ## State and commands (`D.createApp`, `D.app`)

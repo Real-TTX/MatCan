@@ -13,7 +13,7 @@ window.DtHost = {
   version: 1,
   language: 'en',          // of the program; the page has 'de' and 'en', any other stays German
   locale: 'en-GB',         // for dates and numbers of the surface
-  native: ['head', 'options', 'side'],   // the parts the program draws itself
+  native: ['head', 'options', 'side', 'foot'],   // the parts the program draws itself
   send(name, value) { },   // the page says something; of two under one name only the last one counts, but for pictures
   on(name, handler) { },   // the program says something
 };
@@ -125,7 +125,7 @@ Nothing has to be done for the program: a button made with `c.button`, a popover
   panel: {                 // what is in it; null: closed
     id, title,
     back: false,           // true: a page above the area (Position, Effekte, Anpassen), with a way back
-    isPage: false,         // true: the page draws it itself, beside the areas of the window (KI, Kommentare, Fotos, for now Ebenen and Daten too)
+    isPage: false,         // true: the page draws it itself, beside the areas of the window (KI, Kommentare, Fotos)
     place: 'elements|',    // another one: begin at the top again
     form: { fields, values, hidden, off },   // of a page above the area, as in the row
     blocks: [block, …],    // of an area, one below the other
@@ -141,8 +141,8 @@ A block: `{ kind, key … }`. A `key` stays the same as long as it is the same t
 | --- | --- |
 | `search` | `title` (what to look for), `value` |
 | `chips` | `title`, `options: [{ value, text }]`, `value` (null: they only lead somewhere) |
-| `list` | `title`, `options`, `value`, `off`; `pair`: two of them beside each other |
-| `heading` | `title`, `small`; `action`: words at its end that can be pressed, `label` what they do |
+| `list` | `title`, `options`, `value`, `off`, `label` (above it); `pair`: two of them beside each other |
+| `heading` | `title`, `small`, `detail` (how many); `action`: words at its end that can be pressed, `label` what they do |
 | `back` | the way back from a whole section: `title`, `detail` (how many), `label` |
 | `button` | `text`, `title`, `icon`, `main`, `quiet`, `off` |
 | `hint` | `parts: [{ text, link }]`: with `link` it can be pressed |
@@ -150,10 +150,21 @@ A block: `{ kind, key … }`. A `key` stays the same as long as it is the same t
 | `drop` | where files can be dropped: `icon`, `title`, `text`, `off` |
 | `colours` | `colours: [{ key, title }]`: the key is the colour |
 | `tiles` | `columns`, `look`, `turns`, `items`, `more` (there are more of them) |
+| `layers` | `rows`, the front one first; `off`: they can only be chosen |
+| `step` | `text` between two buttons, `back` and `on`: `{ title, off }` |
+| `buttons` | `buttons: [{ key, text, title, icon, main, danger, off }]` beside each other; without `text` the icon stands alone |
+| `form` | `form` as of a panel; `wrong`: why it was not taken; `first`: it was asked for, its first field gets the keys, and Enter takes all of it |
+| `picture` | `picture` (or null, then `icon`) with `text` beside it |
+| `card` | `title`, `tag`, `detail`, `label` (below the title), `open`; `action` what the button with the `icon` at its corner does; `blocks` inside |
+| `alert` | `title`, `lines: [{ text, action }]`: `action` are the words of a button at the end of the line |
 
 `centred` stands with what is in the middle of an empty area.
 
 A tile: `{ key, title, label, detail, picture, mask, icon, dark, ratio, height, off, busy, variants, current }`. `label` and `detail` stand below the picture. The `look` of the grid says how it is drawn: `paper` (a drawing on the light paper, `dark` on a dark one), `icon`, `media` (a file of the library), `template` (4 : 3), `combo` (as wide and high as `ratio` says), `row` (one below the other, the picture is a line of text `height` px large). `variants: [{ key, title, picture, dark, colours }]` are the same thing in other colours or shapes: with `turns` the dots below turn the tile, else they open all of them, each can be pressed and dragged.
+
+A layer: `{ id, title, icon, depth, open, hidden, dim, locked, selected }`. `open` is null for one that is no group; what is in a group that is closed is not among the rows. `dim`: it is not seen, because it or a group around it is hidden.
+
+The key of a block inside a card begins with the key of the card: `field:Preis/form`.
 
 The program says `side` with one JSON object, with `n` as in the row:
 
@@ -161,9 +172,10 @@ The program says `side` with one JSON object, with `n` as in the row:
 | --- | --- | --- |
 | `area` | `id` | opens the area, or closes it when it is the open one |
 | `close`, `back` | | closes the panel; goes back to the area |
-| `press` | `key`, `part` (the link of a hint, a colour), `item` and `part` (a tile and its variant) | does what a press does |
+| `press` | `key`, `part` (the link of a hint, a colour, one of the buttons, a line of an alert, `back` or `on` of a step, `enter` in a form), `item` and `part` (a tile and its variant; a layer and `pick`, `more` to choose it too, `eye`, `lock`, `fold`, `up`, `down`) | does what a press does |
+| `move` | `key`, `item`, `to`, `where` (`above`, `below`, `into`) | the layer goes there; not into itself |
 | `turn` | `key`, `item`, `part` | the tile shows this variant from now on |
-| `fill` | `key`, `value`, for a field `form` (the id of the panel) and `moving` | sets it |
+| `fill` | `key`, `value`, for a field `form` (the id of the panel) and `moving`; for a form among the blocks `item` (the field) and `moving`; for the name of a layer `item` | sets it |
 | `take` | `form`, `key` | a colour from the screen, as in the row |
 | `more` | `key` | gets more tiles |
 | `drag` | `key`, `item`, `part`, `phase` (`start`, `move`, `end`, `cancel`), `x`, `y` | something is dragged out of the column: the program says where the pointer is, in px of the page and also beside it; the page draws what hangs on it and drops it |
@@ -173,6 +185,44 @@ The program says `side` with one JSON object, with `n` as in the row:
 The pictures of the tiles come as those of the row do, by their name. What was asked for last is drawn first: that is what somebody sees now.
 
 **Another area:** made of `D.ui.*`, headings, hints and buttons it describes itself. A tile says what it shows with `D.ui.tile`, its grid with `D.ui.tiles`, the end of a long one is a `D.ui.pager`. What nobody can draw from a description stays a page: `PAGES` in `js/designer.side.js`. `tests/e2e/side-check.js` compares what is described with what is there.
+
+## The foot
+
+`native` has `foot` (only together with `options`): the program draws what lies below the design, the strip of pages, the zoom and the snapping. The page hides its own and sends `foot` whenever something of it has changed, all of it at once:
+
+```js
+{
+  n: 17,                   // the last order that was carried out, counted for itself
+  off: false,              // true: the page has a question open
+  ratio: 0.7071,           // of a page, width by height
+  current: 'p1', count: '1 / 3',
+  pages: [{ id, label, title, picture }, …],
+  moves: true,             // they can be put in another order
+  add: { title, off },     // null: this person may not
+  folded: false,           // only the zoom is seen, the strip is folded away
+  zoom: { value: 100, min: 10, max: 400, fits: true },   // value may lie beyond min and max: those are the ends of the slider
+  snaps: true,
+  words: { fold, more, smaller, larger, zoom, choose, fit, snap },   // what the buttons are called
+  menu: null,              // { id, page, items } as in the row; page is null for the menu of the zoom
+}
+```
+
+A `picture` has another name as soon as the page looks different. Until the new one is there the old one stays.
+
+The program says `foot` with one JSON object, with `n` as in the row:
+
+| `do` | With | The page |
+| --- | --- | --- |
+| `page` | `id` | shows it |
+| `move` | `id`, `to` | the page gets this place, counted without itself |
+| `add` | | adds one at the end |
+| `menu` | `id` of a page, none for the steps of the zoom | the menu follows |
+| `choose`, `close` | `id` of the menu, `at` | as in the row |
+| `zoom` | `value` in percent | |
+| `step` | `by`: 1 or -1 | the next step of the zoom |
+| `fit`, `snap`, `fold` | | fits the page into the view; turns the snapping, the strip on or off |
+
+`tests/e2e/foot-check.js` carries out all of them.
 
 ## What the program does with the page besides
 

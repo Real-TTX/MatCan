@@ -63,6 +63,19 @@
 
   // ================================================================================================ fields
 
+  /** What an input of this panel is, for the window of a program (designer.side.js). set(value, moving): what a change of it does; without it the value only stands there until a button takes it. */
+  function tellField(input, title, set, more) {
+    return D.ui.tell(input, Object.assign({
+      kind: input.tagName === 'SELECT' ? 'list' : 'text', title: title, off: function () { return input.disabled; }, value: function () { return input.value; },
+      options: input.tagName === 'SELECT' ? Array.prototype.map.call(input.options, function (o) { return { value: o.value, text: o.text }; }) : undefined,
+      placeholder: input.placeholder || undefined, most: input.maxLength > 0 ? input.maxLength : undefined,
+      fill: function (v, moving) {
+        input.value = v === null || v === undefined ? '' : String(v);
+        if (set) { set(moving); } else { input.dispatchEvent(new Event(input.tagName === 'SELECT' ? 'change' : 'input')); }
+      },
+    }, more));
+  }
+
   function typeLabel(type) { var t = D.FIELD_TYPES.find(function (x) { return x[0] === type; }); return t ? t[1] : type; }
 
   function fieldKeyMessage(key, ownKey) {
@@ -96,7 +109,8 @@
       });
       var clear = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', title: say('Beispielbild entfernen'), 'aria-label': say('Beispielbild entfernen'), disabled: disabled || !f.sample }, D.icon('x'));
       clear.addEventListener('click', function () { app.updateField(f.key, { sample: '' }, null, true); });
-      return D.el('div', { class: 'dt-field__sampleimg' }, [thumb, D.el('span', { class: 'dt-field__samplekey mat-mono', text: f.sample || say('kein Beispielbild') }), pick, clear]);
+      return D.ui.tell(D.el('div', { class: 'dt-field__sampleimg' }, [thumb, D.el('span', { class: 'dt-field__samplekey mat-mono', text: f.sample || say('kein Beispielbild') }), pick, clear]),
+        { kind: 'picture', picture: function () { return asset ? 'asset:' + asset.key : null; }, text: f.sample || say('kein Beispielbild'), buttons: f.sample ? [pick, clear] : [pick] });
     }
     var multi = f.type === 'multiline';
     var input = multi
@@ -108,13 +122,13 @@
     input.placeholder = say('Beispielwert');
     input.addEventListener('input', function () { app.updateField(f.key, { sample: input.value }, 'sample:' + f.key, false); });
     input.addEventListener('keydown', function (ev) { ev.stopPropagation(); });
-    return input;
+    return tellField(input, say('Beispielwert für {0}', f.key), null, { kind: multi ? 'lines' : 'text' });
   }
 
   function fieldForm(f, rebuild) {
     var disabled = !app.editable();
     var key = D.el('input', { type: 'text', class: 'mat-input mat-input--sm', value: f.key, maxlength: 40, autocomplete: 'off', spellcheck: 'false', disabled: disabled, 'aria-label': say('Schlüssel') });
-    var message = D.ui.message();
+    var message = D.ui.tell(D.ui.message(), { kind: 'none' });
     var label = D.el('input', { type: 'text', class: 'mat-input mat-input--sm', value: f.label, maxlength: 80, autocomplete: 'off', disabled: disabled, 'aria-label': say('Bezeichnung') });
     var type = D.el('select', { class: 'mat-select mat-select--sm', disabled: disabled, 'aria-label': say('Art') }, D.FIELD_TYPES.map(function (t) { return D.el('option', { value: t[0], text: t[1] }); }));
     type.value = f.type;
@@ -141,6 +155,11 @@
     type.addEventListener('change', function () { app.updateField(f.key, { type: type.value }); });
     decimals.addEventListener('input', function () { var v = decimals.value === '' ? null : D.clamp(Math.round(Number(decimals.value)), 0, 4); app.updateField(f.key, { decimals: v }, 'decimals:' + f.key, false); });
     category.addEventListener('change', function () { app.updateField(f.key, { category: category.value || null }, null, false); });
+    tellField(key, say('Schlüssel'), function (moving) { if (!moving) { key.dispatchEvent(new Event('change')); } });
+    tellField(label, say('Bezeichnung'));
+    tellField(type, say('Art'));
+    tellField(decimals, say('Nachkommastellen'), null, { kind: 'list', options: [''].concat([0, 1, 2, 3, 4]).map(function (n) { return { value: String(n), text: n === '' ? say('Automatisch') : String(n) }; }) });
+    tellField(category, say('Kategorie'));
     var remove = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm dt-actions__danger', disabled: disabled }, [D.icon('trash'), D.el('span', { text: say('Feld löschen') })]);
     remove.addEventListener('click', function () {
       var used = window.DtEngine.fieldsUsed(app.doc).find(function (u) { return D.lower(u.key) === D.lower(f.key); });
@@ -154,7 +173,7 @@
     return D.el('div', { class: 'dt-fieldform' }, [
       D.ui.field(say('Schlüssel (so steht er im Platzhalter)'), key), message,
       D.ui.field(say('Bezeichnung'), label), D.ui.field(say('Art'), type), decRow, catRow,
-      D.el('div', { class: 'dt-fieldform__buttons' }, [done, D.el('span', { class: 'dt-fieldform__space' }), remove]),
+      D.ui.tell(D.el('div', { class: 'dt-fieldform__buttons' }, [done, D.el('span', { class: 'dt-fieldform__space' }), remove]), { kind: 'none' }),
     ]);
   }
 
@@ -163,7 +182,11 @@
     var label = D.el('input', { type: 'text', class: 'mat-input mat-input--sm', maxlength: 80, autocomplete: 'off', placeholder: say('wie der Schlüssel'), 'aria-label': say('Bezeichnung') });
     var type = D.el('select', { class: 'mat-select mat-select--sm', 'aria-label': say('Art') }, D.FIELD_TYPES.map(function (t) { return D.el('option', { value: t[0], text: t[1] }); }));
     var sample = D.el('input', { type: 'text', class: 'mat-input mat-input--sm', maxlength: 2000, autocomplete: 'off', placeholder: say('Beispielwert'), 'aria-label': say('Beispielwert') });
-    var message = D.ui.message();
+    var message = D.ui.tell(D.ui.message(), { kind: 'none' });
+    tellField(key, say('Schlüssel'));
+    tellField(label, say('Bezeichnung'));
+    tellField(type, say('Art'));
+    tellField(sample, say('Beispielwert'));
     var add = D.el('button', { type: 'button', class: 'mat-btn mat-btn--primary mat-btn--sm', text: say('Feld anlegen') });
     var cancel = D.el('button', { type: 'button', class: 'mat-btn mat-btn--secondary mat-btn--sm', text: say('Abbrechen') });
     var submit = function () {
@@ -181,7 +204,7 @@
     [key, label, sample].forEach(function (i) { i.addEventListener('keydown', function (ev) { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); submit(); } }); });
     return D.el('form', { class: 'dt-fieldform dt-fieldform--new', novalidate: true, 'aria-label': say('Neues Feld') }, [
       D.ui.field(say('Schlüssel'), key), message, D.ui.field(say('Bezeichnung'), label), D.ui.field(say('Art'), type), D.ui.field(say('Beispielwert'), sample),
-      D.el('div', { class: 'dt-fieldform__buttons' }, [add, cancel]),
+      D.ui.tell(D.el('div', { class: 'dt-fieldform__buttons' }, [add, cancel]), { kind: 'none' }),
     ]);
   }
 
@@ -232,7 +255,10 @@
       var info = D.el('span', { class: 'dt-rowinfo', 'aria-live': 'polite' });
       var prev = D.ui.iconButton('chevron-left', say('Vorherige Zeile'), function () { data.setRow(app.preview.index - 1); });
       var next = D.ui.iconButton('chevron-right', say('Nächste Zeile'), function () { data.setRow(app.preview.index + 1); });
-      var stepper = D.el('div', { class: 'dt-rowctl' }, [prev, info, next]);
+      var stepper = D.ui.tell(D.el('div', { class: 'dt-rowctl' }, [prev, info, next]), {
+        kind: 'step', text: function () { return info.textContent; }, back: function () { return { title: prev.title, off: prev.disabled }; }, on: function () { return { title: next.title, off: next.disabled }; },
+        press: function (part) { (part === 'back' ? prev : next).click(); },
+      });
       var syncRows = function () {
         var p = app.preview;
         stepper.hidden = !p.list;
@@ -271,7 +297,11 @@
       // ---- fields
       var fieldsHost = D.el('div', { class: 'dt-fields-host' });
       host.appendChild(fieldsHost);
+      // how often each is used: that also changes while somebody writes a text
+      var usesNow = function () { return window.DtEngine.fieldsUsed(app.doc).map(function (u) { return u.key + ' ' + u.uses.length; }).join('|'); };
+      var usesDrawn = '';
       var drawFields = function () {
+        usesDrawn = usesNow();
         D.empty(fieldsHost);
         var focusLabel = document.activeElement && fieldsHost.contains(document.activeElement) ? document.activeElement.getAttribute('aria-label') : null;
         var head = D.el('div', { class: 'dt-pbar dt-pbar--row' }, [D.el('h3', { class: 'dt-psec__title', text: say('Felder') })]);
@@ -315,6 +345,9 @@
           var useCount = (usedByKey.get(D.lower(f.key)) || { uses: [] }).uses.length;
           var edit = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--icon mat-btn--sm', title: say('Feld bearbeiten'), 'aria-label': say('Feld {0} bearbeiten', f.key), 'aria-expanded': String(!!open) }, D.icon('sliders-horizontal'));
           edit.addEventListener('click', function () { fieldsState.open = open ? null : f.key; fieldsState.adding = false; drawFields(); });
+          var sample = sampleControl(f);
+          var into = f.type === 'image' ? null : D.el('div', { class: 'dt-field__actions' }, insertButton(f.key));
+          var form = open ? fieldForm(f, drawFields) : null;
           var li = D.el('li', { class: 'dt-field' + (open ? ' is-open' : ''), 'data-key': f.key }, [
             D.el('div', { class: 'dt-field__head' }, [
               D.el('span', { class: 'dt-field__key mat-mono', text: f.key }),
@@ -323,10 +356,12 @@
               edit,
             ]),
             f.label && f.label !== f.key ? D.el('div', { class: 'dt-field__label', text: f.label }) : null,
-            sampleControl(f),
-            f.type === 'image' ? null : D.el('div', { class: 'dt-field__actions' }, insertButton(f.key)),
+            sample, into, form,
           ]);
-          if (open) { li.appendChild(fieldForm(f, drawFields)); }
+          D.ui.tell(li, {
+            kind: 'card', key: 'field:' + f.key, title: f.key, tag: typeLabel(f.type), detail: useCount ? useCount + '×' : say('unbenutzt'), label: f.label && f.label !== f.key ? f.label : null, open: !!open,
+            action: edit.getAttribute('aria-label'), icon: 'sliders-horizontal', press: function () { edit.click(); }, inside: [sample, into, form],
+          });
           ul.appendChild(li);
         });
         fieldsHost.appendChild(ul);
@@ -334,6 +369,8 @@
       };
       drawFields();
       api.on('doc', function (ev) { if (ev.structure || ev.reason === 'load' || ev.reason === 'history') { if (!fieldsHost.contains(document.activeElement) || ev.reason === 'field') { drawFields(); } } });
+      var usesChanged = D.debounce(function () { if (fieldsHost.isConnected && app.doc && usesDrawn !== usesNow() && !fieldsHost.contains(document.activeElement)) { drawFields(); } }, 400);
+      api.on('doc', usesChanged);
       api.on('page', drawFields);
       api.on('warnings', function () { if (!fieldsHost.contains(document.activeElement)) { drawFields(); } });
       api.on('assets', drawFields);

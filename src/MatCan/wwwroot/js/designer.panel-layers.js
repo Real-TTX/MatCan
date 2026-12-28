@@ -19,6 +19,46 @@
       host.appendChild(D.el('p', { class: 'dt-pnote', text: say('Oben liegt vorn. Ziehe am Griff, um umzuordnen. Ein Doppelklick auf den Namen benennt um.') }));
 
       var rows = [];
+      var rowOf = function (id) { return rows.find(function (r) { return r.id === id; }); };
+
+      var pick = function (id, isMore) {
+        if (isMore) { app.toggleSelect(id); } else { app.select([id]); }
+        D.canvas.reveal(id);
+      };
+      var fold = function (id) { if (collapsed.has(id)) { collapsed.delete(id); } else { collapsed.add(id); } draw(); };
+      var step = function (id, isUp) {
+        app.select([id]);
+        app.order(isUp ? 'forward' : 'backward');
+      };
+      /** A row inside the group (or the node itself) is no place for it. */
+      var isOwn = function (node, row) { return row.id === node.id || (node.type === 'group' && D.walk(node.children, function (n) { return n.id !== row.id; }) === false); };
+      var place = function (id, row, where) {
+        if (where === 'into') { app.moveNode(id, row.id, row.node.children.length); return; }
+        // the list is shown top first: "above" a row = a higher index in its list
+        app.moveNode(id, row.parentId, where === 'above' ? row.index + 1 : row.index);
+      };
+
+      // for the window of a program that draws the layers itself (designer.side.js)
+      D.ui.tell(list, {
+        kind: 'layers', off: function () { return !app.editable(); },
+        rows: function () {
+          return rows.map(function (r) { return { id: r.id, title: D.elementTitle(r.node), icon: D.elementIcon(r.node), depth: r.depth, open: r.node.type === 'group' ? !collapsed.has(r.id) : null, hidden: !!r.node.hidden, dim: r.el.classList.contains('is-hidden'), locked: !!r.node.locked, selected: app.isSelected(r.id) }; });
+        },
+        press: function (id, what) {
+          var row = rowOf(id);
+          if (!row) { return; }
+          if (what === 'fold') { if (row.node.type === 'group') { fold(id); } return; }
+          if (what === 'pick' || what === 'more') { pick(id, what === 'more'); return; }
+          if (!app.editable()) { return; }
+          if (what === 'eye') { app.toggleHidden([id]); } else if (what === 'lock') { app.toggleLock([id]); } else if (what === 'up' || what === 'down') { step(id, what === 'up'); }
+        },
+        move: function (id, to, where) {
+          var from = rowOf(id);
+          var row = rowOf(to);
+          if (from && row && !isOwn(from.node, row) && (where !== 'into' || row.node.type === 'group')) { place(id, row, where); }
+        },
+        rename: function (id, name) { var row = rowOf(id); var words = String(name || '').trim().slice(0, 80); if (row && words !== (row.node.name || D.elementTitle(row.node))) { app.rename(id, words); } },
+      });
 
       var draw = function () {
         if (editing) { return; }
@@ -49,18 +89,16 @@
           }, [grip, chev, D.el('span', { class: 'dt-layer__icon' }, D.icon(D.elementIcon(e))), name, eye, lock]);
           li.addEventListener('click', function (ev) {
             if (ev.target.closest('.dt-layer__toggle, .dt-layer__grip, .dt-layer__chev, input')) { return; }
-            if (ev.shiftKey || ev.ctrlKey || ev.metaKey) { app.toggleSelect(e.id); } else { app.select([e.id]); }
-            D.canvas.reveal(e.id);
+            pick(e.id, ev.shiftKey || ev.ctrlKey || ev.metaKey);
           });
           name.addEventListener('dblclick', function () { if (editable) { rename(li, e); } });
-          chev.addEventListener('click', function () { if (collapsed.has(e.id)) { collapsed.delete(e.id); } else { collapsed.add(e.id); } draw(); });
+          chev.addEventListener('click', function () { fold(e.id); });
           eye.addEventListener('click', function () { app.toggleHidden([e.id]); });
           lock.addEventListener('click', function () { app.toggleLock([e.id]); });
           grip.addEventListener('keydown', function (ev) {
             if (ev.key !== 'ArrowUp' && ev.key !== 'ArrowDown') { return; }
             ev.preventDefault();
-            app.select([e.id]);
-            app.order(ev.key === 'ArrowUp' ? 'forward' : 'backward');
+            step(e.id, ev.key === 'ArrowUp');
             var again = D.$('.dt-layer[data-id="' + e.id + '"] .dt-layer__grip', list);
             if (again) { again.focus(); }
           });
@@ -101,18 +139,12 @@
         var state = { moved: false, target: null };
         var line = D.el('li', { class: 'dt-layers__line', 'aria-hidden': 'true' });
         try { grip.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-        var isOwn = function (row) {
-          // a row inside the dragged group (or the node itself) is no target
-          if (row.id === node.id) { return true; }
-          if (node.type !== 'group') { return false; }
-          return D.walk(node.children, function (n) { return n.id !== row.id; }) === false;
-        };
         var targetFor = function (y) {
           for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
             var r = row.el.getBoundingClientRect();
             if (y < r.top || y > r.bottom) { continue; }
-            if (isOwn(row)) { return null; }
+            if (isOwn(node, row)) { return null; }
             var rel = (y - r.top) / r.height;
             if (row.node.type === 'group' && rel > 0.3 && rel < 0.7) { return { row: row, kind: 'into' }; }
             return { row: row, kind: rel < 0.5 ? 'above' : 'below' };
@@ -140,10 +172,7 @@
           D.$$('.is-drop-into', list).forEach(function (x) { x.classList.remove('is-drop-into'); });
           if (line.parentNode) { line.parentNode.removeChild(line); }
           if (!state.moved || cancelled || !state.target) { return; }
-          var t = state.target;
-          if (t.kind === 'into') { app.moveNode(node.id, t.row.id, t.row.node.children.length); return; }
-          // the list is shown top first: "above" a row = a higher index in its list
-          app.moveNode(node.id, t.row.parentId, t.kind === 'above' ? t.row.index + 1 : t.row.index);
+          place(node.id, state.target.row, state.target.kind);
         };
         var up = function (e) { end(e, false); };
         var cancel = function (e) { end(e, true); };

@@ -1,6 +1,6 @@
 /* MatCan editor: the column at the left in the window of a program (docs/HOST.md, "The column"). The program draws the areas and what is in them; both are still built here, once, by designer.panels.js and
    the panels, only hidden. This file reads them from the elements: search fields, chips, lists, headings, buttons and hints are known as they are, a tile and its grid say themselves what they are
-   (D.ui.tile, D.ui.tiles). A page of the panel (Position, Effekte, Anpassen) is a form like a flyout of the row. What nobody could draw from a description (KI, Kommentare, Fotos ...) stays a page:
+   (D.ui.tile, D.ui.tiles). A page of the panel (Position, Effekte, Anpassen) is a form like a flyout of the row. What nobody could draw from a description (KI, Kommentare, Fotos) stays a page:
    PAGES below; then the panel of the page is seen beside the areas of the window.
    What somebody does in the window comes back as an order. A tile can be dragged out of the window: the window says where the pointer is, the page draws what hangs on it and drops it.
    In a browser there is no DtHost and nothing happens here. D.side = { tell(), describe() }. */
@@ -18,7 +18,7 @@
   var body = document.getElementById('dt-panel-body');
   var words = D.native.words;
   /** What the page draws itself, in the place of the column. */
-  var PAGES = ['ai', 'comments', 'photos', 'layers', 'data'];
+  var PAGES = ['ai', 'comments', 'photos'];
 
   var done = 0;            // the last order that was carried out
   var last = '';           // what was said last, without its number
@@ -52,7 +52,8 @@
   function read(el, out, at) {
     if (el.hidden) { return; }
     var ui = el._ui;
-    var add = function (block, own) { out.push(Object.assign({ block: block, el: el }, own)); };
+    // what lies in a card is called after it
+    var add = function (block, own) { block.key = (at.card || '') + block.key; out.push(Object.assign({ block: block, el: el }, own)); };
     var click = function () { el.click(); };
     if (ui && ui.kind === 'none') { return; }
     if (ui && ui.kind === 'tiles') { add({ kind: 'tiles', key: 'tiles:' + at.section, columns: ui.columns, look: ui.look, turns: !!ui.turns }, tilesOf(el)); rest(el, out, at); return; }
@@ -61,10 +62,43 @@
       if (grid && ui.has()) { grid.block.more = true; grid.load = ui.load; }
       return;
     }
+    if (ui && ui.kind === 'layers') { add({ kind: 'layers', key: 'layers', rows: ui.rows(), off: ui.off() }, { layers: ui }); return; }
+    if (ui && ui.kind === 'step') { add({ kind: 'step', key: 'step', text: ui.text(), back: ui.back(), on: ui.on() }, { press: ui.press }); return; }
+    if (ui && ui.kind === 'picture') { add({ kind: 'picture', key: 'picture', picture: ui.picture(), icon: 'image', text: ui.text }, {}); buttons(ui.buttons, add); return; }
+    if (ui && ui.kind === 'card') {
+      var inside = [];
+      ui.inside.forEach(function (k) { if (k) { read(k, inside, Object.assign({}, at, { card: (at.card || '') + ui.key + '/' })); } });
+      add({ kind: 'card', key: ui.key, title: ui.title, tag: ui.tag, detail: ui.detail, label: ui.label, open: ui.open, action: ui.action, icon: ui.icon }, { press: ui.press, inside: inside });
+      return;
+    }
+    if (ui && (ui.kind === 'text' || ui.kind === 'lines')) { add({ kind: 'form', key: 'form', form: D.native.form(el, '') }, { form: el }); return; }
+    if (el.classList.contains('dt-fieldform')) {
+      var wrong = D.$('.dt-field__error', el);
+      add({ kind: 'form', key: 'form', form: D.native.form(el, ''), wrong: wrong && !wrong.hidden ? words(wrong) : null, first: el.tagName === 'FORM' }, { form: el, enter: function () { D.$('.dt-fieldform__buttons .mat-btn--primary', el).click(); } });
+      buttons(D.$$('.dt-fieldform__buttons button', el), add);
+      return;
+    }
+    if (el.classList.contains('dt-data__lists') || el.classList.contains('dt-field__actions')) { buttons(Array.prototype.filter.call(el.children, function (k) { return !k.hidden; }), add); return; }
+    if (el.classList.contains('mat-alert')) {
+      var does = {};
+      add({
+        kind: 'alert', key: 'alert:' + words(D.$('strong', el)), title: words(D.$('strong', el)), lines: D.$$('li', el).map(function (li, i) {
+          var b = does[i] = D.$('button', li);
+          return { text: words(b ? li.firstElementChild : li), action: b && !b.disabled ? words(b) : null };
+        }),
+      }, { press: function (i) { if (does[i]) { does[i].click(); } } });
+      return;
+    }
+    if (el.classList.contains('dt-pbar--row')) {
+      // what somebody can do with all of what follows stands at the end of its heading
+      var more = D.$('button', el);
+      add({ kind: 'heading', key: 'heading:' + words(D.$('h3', el)), title: words(D.$('h3', el)), detail: words(D.$('.dt-pane__count', el)) || null, action: more && !more.disabled ? words(more) : null, label: null }, { press: function () { if (more) { more.click(); } } });
+      return;
+    }
     if (ui && ui.kind === 'drop') { add({ kind: 'drop', key: 'drop', icon: ui.icon, title: ui.title, text: ui.text, off: ui.off() }); return; }
     if (el.tagName === 'SELECT' && !ui) { ui = listOf(el); }
     if (ui && (ui.kind === 'chips' || ui.kind === 'list')) {
-      add({ kind: ui.kind, key: ui.kind + ':' + ui.title, title: ui.title, options: ui.options, value: ui.value(), pair: !!at.pair, off: !!(ui.off && ui.off()) }, { fill: ui.fill });
+      add({ kind: ui.kind, key: ui.kind + ':' + ui.title, title: ui.title, label: at.label || null, options: ui.options, value: ui.value(), pair: !!at.pair, off: !!(ui.off && ui.off()) }, { fill: ui.fill });
       return;
     }
     if (el.tagName === 'INPUT') {
@@ -100,9 +134,18 @@
     }
     if (el.tagName === 'svg') { if (at.centred) { add({ kind: 'icon', key: 'icon', icon: iconOf(el.parentNode) }); } return; }
     if (el.hasAttribute('data-section')) { at = Object.assign({}, at, { section: el.getAttribute('data-section') }); }
+    if (el._label) { at = Object.assign({}, at, { label: el._label }); }
     if (el.classList.contains('dt-pempty')) { at = Object.assign({}, at, { centred: true }); }
     if (el.classList.contains('dt-tplfilters')) { at = Object.assign({}, at, { pair: true }); }
     Array.prototype.forEach.call(el.children, function (k) { read(k, out, at); });
+  }
+
+  /** Buttons that stand beside each other. */
+  function buttons(all, add) {
+    if (!all.length) { return; }
+    var key = function (b) { return words(b) || b.title; };
+    add({ kind: 'buttons', key: 'buttons', buttons: all.map(function (b) { return { key: key(b), text: words(b), title: b.title || null, icon: iconOf(b), main: b.classList.contains('mat-btn--primary'), danger: b.classList.contains('dt-actions__danger'), off: !!b.disabled }; }) },
+      { press: function (what) { var b = all.find(function (x) { return key(x) === what; }); if (b) { b.click(); } } });
   }
 
   /** What stands in a grid and is no tile: "Alle Formate zeigen", "Nichts gefunden". */
@@ -128,8 +171,12 @@
   /** The blocks of the panel that is open, each with a key of its own. */
   function blocks() {
     var out = [];
-    var seen = {};
     Array.prototype.forEach.call(body.children, function (k) { read(k, out, { section: '' }); });
+    return named(out);
+  }
+
+  function named(out) {
+    var seen = {};
     // a grid with nothing in it says nothing
     out = out.filter(function (it) { return it.block.kind !== 'tiles' || it.list.length; });
     out.forEach(function (it) {
@@ -137,6 +184,7 @@
       seen[b.key] = (seen[b.key] || 0) + 1;
       if (seen[b.key] > 1) { b.key += ' ' + seen[b.key]; }
       if (it.list) { b.items = it.list; }
+      if (it.inside) { it.inside = named(it.inside); b.blocks = it.inside.map(function (one) { return one.block; }); }
     });
     return out;
   }
@@ -180,7 +228,13 @@
 
   // ================================================================================================ what the window orders
 
-  function find(key) { return blocks().find(function (it) { return it.block.key === key; }) || {}; }
+  function find(key) {
+    var in_ = function (list) { var found = null; list.some(function (it) { found = it.block.key === key ? it : it.inside ? in_(it.inside) : null; return !!found; }); return found; };
+    return in_(blocks()) || {};
+  }
+
+  /** The layers, when they are there and can be changed. */
+  function layersOf(o) { var it = find(o.key); return it.layers && !it.block.off ? it.layers : null; }
 
   /** A tile, by the key of its grid and its own. */
   function tileOf(o) {
@@ -192,19 +246,26 @@
     area: function (o) { D.panels.toggle(o.id); },
     close: function () { D.panels.close(); },
     back: function () { D.panels.back(); },
-    /** A button, a link of a hint (part), a colour (part), or a tile (item) in one of its variants (part). */
+    /** A button, a link of a hint (part), a colour (part), a tile (item) in one of its variants (part), or a layer (item) and what is done with it (part). Enter in a field of a form: part "enter". */
     press: function (o) {
-      if (o.item === undefined || o.item === null) { var it = find(o.key); if (it.press && !it.block.off) { it.press(o.part); } return; }
+      var it = find(o.key);
+      if (it.layers) { it.layers.press(o.item, o.part); return; }
+      if (o.part === 'enter' && it.enter) { it.enter(); return; }
+      if (o.item === undefined || o.item === null) { if (it.press && !it.block.off) { it.press(o.part); } return; }
       var el = tileOf(o);
       if (!el) { return; }
       if (el._ui.press) { el._ui.press(o.part); } else { el.click(); }
     },
     /** A tile shows another one of its variants from now on. */
     turn: function (o) { var el = tileOf(o); if (el && el._ui.turn) { el._ui.turn(o.part); } },
-    /** Another value: of the search, chips, a list, or a field of a form. */
+    /** A layer goes above or below another one, or into a group. */
+    move: function (o) { var layers = layersOf(o); if (layers) { layers.move(o.item, o.to, o.where); } },
+    /** Another value: of the search, chips, a list, or a field (item) of a form; the name of a layer (item). */
     fill: function (o) {
       if (o.form) { if (D.panels.current() === o.form) { D.native.fill(body, words(document.getElementById('dt-panel-title')), o.key, o.value, o.moving); } return; }
       var it = find(o.key);
+      if (it.layers) { if (layersOf(o)) { it.layers.rename(o.item, o.value); } return; }
+      if (it.form) { D.native.fill(it.form, '', o.item, o.value, o.moving); return; }
       if (it.fill && !it.block.off) { it.fill(o.value === null || o.value === undefined ? '' : o.value); }
     },
     take: function (o) { if (D.panels.current() === o.form) { D.native.take(body, words(document.getElementById('dt-panel-title')), o.key).then(tell); } },
@@ -248,29 +309,7 @@
 
   var SCALE = D.native.SCALE;
   var PICTURES = D.native.pictures;
-  var running = 0;
-  var waiting = [];      // what was asked for together, the newest at the end
-  var askedAt = 0;
-
-  /** What the engine draws takes a while: a few at a time, and first what the window has asked for last. That is what somebody sees now. */
-  function queued(make) {
-    return new Promise(function (resolve, reject) {
-      if (!waiting.length || performance.now() - askedAt > 60) { waiting.push([]); }
-      askedAt = performance.now();
-      waiting[waiting.length - 1].push(function () { return make().then(resolve, reject); });
-      pump();
-    });
-  }
-  function pump() {
-    while (running < 3 && waiting.length) {
-      var batch = waiting[waiting.length - 1];
-      var make = batch.shift();
-      if (!batch.length) { waiting.pop(); }
-      running++;
-      make().then(next, next);
-    }
-  }
-  function next() { running--; pump(); }
+  var queued = D.native.queued;
 
   /** Something drawn into a box of so many px, as large as it fits. */
   function boxed(img, width, height, box) {
