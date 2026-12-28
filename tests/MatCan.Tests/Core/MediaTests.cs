@@ -71,6 +71,27 @@ public sealed class FileSnifferTests
         Assert.Equal((FileKind.Jpeg, "image/jpeg", "jpg", 200, 300), (result.Kind, result.ContentType, result.Extension, result.Width, result.Height));
     }
 
+    [Theory]
+    [InlineData(1, 64, 32), InlineData(3, 64, 32), InlineData(6, 32, 64), InlineData(8, 32, 64)]
+    public void A_photo_that_lies_on_its_side_is_as_wide_as_it_is_seen(byte orientation, int width, int height)
+    {
+        byte[] frame = [0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x20, 0x00, 0x40, 0x01, 1, 0x11, 0];
+        // Exif, then a TIFF header and one entry: the orientation (0x0112), a short.
+        byte[] little = [.. "Exif\0\0"u8, .. "II"u8, 42, 0, 8, 0, 0, 0, 1, 0, 0x12, 1, 3, 0, 1, 0, 0, 0, orientation, 0, 0, 0];
+        byte[] big = [.. "Exif\0\0"u8, .. "MM"u8, 0, 42, 0, 0, 0, 8, 0, 1, 1, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0];
+        foreach (var exif in new[] { little, big })
+        {
+            var result = FileSniffer.Sniff([0xFF, 0xD8, 0xFF, 0xE1, 0, (byte)(exif.Length + 2), .. exif, .. frame]);
+            Assert.Equal((width, height), (result.Width, result.Height));
+            // A header that breaks off says nothing about it.
+            for (var length = 0; length < exif.Length - 4; length++)
+            {
+                var cut = FileSniffer.Sniff([0xFF, 0xD8, 0xFF, 0xE1, 0, (byte)(length + 2), .. exif[..length], .. frame]);
+                Assert.Equal((64, 32), (cut.Width, cut.Height));
+            }
+        }
+    }
+
     [Fact]
     public void A_progressive_jpeg_is_found_too_and_a_jpeg_without_frame_has_no_size()
     {

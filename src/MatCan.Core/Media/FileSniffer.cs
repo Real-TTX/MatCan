@@ -115,10 +115,50 @@ public static class FileSniffer
         return new SniffResult(FileKind.Png, "image/png", "png", Dimension(width), Dimension(height));
     }
 
+    /// <summary>
+    /// The camera was held upright: the points are stored lying on their side and the EXIF orientation (5 to 8) says so. Everything that shows the picture turns it,
+    /// so its width is what is stored as the height.
+    /// </summary>
+    private static bool LiesOnItsSide(ReadOnlySpan<byte> app1)
+    {
+        if (!app1.StartsWith("Exif\0\0"u8))
+        {
+            return false;
+        }
+
+        var tiff = app1[6..];
+        if (tiff.Length < 8)
+        {
+            return false;
+        }
+
+        var little = tiff[0] == 'I';
+        var at = little ? BinaryPrimitives.ReadUInt32LittleEndian(tiff[4..]) : BinaryPrimitives.ReadUInt32BigEndian(tiff[4..]);
+        if (at > tiff.Length - 2)
+        {
+            return false;
+        }
+
+        var entries = tiff[(int)at..];
+        var count = Short(entries, little);
+        for (entries = entries[2..]; count > 0 && entries.Length >= 12; count--, entries = entries[12..])
+        {
+            if (Short(entries, little) == 0x0112)
+            {
+                return Short(entries[8..], little) is >= 5 and <= 8;
+            }
+        }
+
+        return false;
+
+        static ushort Short(ReadOnlySpan<byte> from, bool little) => little ? BinaryPrimitives.ReadUInt16LittleEndian(from) : BinaryPrimitives.ReadUInt16BigEndian(from);
+    }
+
     private static SniffResult Jpeg(ReadOnlySpan<byte> b)
     {
         // Walk the segments until a start-of-frame marker (SOF0..SOF15 except DHT 0xC4, JPG 0xC8, DAC 0xCC).
         var i = 2;
+        var lies = false;
         while (i + 4 <= b.Length)
         {
             if (b[i] != 0xFF)
@@ -150,7 +190,12 @@ public static class FileSniffer
 
                 var height = BinaryPrimitives.ReadUInt16BigEndian(b.Slice(i + 5, 2));
                 var width = BinaryPrimitives.ReadUInt16BigEndian(b.Slice(i + 7, 2));
-                return new SniffResult(FileKind.Jpeg, "image/jpeg", "jpg", Dimension(width), Dimension(height));
+                return lies ? new SniffResult(FileKind.Jpeg, "image/jpeg", "jpg", Dimension(height), Dimension(width)) : new SniffResult(FileKind.Jpeg, "image/jpeg", "jpg", Dimension(width), Dimension(height));
+            }
+
+            if (marker == 0xE1 && length >= 2 && i + 2 + length <= b.Length)
+            {
+                lies |= LiesOnItsSide(b.Slice(i + 4, length - 2));
             }
 
             if (marker == 0xDA || length < 2)
