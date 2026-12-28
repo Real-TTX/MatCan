@@ -12,6 +12,28 @@
    */
   ui.tell = function (el, what) { el._ui = what; return el; };
 
+  /**
+   * One thing of a grid of a panel, for the column of such a window (designer.side.js): of() says what it shows now ({ key, title, picture ... }, docs/HOST.md "The column"). A press clicks the element and a
+   * drag is the one of D.dnd.attach, unless o has functions of its own: press(variant), turn(variant), drag(variant).
+   */
+  ui.tile = function (el, of, o) { return ui.tell(el, Object.assign({ kind: 'tile', of: of }, o)); };
+
+  /** The grid around them: o = { columns, look, turns }. */
+  ui.tiles = function (el, o) { return ui.tell(el, Object.assign({ kind: 'tiles' }, o)); };
+
+  /**
+   * The end of a list that gets longer when it comes into view. o: has() is there more, load() get it. Handle: check() after something has changed (a tall panel shows the end at once and the observer only tells
+   * when it comes INTO view), stop(). Where the end is not drawn at all (the window of a program has the column) nothing is loaded: the window asks for it.
+   */
+  ui.pager = function (end, o) {
+    var near = function () { return o.has() && end.getClientRects().length > 0 && end.getBoundingClientRect().top < window.innerHeight + 240; };
+    var check = function () { var guard = 0; while (guard++ < 40 && near()) { if (o.load() !== true) { return; } } };
+    var observer = 'IntersectionObserver' in window ? new IntersectionObserver(function (entries) { if (entries.some(function (e) { return e.isIntersecting; })) { check(); } }, { rootMargin: '240px' }) : null;
+    if (observer) { observer.observe(end); }
+    ui.tell(end, { kind: 'more', has: o.has, load: o.load });
+    return { check: function () { requestAnimationFrame(check); }, stop: function () { if (observer) { observer.disconnect(); } } };
+  };
+
   /** Numbers and sliders: the end of a movement says the last value once more, which would be a step of the undo of its own. */
   function filler(apply, commit) {
     var seen = null;
@@ -143,6 +165,9 @@
     };
     if (toggles) { set(o.value); requestAnimationFrame(function () { set(o.value); }); }
     requestAnimationFrame(refresh);
+    ui.tell(el, { kind: 'chips', title: o.label, options: o.items.map(function (it) { return { value: it.value, text: it.label }; }),
+      value: function () { var i = toggles ? chips.findIndex(function (b) { return b.getAttribute('aria-pressed') === 'true'; }) : -1; return i < 0 ? null : o.items[i].value; },
+      fill: function (v) { var i = o.items.findIndex(function (it) { return it.value === v; }); if (i >= 0) { chips[i].click(); } } });
     return { el: el, set: set };
   };
 

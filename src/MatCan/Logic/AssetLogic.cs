@@ -219,11 +219,21 @@ public static class AssetLogic
     public static async Task<Design> NewDesignAsync(Biz biz, long id)
     {
         var asset = await GetAsync(biz, id) ?? throw new NotFoundException();
+        var document = DocumentWith(asset.Key, asset.Name, asset.Extension, asset.Width, asset.Height);
+        var design = await DesignLogic.CreateAsync(biz, new DesignLogic.NewDesign(asset.Name, null, null, document.Width, document.Height, "px", null));
+        // one entry in the history: "empty" and "with the picture" were one click
+        await DesignLogic.SaveDocumentAsync(biz, design.Id, design.Revision, DocumentValidator.ToJson(document), joinRevision: design.Revision);
+        return design;
+    }
+
+    /// <summary>The document of <see cref="NewDesignAsync"/>; the program for Windows and macOS begins a design with a dropped picture in the same way.</summary>
+    public static DesignDocument DocumentWith(string key, string name, string extension, int? pictureWidth, int? pictureHeight)
+    {
         double width = 1080, height = 1080;
-        var photo = asset.Extension != "svg" && asset.Width is > 0 && asset.Height is > 0;
+        var photo = extension != "svg" && pictureWidth is > 0 && pictureHeight is > 0;
         if (photo)
         {
-            double w = asset.Width!.Value, h = asset.Height!.Value;
+            double w = pictureWidth!.Value, h = pictureHeight!.Value;
             var scale = Math.Min(1, PhotoDesignSide / Math.Max(w, h));
             var (min, max) = DesignLogic.SizeLimits("px");
             width = Math.Clamp(Math.Round(w * scale), min, max);
@@ -233,14 +243,10 @@ public static class AssetLogic
         var margin = photo ? 0 : width * .15;
         var image = new ImageElement
         {
-            Id = "bild", Name = asset.Name, X = margin, Y = margin, W = width - 2 * margin, H = height - 2 * margin, Source = new SourceDef(asset.Key, null), Fit = photo ? "cover" : "contain",
+            Id = "bild", Name = name, X = margin, Y = margin, W = width - 2 * margin, H = height - 2 * margin, Source = new SourceDef(key, null), Fit = photo ? "cover" : "contain",
         };
-        var design = await DesignLogic.CreateAsync(biz, new DesignLogic.NewDesign(asset.Name, null, null, width, height, "px", null));
         var document = DocumentValidator.Create(width, height, "px");
-        document = document with { Pages = [document.Pages[0] with { Elements = [image] }] };
-        // one entry in the history: "empty" and "with the picture" were one click
-        await DesignLogic.SaveDocumentAsync(biz, design.Id, design.Revision, DocumentValidator.ToJson(document), joinRevision: design.Revision);
-        return design;
+        return document with { Pages = [document.Pages[0] with { Elements = [image] }] };
     }
 
     /// <summary>The categories of the person's own pictures.</summary>

@@ -197,7 +197,8 @@ The file browser is ONE control (`Pages/Shared/_Browser.cshtml` + `js/browser.js
 - **The contract between the editor and such a program is `docs/HOST.md`** (language, words, the parts of the surface the program draws itself; `js/designer.native.js`, `js/designer.options.js`): a change of it begins there, both sides only ever add.
 - **Texts of the editor**: `say('Deutscher Text {0}', wert)` (`js/dt-text.js`), the German text is the key, the English one belongs into `js/dt-text.en.js` in the same commit; a word of the web (upload, download) also into `js/dt-text.program.js`. Never compare with a translated text. `node tools/texts.js` and `EditorTextTests` find what is missing.
 - **The toolbar, its popovers and its menus are described to the program** (`js/designer.options.js` reads them from the elements): what is not a plain button, a `D.ui.*` control or a `D.menu` says what it is with `D.ui.tell`. `options-check.js` fails for a control that is missing.
-- Tests: `Integration/DeviceTests`, `Web/EditorTextTests`, `tests/e2e/options-check.js`.
+- **So are the areas at the left and their panels** (`js/designer.side.js`): a tile says what it shows with `D.ui.tile`, its grid with `D.ui.tiles`, a long one ends with `D.ui.pager`; headings, hints and buttons are read as they are. A panel nobody can draw from that stands in `PAGES` there. `side-check.js` compares both.
+- Tests: `Integration/DeviceTests`, `Web/EditorTextTests`, `tests/e2e/options-check.js`, `tests/e2e/side-check.js`.
 
 ## Security review (P6): rules that hold
 

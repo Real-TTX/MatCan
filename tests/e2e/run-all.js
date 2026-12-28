@@ -1,7 +1,7 @@
 'use strict';
 // Runs the browser checks one after the other against a running stack and reports one line per check. The exit code is 0 only when all of them passed.
 //
-//   node run-all.js [base url, default http://localhost:3043] [--only engine,pwa,demo,home,projects,lists,templates,lint,designer,canva,content,options,output,share,comments,teams,ai,aidesign,catalogs] [--quiet] [--fake-host h] [--fake-port p] [--data <data folder of the app>] [--catalog-port p]
+//   node run-all.js [base url, default http://localhost:3043] [--only engine,pwa,demo,home,projects,lists,templates,lint,designer,canva,content,options,side,output,share,comments,teams,ai,aidesign,catalogs] [--quiet] [--fake-host h] [--fake-port p] [--data <data folder of the app>] [--catalog-port p]
 //   (--fake-host / --fake-port go to the AI checks: with the app started by dotnet run on 3053 the default 127.0.0.1 is right, with Docker host.docker.internal is chosen for port 3043;
 //   --data / --catalog-port go to the check of the catalogues: the data folder of the app (for the folder catalogue, else DT_DATA_DIR) and the port of its fake provider, 3073; the app must have been
 //   started with MATCAN__Catalogs__<example-browse|example-search|pexels|pixabay|openverse>__BaseUrl pointing at that port, see tests/e2e/README.md)
@@ -32,6 +32,7 @@ const checks = [
   { name: 'canva', file: 'canva-check.js', takesBase: true, what: 'the Canva-style editor: rail and panels, toolbar, context menu, paste and drop, media browser, pages, groups, download, phone' },
   { name: 'content', file: 'content-check.js', takesBase: true, what: 'editor content: elements, icons, text combinations, toolbars per kind, crop, colour picker and gradients, brand, templates, resize, media browser everywhere, phone' },
   { name: 'options', file: 'options-check.js', takesBase: true, what: 'the toolbar as a program draws it (docs/HOST.md): every control, form and menu is described and takes orders, German and English' },
+  { name: 'side', file: 'side-check.js', takesBase: true, what: 'the column at the left as a program draws it (docs/HOST.md): every area, section and form is described, tiles are pressed and dragged, German and English' },
   { name: 'output', file: 'output-check.js', takesBase: true, what: 'output jobs: print pages, sheets, PDF, PNG-ZIP, single print, export/import' },
   { name: 'pdf', file: 'pdf-check.js', takesBase: true, what: 'the PDF of the editor: dialog, page sizes, text, fonts, pictures, bleed, without a connection, phone, eight templates' },
   { name: 'share', file: 'share-check.js', takesBase: true, what: 'sharing: the Teilen dialog, read-only editor and copy, links, public view, access requests, presence' },

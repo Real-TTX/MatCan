@@ -283,7 +283,7 @@
     root.classList.add('is-commenting');
     D.canvas.setModal({ onDown: onPlaceDown });
     if (app.sel.length) { app.select([]); }
-    if (window.matchMedia('(max-width: 1023px)').matches && D.panels.isOpen()) { D.panels.close(); }
+    if (D.layout('(max-width: 1023px)').matches && D.panels.isOpen()) { D.panels.close(); }
     if (!hint) {
       var cancel = D.el('button', { type: 'button', class: 'mat-btn mat-btn--ghost mat-btn--sm dt-cm-hint__cancel', text: say('Abbrechen') });
       cancel.addEventListener('click', stopPlacing);
@@ -548,7 +548,7 @@
     var r = vp.getBoundingClientRect();
     var bottom = r.bottom;
     var panel = document.getElementById('dt-panel');
-    if (D.panels.isOpen() && window.matchMedia('(max-width: 767px)').matches && panel) { bottom = Math.min(bottom, panel.getBoundingClientRect().top); }
+    if (D.panels.isOpen() && D.layout('(max-width: 767px)').matches && panel) { bottom = Math.min(bottom, panel.getBoundingClientRect().top); }
     var margin = 50;
     var midX = r.left + r.width / 2;
     var midY = r.top + (bottom - r.top) / 2;

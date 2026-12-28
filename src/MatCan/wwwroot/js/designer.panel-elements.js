@@ -169,7 +169,7 @@
    * columns, current (name that is marked), disabled. Returns { setQuery(q), setNames(names or null for all), count(), destroy() }.
    */
   D.iconGrid = function (o) {
-    var grid = D.el('div', { class: 'dt-icongrid', role: 'listbox', 'aria-label': say('Icons') });
+    var grid = D.ui.tiles(D.el('div', { class: 'dt-icongrid', role: 'listbox', 'aria-label': say('Icons') }), { columns: o.columns || 5, look: 'icon' });
     var status = D.el('p', { class: 'dt-empty', hidden: true });
     var sentinel = D.el('div', { class: 'dt-icongrid__more', 'aria-hidden': 'true' });
     o.host.appendChild(grid);
@@ -178,14 +178,12 @@
     if (o.columns) { grid.style.setProperty('--dt-icon-cols', String(o.columns)); }
     var names = [];
     var shown = 0;
-    var observer = null;
     var token = 0;
 
     var addTile = function (name) {
-      var lib = D.icons.library();
       var tile = D.el('button', { type: 'button', class: 'dt-icontile', role: 'option', 'data-icon': name, title: name, 'aria-label': (o.label || say('Icon')) + ' ' + name, 'aria-selected': String(o.current === name), disabled: o.disabled });
       tile.appendChild(D.iconSvg(name));
-      void lib;
+      D.ui.tile(tile, function () { return { key: 'icon:' + name, title: name, picture: 'icon:' + name, mask: true }; });
       if (o.onDrop) {
         D.dnd.attach(tile, { ghost: function () { var g = D.iconSvg(name, 'dt-dragicon'); return g; }, onClick: function () { o.onPick(name); }, onDrop: function (x, y) { o.onDrop(name, x, y); } });
       } else {
@@ -198,13 +196,10 @@
       var end = Math.min(names.length, shown + BATCH);
       for (; shown < end; shown++) { addTile(names[shown]); }
       sentinel.hidden = shown >= names.length;
+      return true;
     };
-
     // draws batches until the end of the grid is far enough below the visible part (a tall panel needs more than one batch)
-    var fill = function () {
-      var guard = 0;
-      while (shown < names.length && guard++ < 40 && document.contains(sentinel) && sentinel.getBoundingClientRect().top < window.innerHeight + 240) { more(); }
-    };
+    var pager = D.ui.pager(sentinel, { has: function () { return shown < names.length; }, load: more });
 
     var draw = function (list) {
       names = list;
@@ -213,7 +208,7 @@
       status.hidden = names.length > 0;
       status.textContent = say('Kein Icon gefunden. Versuche ein anderes Wort, zum Beispiel „Herz“, „Blume“ oder „Telefon“.');
       more();
-      requestAnimationFrame(fill);
+      pager.check();
     };
 
     var search = function (q) {
@@ -226,16 +221,12 @@
       });
     };
 
-    if ('IntersectionObserver' in window) {
-      observer = new IntersectionObserver(function (entries) { if (entries.some(function (e) { return e.isIntersecting; }) && shown < names.length) { more(); requestAnimationFrame(fill); } }, { rootMargin: '240px' });
-      observer.observe(sentinel);
-    }
     search(o.query);
     return {
       setQuery: search,
       setNames: function (list) { o.names = list; search(o.query); },
       count: function () { return names.length; },
-      destroy: function () { token++; if (observer) { observer.disconnect(); } },
+      destroy: function () { token++; pager.stop(); },
       el: grid,
     };
   };
@@ -246,7 +237,7 @@
    * with the answer; it is imported when it is used. Returns { setQuery(q), count(), destroy() } like D.iconGrid.
    */
   D.iconSetGrid = function (o) {
-    var grid = D.el('div', { class: 'dt-icongrid dt-icongrid--set', role: 'listbox', 'aria-label': say('Icons'), 'data-icon-set-grid': o.set.prefix });
+    var grid = D.ui.tiles(D.el('div', { class: 'dt-icongrid dt-icongrid--set', role: 'listbox', 'aria-label': say('Icons'), 'data-icon-set-grid': o.set.prefix }), { columns: o.columns || 5, look: 'icon' });
     var status = D.el('p', { class: 'dt-empty', hidden: true, role: 'status' });
     var sentinel = D.el('div', { class: 'dt-icongrid__more', 'aria-hidden': 'true' });
     o.host.appendChild(grid);
@@ -258,13 +249,13 @@
     var loading = false;
     var token = 0;
     var query = o.query || '';
-    var observer = null;
     var importing = false;
 
     var addTile = function (item) {
       if (!item.icon) { return; }
       var tile = D.el('button', { type: 'button', class: 'dt-icontile', role: 'option', 'data-icon': item.id, title: item.title + ' (' + o.set.prefix + ')', 'aria-label': (o.label || say('Icon')) + ' ' + item.title, 'aria-selected': String(o.current === item.id), disabled: o.disabled });
       tile.appendChild(D.iconSvgOf(item.icon));
+      D.ui.tile(tile, function () { D.icons.remember(item.id, item.icon); return { key: 'icon:' + item.id, title: item.title, picture: 'icon:' + item.id, mask: true, busy: tile.hasAttribute('aria-busy') }; });
       var take = function (then) {
         if (importing) { return; }
         importing = true;
@@ -296,8 +287,7 @@
         (res.data.items || []).forEach(function (item) { if (!o.limit || grid.children.length < o.limit) { addTile(item); } });
         hasMore = !!res.data.hasMore && !o.limit;
         sentinel.hidden = !hasMore;
-        // a tall panel shows the end of the grid at once: the observer only tells when the end comes INTO view, so ask again while it is near
-        requestAnimationFrame(function () { if (hasMore && !loading && my === token && document.contains(sentinel) && sentinel.getBoundingClientRect().top < window.innerHeight + 240) { load(false); } });
+        pager.check();
         if (!grid.children.length) {
           status.hidden = false;
           status.textContent = query ? say('Kein Icon gefunden. Dieser Satz kennt nur englische Wörter; versuche zum Beispiel „home“, „cheese“ oder „phone“.') : say('Dieser Satz hat keine Icons, die MatCan zeichnen kann.');
@@ -305,15 +295,12 @@
       }, function () { if (my === token) { loading = false; status.hidden = false; status.textContent = say('Keine Verbindung.'); } });
     };
 
-    if ('IntersectionObserver' in window) {
-      observer = new IntersectionObserver(function (entries) { if (entries.some(function (e) { return e.isIntersecting; }) && hasMore && !loading) { load(false); } }, { rootMargin: '240px' });
-      observer.observe(sentinel);
-    }
+    var pager = D.ui.pager(sentinel, { has: function () { return hasMore && !loading; }, load: function () { load(false); } });
     load(true);
     return {
       setQuery: function (q) { query = String(q || '').trim(); load(true); },
       count: function () { return grid.children.length; },
-      destroy: function () { token++; if (observer) { observer.disconnect(); } },
+      destroy: function () { token++; pager.stop(); },
       el: grid,
     };
   };
@@ -386,6 +373,17 @@
     return D.el('span', { class: 'dt-motif__thumb' + (v.slug === 'weiss' ? ' is-dark' : '') }, D.el('img', { src: v.url, alt: '', loading: 'lazy', decoding: 'async', draggable: 'false' }));
   }
 
+  /** The colours of the dot of a motif, as designer.css has them: one, or four beside each other. */
+  var dotLooks = {};
+  function dotColours(slug) {
+    if (!dotLooks[slug]) {
+      var probe = document.body.appendChild(D.el('i', { class: 'dt-motif__dot', 'data-colour': slug, hidden: true }));
+      dotLooks[slug] = getComputedStyle(probe).getPropertyValue('--dt-dot').match(/#[0-9a-f]{3,6}/gi) || [];
+      probe.remove();
+    }
+    return dotLooks[slug];
+  }
+
   D.motifs = {
     load: loadMotifs,
     /**
@@ -402,13 +400,24 @@
         return b;
       };
       var dots = null;
+      var of = function (key) { return m.variants.find(function (v) { return v.key === key; }) || shown; };
       var show = function (v) {
+        shown = v;
         var old = D.$('.dt-motif__tile', cell);
         var now = button(v, m.name);
         if (old) { cell.replaceChild(now, old); } else { cell.appendChild(now); }
         if (dots) { D.$$('.dt-motif__dot', dots).forEach(function (d) { d.classList.toggle('is-current', d.getAttribute('data-colour') === v.slug); }); }
       };
-      show(m.variants[0]);
+      var shown = m.variants[0];
+      show(shown);
+      D.ui.tile(cell, function () {
+        return {
+          key: 'motif:' + m.key, title: m.name, picture: D.mediaPicture(shown, 100), dark: shown.slug === 'weiss', current: m.variants.indexOf(shown),
+          variants: m.variants.length > 1 ? m.variants.map(function (v) { return { key: v.key, title: v.colour, picture: D.mediaPicture(v, 100), dark: v.slug === 'weiss', colours: dotColours(v.slug) }; }) : null,
+        };
+      }, { off: function () { return !app.editable(); },
+        press: function (key) { var v = of(key); add(v); show(v); },
+        drag: function (key) { var v = of(key); return { ghost: function () { return D.el('img', { src: v.url, alt: '' }); }, onDrop: function (x, y) { drop(v, x, y); show(v); } }; } });
       if (m.variants.length > 1) {
         // the dots keep the order of the pack, also when a search put another colour on top
         dots = D.el('button', { type: 'button', class: 'dt-motif__dots', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', title: say('Andere Farbe'), 'aria-label': say('{0} in anderer Farbe: {1}', m.name, m.variants.map(function (v) { return v.colour; }).join(', ')) },
@@ -432,7 +441,7 @@
      * Returns { setGroup(name), count(), destroy() }.
      */
     grid: function (o) {
-      var grid = D.el('div', { class: 'dt-motifs dt-motifs--3' });
+      var grid = D.ui.tiles(D.el('div', { class: 'dt-motifs dt-motifs--3' }), { columns: 3, look: 'paper' });
       var status = D.el('p', { class: 'dt-empty', hidden: true, role: 'status' });
       var sentinel = D.el('div', { class: 'dt-icongrid__more', 'aria-hidden': 'true' });
       [grid, status, sentinel].forEach(function (n) { o.host.appendChild(n); });
@@ -455,21 +464,15 @@
           data.items.forEach(function (m) { grid.appendChild(D.motifs.tile(o.app, m)); });
           shown += data.items.length;
           if (reset && o.onData) { o.onData(data); }
-          requestAnimationFrame(near);
+          pager.check();
         });
       };
-      // the observer only tells when the end comes INTO view: a tall panel shows it at once and needs the next page without a scroll
-      var near = function () { if (!loading && shown < total && document.contains(sentinel) && sentinel.getBoundingClientRect().top < window.innerHeight + 240) { more(false); } };
-      var observer = null;
-      if ('IntersectionObserver' in window) {
-        observer = new IntersectionObserver(function (entries) { if (entries.some(function (e) { return e.isIntersecting; })) { near(); } }, { rootMargin: '240px' });
-        observer.observe(sentinel);
-      }
+      var pager = D.ui.pager(sentinel, { has: function () { return !loading && shown < total; }, load: function () { more(false); } });
       more(true);
       return {
         setGroup: function (name) { o.group = name; more(true); },
         count: function () { return total; },
-        destroy: function () { token++; if (observer) { observer.disconnect(); } },
+        destroy: function () { token++; pager.stop(); },
       };
     },
   };
@@ -524,7 +527,7 @@
       };
       var assetSection = function (id, title, category) {
         return {
-          id: id, title: title, cols: 4, limit: 8,
+          id: id, title: title, cols: 4, limit: 8, look: 'media',
           fetch: function (q) { return loadAssets(category).then(function (list) { return list.filter(function (a) { return matches(q, a.name + ' ' + a.key + ' ' + (Array.isArray(a.tags) ? a.tags.join(' ') : (a.tags || ''))); }); }); },
           tile: function (a) {
             var tile = D.el('button', { type: 'button', class: 'dt-asset dt-asset--sm', title: a.name + ' (' + a.key + ')', 'data-key': a.key, disabled: !app.editable() }, [
@@ -532,6 +535,7 @@
               D.el('span', { class: 'dt-asset__name', text: a.name }),
             ]);
             D.dnd.attach(tile, { ghost: function () { return D.el('img', { src: a.url, alt: '' }); }, onClick: function () { addAsset(a); D.io.useAsset(a); }, onDrop: function (x, y) { addAsset(a); D.canvas.dropAsset(a, x, y); } });
+            D.ui.tile(tile, function () { return { key: 'media:' + a.key, title: a.name, label: a.name, picture: D.mediaPicture(a, 100) }; });
             return tile;
           },
         };
@@ -544,13 +548,14 @@
         { id: 'icons', title: say('Icons'), icons: true, limit: 10 },
         staticSection('codes', say('Codes'), CODE_TILES, 4, 4),
         {
-          id: 'strip', title: say('Bildleiste'), cols: 1, limit: 1,
+          id: 'strip', title: say('Bildleiste'), cols: 1, limit: 1, look: 'row',
           fetch: function (q) { return Promise.resolve(matches(q, 'bildleiste bilder reihe galerie logos siegel leiste') ? [['strip']] : []); },
           tile: function () {
             var tile = D.el('button', { type: 'button', class: 'dt-tile dt-tile--wide', 'data-add': 'strip', disabled: !app.editable() }, [
               D.el('span', { class: 'dt-tile__thumb dt-tile__thumb--strip' }, [0, 1, 2, 3].map(function () { return D.el('i', { class: 'dt-tile__slot' }, D.icon('image')); })),
               D.el('span', { class: 'dt-tile__label', text: say('Bildleiste: mehrere Bilder in einer Reihe') }),
             ]);
+            D.ui.tile(tile, function () { return { key: 'kind:strip', title: say('Bildleiste'), label: say('Bildleiste: mehrere Bilder in einer Reihe'), icon: 'images' }; });
             D.dnd.attach(tile, { ghost: function () { return D.$('.dt-tile__thumb', tile).cloneNode(true); }, onClick: function () { D.addByKind('strip'); }, onDrop: function (x, y) { dropElement(app, 'strip', null, x, y); } });
             return tile;
           },
@@ -603,7 +608,7 @@
         if (!full) {
           // while somebody searches the hits themselves are the answer: no chips in between
           if (!state.q.trim()) { host2.appendChild(D.ui.chipRow({ label: say('Gruppen der Grafiken'), items: groups, onPick: function (name) { openView('motifs', name); } }).el); }
-          host2.appendChild(D.el('div', { class: 'dt-motifs' }, data.items.map(function (m) { return D.motifs.tile(app, m); })));
+          host2.appendChild(D.ui.tiles(D.el('div', { class: 'dt-motifs' }, data.items.map(function (m) { return D.motifs.tile(app, m); })), { columns: 4, look: 'paper' }));
           return;
         }
         var grid = null;
@@ -676,7 +681,7 @@
                 grids.push(iconTiles(list, host2));
               }
             } else {
-              var grid = D.el('div', { class: 'dt-tiles dt-tiles--' + (s.cols === 4 ? '4' : (s.cols === 1 ? '1' : '3')) });
+              var grid = D.ui.tiles(D.el('div', { class: 'dt-tiles dt-tiles--' + (s.cols === 4 ? '4' : (s.cols === 1 ? '1' : '3')) }), { columns: s.cols, look: s.look || 'paper' });
               (full ? r.items : r.items.slice(0, s.limit)).forEach(function (item) { grid.appendChild(s.tile(item)); });
               host2.appendChild(grid);
             }
@@ -719,6 +724,16 @@
     var thumb = D.el('span', { class: 'dt-tile__thumb' });
     tile.appendChild(thumb);
     if (withLabel) { tile.appendChild(D.el('span', { class: 'dt-tile__label', text: label })); }
+    D.ui.tile(tile, function () { return { key: 'kind:' + kind, title: label, label: withLabel ? label : null, picture: 'kind:' + kind }; });
+    D.tilePreview(kind, tileSpec(kind)).then(function (svg) { thumb.appendChild(svg); }, function () { thumb.appendChild(D.icon('square')); });
+    D.dnd.attach(tile, { ghost: function () { return thumb.cloneNode(true); }, onClick: function () { D.addByKind(kind); }, onDrop: function (x, y) {
+      if (/^line/.test(kind)) { dropElement(app, 'line', lineProps(kind), x, y); } else { dropElement(app, kind, null, x, y); }
+    } });
+    return tile;
+  }
+
+  /** What the engine draws on such a tile. */
+  function tileSpec(kind) {
     var spec = { element: D.tileElement(kind), mode: 'editor' };
     if (/^line/.test(kind)) { spec.h = 100; }
     if (/^(ean13|ean8|code128)$/.test(kind)) { spec.w = 100; spec.h = 60; }
@@ -728,10 +743,7 @@
       spec.element = Object.assign({ type: 'shape', fill: '#c9d3df', stroke: '#8d9bad', strokeWidth: 1.5, dash: 'dashed' }, frameShape);
       spec.mode = 'output';
     }
-    D.tilePreview(kind, spec).then(function (svg) { thumb.appendChild(svg); }, function () { thumb.appendChild(D.icon('square')); });
-    D.dnd.attach(tile, { ghost: function () { return thumb.cloneNode(true); }, onClick: function () { D.addByKind(kind); }, onDrop: function (x, y) {
-      if (/^line/.test(kind)) { dropElement(app, 'line', lineProps(kind), x, y); } else { dropElement(app, kind, null, x, y); }
-    } });
-    return tile;
+    return spec;
   }
+  D.tileSpec = tileSpec;
 })();

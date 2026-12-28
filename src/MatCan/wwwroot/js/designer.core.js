@@ -89,6 +89,22 @@
   D.svg = function (tag, props, kids) { return append(setProps(document.createElementNS(SVG_NS, tag), props), kids); };
   D.empty = function (node) { while (node.firstChild) { node.removeChild(node.firstChild); } return node; };
   D.$ = function (sel, scope) { return (scope || document).querySelector(sel); };
+
+  // The window of a program that draws the column at the left (docs/HOST.md) leaves the page only what is beside it: narrow as it is, it is neither a phone nor a tablet. The rules of the style
+  // sheets for those are taken away once, before anything is measured.
+  var hasColumn = !!(window.DtHost && (window.DtHost.native || []).indexOf('side') >= 0);
+  /** What the width of the window means for the layout: like window.matchMedia, for a query of a width. */
+  D.layout = function (query) { return hasColumn ? { matches: /min-width/.test(query), addEventListener: function () { } } : window.matchMedia(query); };
+  if (hasColumn) {
+    Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+      if (!/\/css\/designer[^/]*\.css/.test(sheet.href || '')) { return; }
+      Array.prototype.forEach.call(sheet.cssRules, function (rule) {
+        if (!rule.media) { return; }
+        var left = rule.media.mediaText.split(',').filter(function (q) { return !/\(max-width: (767|1023)px\)/.test(q); });
+        rule.media.mediaText = left.length ? left.join(',').replace(/\(min-width: (768|1024)px\)/g, '(min-width: 1px)') : 'not all';
+      });
+    });
+  }
   D.$$ = function (sel, scope) { return Array.prototype.slice.call((scope || document).querySelectorAll(sel)); };
 
   /** An icon from the page sprite: the designer's own (dt-i-*) when it has the name, else the toolkit's (mat-i-*). */

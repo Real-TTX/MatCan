@@ -1796,7 +1796,7 @@
     var vv = window.visualViewport;
     if (!bar || !vv) { return; }
     var lifted = parseFloat(bar.style.getPropertyValue('--dt-lift')) || 0;
-    var hidden = isTyping() && window.matchMedia('(max-width: 767px)').matches ? bar.getBoundingClientRect().bottom + lifted - (vv.offsetTop + vv.height) : 0;
+    var hidden = isTyping() && D.layout('(max-width: 767px)').matches ? bar.getBoundingClientRect().bottom + lifted - (vv.offsetTop + vv.height) : 0;
     var lift = hidden > 40 ? Math.round(hidden) : 0;
     if (lift === lifted) { return; }
     bar.classList.toggle('is-lifted', lift > 0);

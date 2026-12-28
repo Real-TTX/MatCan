@@ -13,6 +13,7 @@
   var app = null;
   var templates = { list: null, loading: null, failed: false };
   var documents = new Map();
+  var known = new Map();     // the templates the window of a program may ask a picture of
   var start = null;          // { id } while the design is one a click on a format just made: the panel offers "Leer beginnen"; null once the person took a way
   var taking = false;        // a template is on its way into the blank design (a double click must not ask for it twice)
   var chosenFormat = null;   // what the person chose in the filter Format ('' = all, '@page', a format); null = nothing yet. It outlives a rebuild of the panel.
@@ -127,7 +128,7 @@
   function beginEmpty() {
     if (start) { try { sessionStorage.setItem(startKey(start.id), 'leer'); } catch (e) { /* the panel comes back after a reload */ } }
     start = null;
-    if (window.matchMedia('(min-width: 1024px)').matches) { D.panels.open('elements', false); } else { D.panels.close(); }
+    if (D.layout('(min-width: 1024px)').matches) { D.panels.open('elements', false); } else { D.panels.close(); }
   }
 
   /** Applies the template: mode 'whole' = the blank design becomes it, 'replace' = its first page replaces the current page, 'add' = all its pages come after the current page. */
@@ -244,7 +245,7 @@
       empty.addEventListener('click', beginEmpty);
       host.appendChild(empty);
       host.appendChild(D.el('div', { class: 'dt-pbar' }, [search, filters]));
-      var grid = D.el('div', { class: 'dt-tpl' });
+      var grid = D.ui.tiles(D.el('div', { class: 'dt-tpl' }), { columns: 2, look: 'template', turns: true });
       host.appendChild(grid);
       var observer = null;
       var token = 0;
@@ -323,7 +324,14 @@
           takeWhole(variants[shown]).then(function () { item.removeAttribute('aria-busy'); });
         });
         show(0);
-        return wrap;
+        return D.ui.tile(wrap, function () {
+          var t = variants[shown];
+          var picture = function (v) { if (v.thumbnailUrl) { return D.mediaPicture({ key: 'template-' + v.id, url: v.thumbnailUrl }, 150); } known.set(v.id, v); return 'template:' + v.id; };
+          return {
+            key: 'template:' + (t.family || t.id) + (style === 'variant' ? ':' + t.id : ''), title: item.title, label: name.textContent, detail: meta.textContent, picture: picture(t), busy: item.hasAttribute('aria-busy'), current: shown,
+            variants: variants.length > 1 ? variants.map(function (v, i) { return { key: String(v.id), title: v.variant || say('Variante {0}', i + 1), picture: picture(v) }; }) : null,
+          };
+        }, { off: function () { return item.disabled; }, press: function () { item.click(); }, turn: function (id) { var i = variants.findIndex(function (v) { return String(v.id) === id; }); if (i >= 0) { show(i); } } });
       };
 
       var drawnFor = '';
@@ -383,6 +391,8 @@
   });
 
   D.templates = {
+    /** The document of a template the panel shows, for its picture in the window of a program. */
+    sample: function (id) { return loadDocument(known.get(id)); },
     list: function () { return loadList(); },
     apply: function (t, mode) { app = app || D.app; return applyTemplate(t, mode); },
     dialog: function (t) { app = app || D.app; return templateDialog(t); },

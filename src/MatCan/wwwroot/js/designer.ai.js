@@ -1146,7 +1146,7 @@
       var vv = window.visualViewport;
       var covered = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
       var typing = document.activeElement && document.activeElement.classList && document.activeElement.classList.contains('dt-ag-input');
-      var on = typing && covered > 80 && window.matchMedia('(max-width: 767px)').matches;
+      var on = typing && covered > 80 && D.layout('(max-width: 767px)').matches;
       root.classList.toggle('is-keyboard', !!on);
       root.style.setProperty('--dt-kb', on ? covered + 'px' : '0px');
       root.style.setProperty('--dt-vvh', Math.round(vv.height) + 'px');

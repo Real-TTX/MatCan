@@ -27,7 +27,8 @@
         window.DtMedia.pick({ title: say('Bild einfügen'), tab: 'all' }, function (key, asset) { if (asset) { app.addAssets([asset]); D.io.useAsset(asset); } });
       });
       var info = D.el('p', { class: 'dt-empty', hidden: true });
-      var grid = D.el('div', { class: 'dt-assetgrid', role: 'list' });
+      var grid = D.ui.tiles(D.el('div', { class: 'dt-assetgrid', role: 'list' }), { columns: 2, look: 'media' });
+      D.ui.tell(zone, { kind: 'drop', icon: 'image-plus', title: say('Bilder hierher ziehen'), text: say('oder mit {0}+V aus der Zwischenablage einfügen', D.modKey), off: function () { return !canUpload; } });
       host.appendChild(D.el('div', { class: 'dt-pbar dt-pbar--stack' }, [upload, zone, search]));
       host.appendChild(info);
       host.appendChild(grid);
@@ -44,6 +45,7 @@
             D.el('span', { class: 'dt-asset__name', text: a.name }),
           ]);
           D.dnd.attach(tile, { ghost: function () { return D.el('img', { src: a.url, alt: '' }); }, onClick: function () { D.io.useAsset(a); }, onDrop: function (x, y) { D.canvas.dropAsset(a, x, y); } });
+          D.ui.tile(tile, function () { return { key: 'media:' + a.key, title: a.name, label: a.name, picture: D.mediaPicture(a, 150) }; });
           grid.appendChild(tile);
         });
       };

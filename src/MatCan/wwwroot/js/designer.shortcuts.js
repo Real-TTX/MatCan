@@ -99,7 +99,7 @@
         if (D.canvas.hasGesture()) { D.canvas.cancelGesture(); return; }
         if (D.popover.isOpen()) { D.popover.close(true); return; }
         if (D.canvas.isEditing()) { D.canvas.endTextEdit(true); return; }   // a text field that was left for the toolbar
-        if (window.matchMedia('(max-width: 1023px)').matches && D.panels.isOpen()) { D.panels.close(); return; }
+        if (D.layout('(max-width: 1023px)').matches && D.panels.isOpen()) { D.panels.close(); return; }
         if (app.sel.length) { app.select([]); }
         return;
       }

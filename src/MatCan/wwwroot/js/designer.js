@@ -26,8 +26,8 @@
     name: $('#dt-name'), undo: $('#dt-undo'), redo: $('#dt-redo'), state: $('#dt-state'), stateText: $('#dt-state-text'),
     warn: $('#dt-warnbar'), loading: $('#dt-loading'),
   };
-  var tablet = window.matchMedia('(max-width: 1023px)');
-  var phone = window.matchMedia('(max-width: 767px)');
+  var tablet = D.layout('(max-width: 1023px)');
+  var phone = D.layout('(max-width: 767px)');
 
   // ================================================================================================ role and size
 

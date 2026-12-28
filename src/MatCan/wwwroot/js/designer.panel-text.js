@@ -298,12 +298,17 @@
 
   var occasion = '';   // the chip that was chosen last: the panel is built again on many occasions
 
-  function comboPreview(app, combo) {
+  /** A combination as a document of its own, with a little air around it. */
+  function comboSample(combo) {
     var elements = D.clone(combo.items);
     var pad = 3;
     elements.forEach(function (e) { e.x += pad; e.y += pad; });
-    var doc = { schema: 2, unit: 'mm', width: REF_W + 2 * pad, height: combo.h + 2 * pad, pages: [{ elements: elements }] };
-    return window.DtEngine.render(doc, null, { mode: 'output', background: false, fonts: app.fonts, idPrefix: 'cb' + combo.id }).then(function (svg) { svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; });
+    return { schema: 2, unit: 'mm', width: REF_W + 2 * pad, height: combo.h + 2 * pad, pages: [{ elements: elements }] };
+  }
+  D.textCombos.sample = function (id) { return comboSample(COMBOS.find(function (c) { return c.id === id; })); };
+
+  function comboPreview(app, combo) {
+    return window.DtEngine.render(comboSample(combo), null, { mode: 'output', background: false, fonts: app.fonts, idPrefix: 'cb' + combo.id }).then(function (svg) { svg.removeAttribute('width'); svg.removeAttribute('height'); return svg; });
   }
 
   D.panels.register({
@@ -315,11 +320,12 @@
         ['subheading', say('Zwischenüberschrift hinzufügen'), 'subheading', 20, 600],
         ['body', say('Fließtext hinzufügen'), 'body', 15, 400],
       ];
-      var list = D.el('div', { class: 'dt-textadd' });
+      var list = D.ui.tiles(D.el('div', { class: 'dt-textadd' }), { columns: 1, look: 'row' });
       rows.forEach(function (r) {
         var family = app.familyFor(r[2]);
         var b = D.el('button', { type: 'button', class: 'dt-textadd__btn ' + D.fontClass(family), 'data-add': r[0], disabled: !app.editable(), title: say('Schrift: {0}', family) });
         b.appendChild(D.el('span', { class: 'dt-textadd__text', text: r[1], css: { 'font-size': r[3] + 'px', 'font-weight': String(r[4]) } }));
+        D.ui.tile(b, function () { return { key: 'text:' + r[0], title: b.title, label: r[1], picture: D.textLine(r[3], r[4], family, r[1]), height: r[3] }; });
         b.addEventListener('click', function () {
           var id = app.addElement(r[0]);
           if (id) { D.canvas.startTextEdit(id, { selectAll: true }); }
@@ -364,6 +370,9 @@
           onClick: function () { insertCombo(app, combo, null); },
           onDrop: function (x, y) { var t = D.canvas.dropTarget(x, y); if (t.kind === 'page' && !t.inside) { return; } insertCombo(app, combo, t.point); },
         });
+        D.ui.tile(tile, function () { return { key: 'combo:' + combo.id, title: combo.name, picture: 'combo:' + combo.id, ratio: D.round((REF_W + 6) / (combo.h + 6), 3) }; },
+          // nobody has seen this preview: the one under the pointer is drawn when it is needed
+          { drag: function () { return Object.assign({}, tile._drag, { ghost: function () { var c = thumb.cloneNode(false); c.classList.add('dt-combo__ghost'); draw(c, combo); return c; } }); } });
         return tile;
       };
       var drawCombos = function () {
@@ -371,7 +380,7 @@
         D.empty(combos);
         OCCASIONS.filter(function (o) { return !occasion || o[0] === occasion; }).forEach(function (o) {
           if (!occasion) { combos.appendChild(D.el('h4', { class: 'dt-combolist__title', text: o[1] })); }
-          combos.appendChild(D.el('div', { class: 'dt-combos', role: 'list', 'aria-label': say('Schriftkombinationen: {0}', o[1]) }, COMBOS.filter(function (c) { return c.group === o[0]; }).map(comboTile)));
+          combos.appendChild(D.ui.tiles(D.el('div', { class: 'dt-combos', role: 'list', 'aria-label': say('Schriftkombinationen: {0}', o[1]) }, COMBOS.filter(function (c) { return c.group === o[0]; }).map(comboTile)), { columns: 2, look: 'combo' }));
         });
       };
       drawCombos();

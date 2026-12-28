@@ -1,5 +1,6 @@
 /* MatCan editor, part 9: everything that brings files and elements in from outside.
    - D.dnd.attach(tile, ...)       a tile of a panel that can be clicked or dragged onto the canvas (pointer events: works with mouse, pen and touch);
+     D.dnd.carry(options)          the same for a pointer the page does not see: the window of a program says where it is (designer.side.js);
    - D.io.upload...                images go to /api/assets/upload, fonts to /api/fonts/upload (several files at once, progress, German errors per file);
    - paste (Ctrl+V)                an image of the clipboard is uploaded and inserted, text becomes a text element, copied MatCan elements come back as elements
                                    (also in another design: they are kept in localStorage 'dt-clipboard');
@@ -23,36 +24,55 @@
    * Makes a tile clickable and draggable onto the canvas. options: ghost() -> element shown under the pointer, onClick(), onDrop(clientX, clientY), onCancel().
    * A quick flick still ends on the tile (pointer capture at pointerdown); a touch that scrolls the list vertically does not start a drag.
    */
-  var dnd = D.dnd = {
+  D.dnd = {
+    /** Something under the pointer that is dropped on the canvas: { move(x, y), end(x, y), cancel() }, in px of the page. */
+    carry: function (options) {
+      var viewport = document.getElementById('dt-viewport');
+      var ghost = D.el('div', { class: 'dt-dragghost' }, options.ghost ? options.ghost() : null);
+      var canvasAt = function (x, y) { var over = document.elementFromPoint(x, y); return over && over.closest && over.closest('#dt-viewport') ? over : null; };
+      document.body.appendChild(ghost);
+      document.documentElement.classList.add('is-dragging-tile');
+      var away = function () {
+        viewport.classList.remove('is-drop-target');
+        document.documentElement.classList.remove('is-dragging-tile');
+        if (ghost.parentNode) { ghost.parentNode.removeChild(ghost); }
+      };
+      return {
+        move: function (x, y) {
+          ghost.style.setProperty('left', x + 'px');
+          ghost.style.setProperty('top', y + 'px');
+          viewport.classList.toggle('is-drop-target', !!canvasAt(x, y));
+        },
+        end: function (x, y) {
+          away();
+          var over = canvasAt(x, y);
+          if (over && !over.closest('.dt-canvas-tools, .dt-warnbar')) { options.onDrop(x, y); }
+        },
+        cancel: function () { away(); if (options.onCancel) { options.onCancel(); } },
+      };
+    },
     attach: function (tile, options) {
+      tile._drag = options;
       tile.addEventListener('click', function (ev) {
         if (suppressClick) { ev.preventDefault(); return; }
         if (options.onClick && !tile.disabled) { options.onClick(ev); }
       });
       tile.addEventListener('pointerdown', function (ev) {
         if (ev.button !== 0 || tile.disabled || !options.onDrop || !app.editable()) { return; }
-        var d = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, started: false, ghost: null };
+        var d = { pointerId: ev.pointerId, x: ev.clientX, y: ev.clientY, carried: null };
         dragging = d;
         try { tile.setPointerCapture(ev.pointerId); } catch (err) { /* ignore */ }
-        var viewport = document.getElementById('dt-viewport');
         var move = function (e) {
           if (!dragging || e.pointerId !== d.pointerId) { return; }
-          if (!d.started) {
+          if (!d.carried) {
             var dx = e.clientX - d.x;
             var dy = e.clientY - d.y;
             var threshold = e.pointerType === 'touch' ? 10 : 6;
             if (Math.hypot(dx, dy) < threshold) { return; }
             if (e.pointerType === 'touch' && Math.abs(dy) > Math.abs(dx) * 1.5) { return; }
-            d.started = true;
-            var inner = options.ghost ? options.ghost() : null;
-            d.ghost = D.el('div', { class: 'dt-dragghost' }, inner);
-            document.body.appendChild(d.ghost);
-            document.documentElement.classList.add('is-dragging-tile');
+            d.carried = D.dnd.carry(options);
           }
-          d.ghost.style.setProperty('left', e.clientX + 'px');
-          d.ghost.style.setProperty('top', e.clientY + 'px');
-          var over = document.elementFromPoint(e.clientX, e.clientY);
-          viewport.classList.toggle('is-drop-target', !!(over && over.closest && over.closest('#dt-viewport')));
+          d.carried.move(e.clientX, e.clientY);
           e.preventDefault();
         };
         var finish = function (e, cancelled) {
@@ -61,15 +81,10 @@
           tile.removeEventListener('pointermove', move);
           tile.removeEventListener('pointerup', up);
           tile.removeEventListener('pointercancel', cancel);
-          viewport.classList.remove('is-drop-target');
-          document.documentElement.classList.remove('is-dragging-tile');
-          if (d.ghost && d.ghost.parentNode) { d.ghost.parentNode.removeChild(d.ghost); }
-          if (!d.started) { return; }
+          if (!d.carried) { return; }
           suppressClick = true;
           setTimeout(function () { suppressClick = false; }, 60);
-          if (cancelled) { if (options.onCancel) { options.onCancel(); } return; }
-          var over = document.elementFromPoint(e.clientX, e.clientY);
-          if (over && over.closest && over.closest('#dt-viewport') && !over.closest('.dt-canvas-tools, .dt-warnbar')) { options.onDrop(e.clientX, e.clientY); }
+          if (cancelled) { d.carried.cancel(); } else { d.carried.end(e.clientX, e.clientY); }
         };
         var up = function (e) { finish(e, false); };
         var cancel = function (e) { finish(e, true); };
@@ -295,6 +310,12 @@
     },
     pickFontFiles: function (textIds) { pickFiles('.ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2', true, function (files) { uploadFonts(files, textIds || null); }); },
     classify: classify,
+    /** Files dropped on a panel (Uploads): upload only, nothing is put on the page. */
+    takeFiles: function (files) {
+      var kinds = classify(files);
+      if (kinds.fonts.length) { uploadFonts(kinds.fonts, null); }
+      if (kinds.images.length) { uploadImages(kinds.images); }
+    },
   };
 
   // ================================================================================================ paste and drop
@@ -360,12 +381,7 @@
       if (!files.length) { return; }
       if (viewport.contains(ev.target)) { insertFiles(files, { x: ev.clientX, y: ev.clientY }); return; }
       var zoneTarget = ev.target.closest && ev.target.closest('[data-dropzone]');
-      if (zoneTarget) {
-        // a drop zone of a panel (Uploads): upload only, nothing is put on the page
-        var kinds = classify(files);
-        if (kinds.fonts.length) { uploadFonts(kinds.fonts, null); }
-        if (kinds.images.length) { uploadImages(kinds.images); }
-      }
+      if (zoneTarget) { D.io.takeFiles(files); }
     });
   }
 

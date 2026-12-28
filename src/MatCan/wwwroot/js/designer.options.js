@@ -1,7 +1,8 @@
 /* MatCan editor: the toolbar in the window of a program (docs/HOST.md, "The row of options"). The program draws the row, its flyouts and its menus; what they are made of is still built here, once, by
    designer.toolbar.js and the popovers, only hidden. This file reads it from the elements: a control says itself what it is (D.ui.tell, el._ui), plain buttons, headings and hints need not.
    Whatever somebody does in the window comes back as an order, and the control does what it does in a browser. In a browser there is no DtHost and nothing happens here.
-   D.native = { draws(anchor), placeOf(anchor), popover(el, anchor, options), menu(items, anchor), closeMenu(), page(def), tell(), describe() }. */
+   D.native = { draws(anchor), placeOf(anchor), popover(el, anchor, options), menu(items, anchor), closeMenu(), page(def), tell(), describe(), and for the column (designer.side.js):
+   form(el, title), fill(el, title, key, value, moving), take(el, title, key), words(el), iconOf(el), pictures, SCALE, canvasOf(width, height), blobOf(canvas) }. */
 (function () {
   'use strict';
 
@@ -74,9 +75,9 @@
     };
   }
 
-  /** What is in a popover, one below the other: [{ ui, label, hidden, pair }]. */
-  function read(el, out, at) {
-    if (el.hidden && el !== open.el) { at = Object.assign({}, at, { hidden: true }); }
+  /** What is in a popover or on a page of the panel (root), one below the other: [{ ui, label, hidden, pair }]. */
+  function read(el, out, at, root) {
+    if (el.hidden && el !== root) { at = Object.assign({}, at, { hidden: true }); }
     var add = function (ui) { out.push({ ui: ui, label: ui.label || at.label || '', hidden: !!at.hidden, pair: !!at.pair }); };
     if (el._ui) { if (el._ui.kind !== 'none') { add(el._ui); } return; }
     if (/^(INPUT|SELECT|TEXTAREA|LABEL)$/.test(el.tagName) || el.classList.contains('dt-pop__title')) { return; }
@@ -92,26 +93,26 @@
       var first = kids[1].firstElementChild;
       if (first && first._ui && first._ui.kind === 'toggle' && first._ui.label === words(kids[0])) {
         add(Object.assign({}, first._ui, { kind: 'switch' }));
-        Array.prototype.slice.call(kids[1].children, 1).forEach(function (k) { read(k, out, at); });
+        Array.prototype.slice.call(kids[1].children, 1).forEach(function (k) { read(k, out, at, root); });
         return;
       }
     }
     if (el.classList.contains('dt-grid2')) { at = Object.assign({}, at, { pair: true }); }
-    kids.forEach(function (k) { read(k, out, at); });
+    kids.forEach(function (k) { read(k, out, at, root); });
   }
 
   var FIELD = ['min', 'max', 'step', 'digits', 'unit', 'placeholder', 'most', 'columns', 'exact', 'options'];
 
   /** [{ ui, field, hidden }]: the field as the contract has it, and who does what is asked of it. A key is the name of the field, so it stays the same when others come and go. */
-  function fields() {
+  function fields(root, title) {
     var seen = {};
     var list = [];
-    read(open.el, list, {});
+    read(root, list, {}, root);
     return list.map(function (it) {
       var ui = it.ui;
       var name = ui.title || it.label || ui.kind;
       seen[name] = (seen[name] || 0) + 1;
-      var field = { kind: ui.kind, key: name + (seen[name] > 1 ? ' ' + seen[name] : ''), label: it.label === open.title && list.length === 1 ? '' : it.label, title: name };
+      var field = { kind: ui.kind, key: name + (seen[name] > 1 ? ' ' + seen[name] : ''), label: it.label === title && list.length === 1 ? '' : it.label, title: name };
       if (it.pair) { field.pair = true; }
       FIELD.forEach(function (p) { if (ui[p] !== undefined) { field[p] = call(ui[p]); } });
       if (field.min === undefined && ui.kind === 'number') { field.min = -100000; }
@@ -127,9 +128,10 @@
     });
   }
 
-  function form() {
-    var out = { id: open.id, key: open.key, title: open.title, width: open.width || 280, fields: [], values: {}, hidden: [], off: [] };
-    fields().forEach(function (it) {
+  /** { fields, values, hidden, off } of what is in an element. */
+  function form(root, title) {
+    var out = { fields: [], values: {}, hidden: [], off: [] };
+    fields(root, title).forEach(function (it) {
       var key = it.field.key;
       out.fields.push(it.field);
       if (it.ui.value) { out.values[key] = it.ui.value(); }
@@ -137,6 +139,20 @@
       if (it.ui.off && it.ui.off()) { out.off.push(key); }
     });
     return out;
+  }
+
+  function fieldOf(root, title, key) { var it = fields(root, title).find(function (f) { return f.field.key === key; }); return it && it.ui; }
+
+  function fillField(ui, value, moving) {
+    if (!ui || !ui.fill || (ui.off && ui.off())) { return; }
+    var v = value === undefined ? null : value;
+    ui.fill(v && v.stops ? { type: 'linear', angle: v.angle, stops: v.stops } : v, !!moving);
+  }
+
+  /** A colour from the screen. */
+  function takeColour(ui) {
+    if (!ui || !window.EyeDropper) { return Promise.resolve(); }
+    return new window.EyeDropper().open().then(function (r) { var c = D.colors.normHex(r.sRGBHex); if (c) { ui.fill(c, false); } }, function () { /* cancelled */ });
   }
 
   // ---- a menu
@@ -160,7 +176,7 @@
     var all = function (list) { return list.map(function (el) { return el.classList.contains('dt-ctx__sep') ? null : control(el); }); };
     return {
       n: done, kind: parts ? parts.kind : '', mode: !!parts && parts.mode, row: parts ? all(parts.bar) : [], leave: parts ? parts.leave.map(D.toolbar.keyOf) : [], rest: parts ? all(parts.fixed).concat(homeless()) : [],
-      form: open ? form() : null, menu: menu ? { id: menu.id, key: menu.key, items: entries(menu.items) } : null,
+      form: open ? Object.assign({ id: open.id, key: open.key, title: open.title, width: open.width || 280 }, form(open.el, open.title)) : null, menu: menu ? { id: menu.id, key: menu.key, items: entries(menu.items) } : null,
     };
   }
 
@@ -189,6 +205,11 @@
     draws: draws,
     tell: tell,
     describe: describe,
+    form: form,
+    fill: function (root, title, key, value, moving) { fillField(fieldOf(root, title, key), value, moving); },
+    take: function (root, title, key) { return takeColour(fieldOf(root, title, key)); },
+    words: words,
+    iconOf: iconOf,
     /** Something the page draws itself (the icons to choose from) belongs to a button of the window: right below the row, where that button stands. */
     placeOf: function (anchor) {
       if (!draws(anchor)) { return null; }
@@ -210,6 +231,7 @@
     closeMenu: function () { if (menu) { menu = null; tell(); } },
     /** "Position", "Effekte", "Anpassen": in the window they open at their button. False when that is not there. */
     page: function (d) {
+      if (D.side) { return false; }      // the column of the window has room for them
       var button = D.toolbar.control(d.title);
       if (!button) { return false; }
       D.popover.open(button, function (el) {
@@ -249,17 +271,8 @@
     },
     /** A field has another value: of a form, or of the row itself. */
     fill: function (o) {
-      var ui = null;
-      if (o.form) {
-        var it = open && open.id === o.form ? fields().find(function (f) { return f.field.key === o.key; }) : null;
-        ui = it && it.ui;
-      } else {
-        var el = find(o.key);
-        ui = el && el._ui;
-      }
-      if (!ui || !ui.fill || (ui.off && ui.off())) { return; }
-      var v = o.value === undefined ? null : o.value;
-      ui.fill(v && v.stops ? { type: 'linear', angle: v.angle, stops: v.stops } : v, !!o.moving);
+      var el = o.form ? null : find(o.key);
+      fillField(o.form ? open && open.id === o.form && fieldOf(open.el, open.title, o.key) : el && el._ui, o.value, o.moving);
     },
     /** The window has closed the flyout or the menu. */
     close: function (o) {
@@ -277,9 +290,7 @@
     },
     /** A colour from the screen, for the field of the form. */
     take: function (o) {
-      var it = open && open.id === o.form ? fields().find(function (f) { return f.field.key === o.key; }) : null;
-      if (!it || !window.EyeDropper) { return; }
-      new window.EyeDropper().open().then(function (r) { var c = D.colors.normHex(r.sRGBHex); if (c) { it.ui.fill(c, false); tell(); } }, function () { /* cancelled */ });
+      takeColour(open && open.id === o.form ? fieldOf(open.el, open.title, o.key) : null).then(tell);
     },
   };
 
@@ -335,6 +346,11 @@
       });
     },
   };
+
+  D.native.pictures = PICTURES;
+  D.native.SCALE = SCALE;
+  D.native.canvasOf = canvasOf;
+  D.native.blobOf = blobOf;
 
   /** "font:Inter": the window needs it now. What cannot be drawn is not sent, the window has the words. */
   host.on('picture', function (name) {

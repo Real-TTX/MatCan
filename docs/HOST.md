@@ -13,7 +13,7 @@ window.DtHost = {
   version: 1,
   language: 'en',          // of the program; the page has 'de' and 'en', any other stays German
   locale: 'en-GB',         // for dates and numbers of the surface
-  native: ['head', 'options'],   // the parts the program draws itself
+  native: ['head', 'options', 'side'],   // the parts the program draws itself
   send(name, value) { },   // the page says something; of two under one name only the last one counts, but for pictures
   on(name, handler) { },   // the program says something
 };
@@ -108,10 +108,74 @@ A form can also come without a press ("Hintergrundfarbe …" in the menu of the 
 
 Options and slots may have a `picture`: a name such as `font:Inter`, `effect:shadow|700|Inter` or `asset:…`. The program says `picture` with the name when it needs it; the page answers with `picture`: `{ name, blob, scale, mask }`, a PNG with `scale` points for each px. Of a `mask` only the shape counts, the program gives it the colour of its text. Until it is there, and when it never comes, the words of the option stand there.
 
-### Adding a control
+### Adding a control of the row
 
 Nothing has to be done for the program: a button made with `c.button`, a popover of `D.ui.*` and a menu of `D.menu.open` describe themselves (`js/designer.options.js` reads the elements). Something made by hand says what it is with `D.ui.tell(element, { kind, title, value(), fill(value, moving), … })`. `tests/e2e/options-check.js` presses every control of every kind and fails for one that is not in the description.
 
+## The column
+
+`native` has `side` (only together with `options`): the program draws the areas at the left (Vorlagen, Elemente, Text ...) and what is in them. The page hides its rail and its panel and sends `side` whenever something of them has changed. It is laid out for a large window from then on, however narrow what is left for it: it is neither a phone nor a tablet.
+
+```js
+{
+  n: 17,                   // the last order that was carried out, counted for itself: the row has numbers of its own
+  areas: [{ id, label, title, icon, hidden, badge, accent }, …],
+  current: 'elements',     // the area that is open, or null
+  off: false,              // true: the page has a question open, nothing else can be used
+  panel: {                 // what is in it; null: closed
+    id, title,
+    back: false,           // true: a page above the area (Position, Effekte, Anpassen), with a way back
+    isPage: false,         // true: the page draws it itself, beside the areas of the window (KI, Kommentare, Fotos, for now Ebenen and Daten too)
+    place: 'elements|',    // another one: begin at the top again
+    form: { fields, values, hidden, off },   // of a page above the area, as in the row
+    blocks: [block, …],    // of an area, one below the other
+  },
+}
+```
+
+When nothing but the number has changed it sends `{ n, same: true }`.
+
+A block: `{ kind, key … }`. A `key` stays the same as long as it is the same thing.
+
+| `kind` | What it is |
+| --- | --- |
+| `search` | `title` (what to look for), `value` |
+| `chips` | `title`, `options: [{ value, text }]`, `value` (null: they only lead somewhere) |
+| `list` | `title`, `options`, `value`, `off`; `pair`: two of them beside each other |
+| `heading` | `title`, `small`; `action`: words at its end that can be pressed, `label` what they do |
+| `back` | the way back from a whole section: `title`, `detail` (how many), `label` |
+| `button` | `text`, `title`, `icon`, `main`, `quiet`, `off` |
+| `hint` | `parts: [{ text, link }]`: with `link` it can be pressed |
+| `icon` | above the words of an empty area |
+| `drop` | where files can be dropped: `icon`, `title`, `text`, `off` |
+| `colours` | `colours: [{ key, title }]`: the key is the colour |
+| `tiles` | `columns`, `look`, `turns`, `items`, `more` (there are more of them) |
+
+`centred` stands with what is in the middle of an empty area.
+
+A tile: `{ key, title, label, detail, picture, mask, icon, dark, ratio, height, off, busy, variants, current }`. `label` and `detail` stand below the picture. The `look` of the grid says how it is drawn: `paper` (a drawing on the light paper, `dark` on a dark one), `icon`, `media` (a file of the library), `template` (4 : 3), `combo` (as wide and high as `ratio` says), `row` (one below the other, the picture is a line of text `height` px large). `variants: [{ key, title, picture, dark, colours }]` are the same thing in other colours or shapes: with `turns` the dots below turn the tile, else they open all of them, each can be pressed and dragged.
+
+The program says `side` with one JSON object, with `n` as in the row:
+
+| `do` | With | The page |
+| --- | --- | --- |
+| `area` | `id` | opens the area, or closes it when it is the open one |
+| `close`, `back` | | closes the panel; goes back to the area |
+| `press` | `key`, `part` (the link of a hint, a colour), `item` and `part` (a tile and its variant) | does what a press does |
+| `turn` | `key`, `item`, `part` | the tile shows this variant from now on |
+| `fill` | `key`, `value`, for a field `form` (the id of the panel) and `moving` | sets it |
+| `take` | `form`, `key` | a colour from the screen, as in the row |
+| `more` | `key` | gets more tiles |
+| `drag` | `key`, `item`, `part`, `phase` (`start`, `move`, `end`, `cancel`), `x`, `y` | something is dragged out of the column: the program says where the pointer is, in px of the page and also beside it; the page draws what hangs on it and drops it |
+
+`files` comes with a list of `File`: they were dropped on the column.
+
+The pictures of the tiles come as those of the row do, by their name. What was asked for last is drawn first: that is what somebody sees now.
+
+**Another area:** made of `D.ui.*`, headings, hints and buttons it describes itself. A tile says what it shows with `D.ui.tile`, its grid with `D.ui.tiles`, the end of a long one is a `D.ui.pager`. What nobody can draw from a description stays a page: `PAGES` in `js/designer.side.js`. `tests/e2e/side-check.js` compares what is described with what is there.
+
 ## What the program does with the page besides
+
+A field for files that a script presses (`input.click()`) opens the window of the program on every system: a browser opens its own only after a press in the page, and that press is often in the window.
 
 `desktop.js` saves files, chooses files and prints where the browser of the system cannot, and saves before the window closes (`DtDesigner.save.flush()`, then `DtDesigner.save.leaveTo(address)`). These two functions keep their names.

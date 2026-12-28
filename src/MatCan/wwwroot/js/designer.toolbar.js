@@ -18,7 +18,7 @@
   var moreButton = null;
   var parts = null;         // { bar: [elements in their order, separators too], leave: [who gives way first], fixed: [who always stands in "Mehr"] }
   var refit = false;        // a control became wider or narrower while the refreshers ran
-  var phone = window.matchMedia('(max-width: 767px)');
+  var phone = D.layout('(max-width: 767px)');
   var ctx = null;
   var signature = '';
   var builders = {};

@@ -143,7 +143,7 @@
       if (state.open && state.id && def(state.id).page && def(state.id).needsSelection && !app.sel.length) { back(); }
       else if (state.open && state.id && def(state.id).page && def(state.id).reselect) { show(state.id, true); }
     });
-    var wide = window.matchMedia('(min-width: 1024px)').matches;
+    var wide = D.layout('(min-width: 1024px)').matches;
     var saved = null;
     try { saved = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch (e) { saved = null; }
     var startId = saved && def(saved.id) && !def(saved.id).page && !def(saved.id).hidden ? saved.id : 'elements';
@@ -205,6 +205,11 @@
   }
   D.tileElement = previewElement;
 
+  /** The names of the pictures the window of a program asks for (designer.side.js): a file of the library in a box of so many px, and words in their own letters. */
+  D.mediaUrls = {};
+  D.mediaPicture = function (a, size) { D.mediaUrls[a.key] = a.url; return 'media:' + size + ':' + a.key; };
+  D.textLine = function (size, weight, family, text) { return 'line:' + [size, weight, family, text].join('|'); };
+
   function addByKind(kind) {
     if (!app.editable()) { return null; }
     var extra = null;
@@ -261,9 +266,11 @@
       var fonts = roles.filter(function (r) { return b.fonts && b.fonts[r[0]]; });
       if (fonts.length) {
         var list = D.el('div', { class: 'dt-textadd' });
+        D.ui.tiles(list, { columns: 1, look: 'row' });
         fonts.forEach(function (r) {
           var family = b.fonts[r[0]];
           var btn = D.el('button', { type: 'button', class: 'dt-textadd__btn ' + D.fontClass(family), disabled: !app.editable(), title: family });
+          D.ui.tile(btn, function () { return { key: 'font:' + r[0], title: family, label: r[1], detail: family, picture: D.textLine(r[3], r[2], family, r[1]), height: r[3] }; });
           btn.appendChild(D.el('span', { class: 'dt-textadd__text', text: r[1], css: { 'font-size': r[3] + 'px', 'font-weight': String(r[2]) } }));
           btn.appendChild(D.el('span', { class: 'dt-textadd__font', text: family }));
           btn.addEventListener('click', function () {
@@ -277,13 +284,14 @@
         host.appendChild(section(say('Schriften'), list));
       }
       if (b.logoAssets && b.logoAssets.length) {
-        var grid = D.el('div', { class: 'dt-assetgrid' });
+        var grid = D.ui.tiles(D.el('div', { class: 'dt-assetgrid' }), { columns: 2, look: 'media' });
         b.logoAssets.forEach(function (a) {
           var tile = D.el('button', { type: 'button', class: 'dt-asset', title: a.name, 'data-key': a.key, disabled: !app.editable() }, [
             D.el('span', { class: 'dt-asset__thumb' }, D.el('img', { src: a.url, alt: '', loading: 'lazy', draggable: 'false' })),
             D.el('span', { class: 'dt-asset__name', text: a.name }),
           ]);
           D.dnd.attach(tile, { ghost: function () { return D.$('img', tile).cloneNode(true); }, onClick: function () { D.io.useAsset(a); }, onDrop: function (x, y) { D.canvas.dropAsset(a, x, y); } });
+          D.ui.tile(tile, function () { return { key: 'media:' + a.key, title: a.name, label: a.name, picture: D.mediaPicture(a, 150) }; });
           grid.appendChild(tile);
         });
         host.appendChild(section(say('Logos'), grid));
