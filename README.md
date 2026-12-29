@@ -19,7 +19,7 @@ MatCan ist ein Docker-Container mit einer PostgreSQL-Datenbank. Es läuft auf de
 | Variante | Repo |
 | --- | --- |
 | **MatCan im Browser** | dieses |
-| MatCan für Windows und macOS, auch ohne Server | [Real-TTX/MatCanDesktop](https://github.com/Real-TTX/MatCanDesktop) |
+| MatCan für Windows, macOS und Linux, auch ohne Server | [Real-TTX/MatCanDesktop](https://github.com/Real-TTX/MatCanDesktop) |
 
 ## Was MatCan kann
 
@@ -338,9 +338,9 @@ Designs auch offline gezeichnet werden und eine schon einmal ausgeführte Serien
 Änderungen als Entwurf im Browser und speichert, sobald die Verbindung zurück ist (hat in der Zwischenzeit jemand anderes gespeichert, fragt er, ob du deine Fassung als Kopie sichern willst). Kommt die
 Verbindung zurück, lädt die Seite sich selbst neu, damit nichts Altes stehen bleibt. Beim Abmelden werden die gemerkten Seiten gelöscht.
 
-## MatCan für Windows und macOS
+## MatCan für Windows, macOS und Linux
 
-Mit dem Programm **MatCan** für Windows und macOS bearbeitest du deine Designs in einem eigenen Fenster, auch die auf deinem Server. Verbunden wird es im Browser: Das Programm zeigt einen Code, du meldest
+Mit dem Programm **MatCan** für Windows, macOS und Linux bearbeitest du deine Designs in einem eigenen Fenster, auch die auf deinem Server. Verbunden wird es im Browser: Das Programm zeigt einen Code, du meldest
 dich wie immer an und erlaubst es. Unter *Profil → Sicherheit → Verbundene Programme* siehst du, was mit deinem Konto arbeitet, und trennst es wieder. Die Schnittstelle steht in [docs/APPS-API.md](docs/APPS-API.md).
 
 ## Schriften, Symbole und Lizenzen
