@@ -121,7 +121,7 @@ builder.Services.AddAuthentication(SignInService.CookieScheme)
     .AddMatDeviceSignIn<DeviceStore>(options =>
     {
         options.AppName = "MatCan";
-        options.Clients["matcan-desktop"] = "MatCan für Windows und macOS";
+        options.Clients["matcan-desktop"] = "MatCan für Windows, macOS und Linux";
         options.PublicUrl = http => PublicUrl.Base(config, http);
         options.Language = _ => "de";
         // the window of a connected program has a session too: it allows nobody else

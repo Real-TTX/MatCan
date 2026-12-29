@@ -88,7 +88,7 @@ public sealed class DeviceTests(AppTests.AppFactory factory) : PlatformTestBase(
         var page = await browser.GetStringAsync("/Account/Devices?code=" + refused.GetProperty("userCode").GetString());
         Assert.Contains("Dieses Ger&#xE4;t verbinden?", page);
         Assert.Contains("PC in der Werkstatt", page);
-        Assert.Contains("MatCan f&#xFC;r Windows und macOS", page);
+        Assert.Contains("MatCan f&#xFC;r Windows, macOS und Linux", page);
         await DecideAsync(browser, refused.GetProperty("userCode").GetString()!, "refuse");
         Assert.Equal(HttpStatusCode.Forbidden, (await program.PostAsJsonAsync(Api + "/device/poll", new { deviceCode = refused.GetProperty("deviceCode").GetString() })).StatusCode);
 
